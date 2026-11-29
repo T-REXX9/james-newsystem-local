@@ -330,6 +330,7 @@ export default function DuplicateCustomersView() {
   const [confirmation, setConfirmation] = useState("");
   const [mergeKey, setMergeKey] = useState("");
   const [merging, setMerging] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
   const selectionSequence = useRef({ a: 0, b: 0 });
   const previewRequestSequence = useRef(0);
   const tutorialTargetSelector = PAGE_TUTORIAL_STEPS[tutorialStep]?.target;
@@ -393,7 +394,7 @@ export default function DuplicateCustomersView() {
     setLoadingContacts(true);
     setError("");
     try {
-      setContacts(await fetchContacts({ lightweight: true }));
+      setContacts(await fetchContacts({ lightweight: true, throwOnError: true }));
     } catch (err) {
       if (!shouldSuppressAuthError(err))
         setError(
@@ -444,6 +445,7 @@ export default function DuplicateCustomersView() {
 
   const invalidateMergePreview = () => {
     previewRequestSequence.current += 1;
+    setPreviewing(false);
     setPreview(null);
     setConfirmation("");
     setError("");
@@ -451,6 +453,7 @@ export default function DuplicateCustomersView() {
 
   const resetMerge = () => {
     previewRequestSequence.current += 1;
+    setPreviewing(false);
     setPreview(null);
     setSurvivorId("");
     setMergeReason("");
@@ -523,6 +526,7 @@ export default function DuplicateCustomersView() {
     setConfirmation("");
     const key = mergeKey || newMergeKey();
     setMergeKey(key);
+    setPreviewing(true);
     try {
       const result = await previewCustomerMerge({
         survivor_session_id: survivorId,
@@ -544,6 +548,8 @@ export default function DuplicateCustomersView() {
         setError(
           err instanceof Error ? err.message : "Unable to preview the merge.",
         );
+    } finally {
+      if (sequence === previewRequestSequence.current) setPreviewing(false);
     }
   };
 
@@ -927,11 +933,16 @@ export default function DuplicateCustomersView() {
                     type="button"
                     data-tutorial="preview-merge"
                     onClick={() => void requestPreview()}
-                    disabled={!canPreview}
+                    disabled={!canPreview || previewing || merging}
                     className="rounded-md bg-slate-800 px-4 py-2 text-sm font-bold text-white disabled:opacity-50"
                   >
-                    Preview safe merge
+                    {previewing ? "Preparing preview…" : "Preview safe merge"}
                   </button>
+                  {previewing ? (
+                    <p role="status" className="text-sm text-slate-600">
+                      Checking customer records and related transactions…
+                    </p>
+                  ) : null}
                   {!preview && Object.keys(fieldDecisions).length > 0 ? (
                     <p role="status" className="text-sm font-medium text-blue-800">
                       Your choice is saved. Preview the merge again to continue.
@@ -960,6 +971,10 @@ export default function DuplicateCustomersView() {
                           {Object.entries(
                             preview.conflicts,
                           ).map(([field, label]) => {
+                            const survivorSide =
+                              preview.survivor_session_id === String(selected.id) ? "A" : "B";
+                            const duplicateSide =
+                              preview.duplicate_session_id === String(selected.id) ? "A" : "B";
                             const survivorPreview=
                               preview.customers.find(
                                 (customer) =>
@@ -979,7 +994,9 @@ export default function DuplicateCustomersView() {
                               >
                                 <p className="text-sm font-bold text-slate-800">
                                   {label}
-                                  {fieldDecisions[field] ? ` · Keeping Customer ${fieldDecisions[field] === "survivor" ? "A" : "B"}` : " · Choose one"}
+                                  {fieldDecisions[field]
+                                    ? ` · Keeping Customer ${fieldDecisions[field] === "survivor" ? survivorSide : duplicateSide}`
+                                    : " · Choose one"}
                                 </p>
                                 {field === "tin" ? (
                                   <span className="mt-2 block font-semibold text-red-700">
@@ -1009,12 +1026,12 @@ export default function DuplicateCustomersView() {
                                       className={`rounded border px-3 py-2 text-left text-xs ${fieldDecisions[field] === "survivor" ? "border-blue-600 bg-blue-100 ring-2 ring-blue-200" : "border-slate-300 hover:bg-slate-50"}`}
                                     >
                                       <span className="block font-bold text-slate-700">
-                                        Keep Customer A
+                                        Keep Customer {survivorSide}
                                       </span>
                                       <span className="mt-1 block text-slate-600">
                                         {mergeDecisionFieldValue(
                                           survivorPreview,
-                                          selected,
+                                          survivorSide === "A" ? selected : activeDuplicate,
                                           field,
                                         )}
                                       </span>
@@ -1037,12 +1054,12 @@ export default function DuplicateCustomersView() {
                                       className={`rounded border px-3 py-2 text-left text-xs ${fieldDecisions[field] === "duplicate" ? "border-blue-600 bg-blue-100 ring-2 ring-blue-200" : "border-slate-300 hover:bg-slate-50"}`}
                                     >
                                       <span className="block font-bold text-slate-700">
-                                        Keep Customer B
+                                        Keep Customer {duplicateSide}
                                       </span>
                                       <span className="mt-1 block text-slate-600">
                                         {mergeDecisionFieldValue(
                                           duplicatePreview,
-                                          activeDuplicate,
+                                          duplicateSide === "A" ? selected : activeDuplicate,
                                           field,
                                         )}
                                       </span>

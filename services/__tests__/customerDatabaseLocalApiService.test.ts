@@ -335,6 +335,14 @@ describe('customer database saves and daily call cache', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 
+  it('can surface picker request failures to pages that need an explicit error state', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Customer API unavailable'));
+
+    await expect(fetchContacts({ lightweight: true, throwOnError: true }))
+      .rejects.toThrow('Customer API unavailable');
+  });
+
   it('marks a Daily Call recovery buyer Inactive when loading customer detail', async () => {
     vi.spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce({

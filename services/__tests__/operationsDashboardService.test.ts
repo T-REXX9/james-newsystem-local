@@ -66,4 +66,23 @@ describe('operations dashboard data mapping', () => {
     });
     expect(resolveOperationsActivityLink({ lpage: 'Unknown', laction: 'Read', lrefno: 'ABC' } as any)).toEqual({});
   });
+
+  it('shows the familiar activity reference while keeping the internal key only for navigation', () => {
+    const result = buildOperationsDashboardSnapshot({
+      activities: { items: [{
+        lid: 7,
+        ldatetime: '2026-11-25 10:00:00',
+        lpage: 'Sales Order',
+        laction: 'Post Sales Order',
+        lrefno: '2026112510000012345',
+        display_refno: 'NSO-49188',
+      }] },
+    }, new Date('2026-11-25T10:00:00'));
+
+    expect(result.activities[0]).toMatchObject({
+      reference: 'NSO-49188',
+      route: 'sales-transaction-sales-order',
+      payload: { orderId: '2026112510000012345' },
+    });
+  });
 });

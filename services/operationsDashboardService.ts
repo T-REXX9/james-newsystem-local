@@ -87,14 +87,15 @@ const totalCollection = (summary: any) =>
   - Number(summary?.collection_totals?.less || 0);
 
 export const resolveOperationsActivityLink = (log: ActivityLogRecord): Pick<OperationsActivity, 'route' | 'payload'> => {
-  const text = `${log.lpage} ${log.laction} ${log.lrefno}`.toLowerCase();
-  const reference = log.lrefno || '';
-  if (text.includes('inquiry')) return { route: 'sales-transaction-sales-inquiry', payload: reference ? { inquiryId: reference } : undefined };
-  if (text.includes('order slip') || text.includes('delivery receipt') || /(^|\W)(dr|os)[-_]/i.test(reference)) {
-    return { route: 'sales-transaction-order-slip', payload: reference ? { orderSlipRefNo: reference } : undefined };
+  const text = `${log.lpage} ${log.laction} ${log.display_refno}`.toLowerCase();
+  const recordKey = log.lrefno || '';
+  const displayReference = log.display_refno || '';
+  if (text.includes('inquiry')) return { route: 'sales-transaction-sales-inquiry', payload: recordKey ? { inquiryId: recordKey } : undefined };
+  if (text.includes('order slip') || text.includes('delivery receipt') || /(^|\W)(dr|os)[-_]/i.test(displayReference)) {
+    return { route: 'sales-transaction-order-slip', payload: recordKey ? { orderSlipRefNo: recordKey } : undefined };
   }
-  if (text.includes('sales order') || /(^|\W)so[-_]/i.test(reference)) return { route: 'sales-transaction-sales-order', payload: reference ? { orderId: reference } : undefined };
-  if (text.includes('sales return') || text.includes('credit memo') || /(^|\W)(cm|ret)[-_]/i.test(reference)) return { route: 'accounting-transactions-sales-return-credit' };
+  if (text.includes('sales order') || /(^|\W)so[-_]/i.test(displayReference)) return { route: 'sales-transaction-sales-order', payload: recordKey ? { orderId: recordKey } : undefined };
+  if (text.includes('sales return') || text.includes('credit memo') || /(^|\W)(cm|ret)[-_]/i.test(displayReference)) return { route: 'accounting-transactions-sales-return-credit' };
   if (text.includes('collection')) return { route: 'accounting-accounting-collection-summary' };
   if (text.includes('call')) return { route: 'home' };
   if (text.includes('receivable') || text.includes('ledger')) return { route: 'accounting-reports-accounts-receivable-report' };
@@ -109,7 +110,7 @@ const mapActivity = (log: ActivityLogRecord): OperationsActivity => {
     time: Number.isNaN(occurred.getTime()) ? log.ldatetime : occurred.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     activity: log.laction || log.lpage || 'Activity recorded',
     description: [log.lpage, log.laction].filter(Boolean).join(' — '),
-    reference: log.lrefno || '—',
+    reference: log.display_refno || '—',
     by,
     ...resolveOperationsActivityLink(log),
   };

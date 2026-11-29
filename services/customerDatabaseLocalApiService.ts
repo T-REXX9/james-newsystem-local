@@ -680,7 +680,9 @@ const applyDailyCallRecoveryStatusToContacts = async (
   }
 };
 
-export const fetchContacts = async (options: { lightweight?: boolean } = {}): Promise<Contact[]> => {
+export const fetchContacts = async (
+  options: { lightweight?: boolean; throwOnError?: boolean } = {},
+): Promise<Contact[]> => {
   try {
     const perPage = 500;
     const lightweight = options.lightweight === true;
@@ -739,6 +741,7 @@ export const fetchContacts = async (options: { lightweight?: boolean } = {}): Pr
     );
   } catch (err) {
     console.error('Error fetching contacts via local API:', err);
+    if (options.throwOnError) throw err;
     return [];
   }
 };
