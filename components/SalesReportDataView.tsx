@@ -7,6 +7,7 @@ import { getSalesReportData } from '../services/salesReportService';
 import { fetchAssignableStaff } from '../services/staffLocalApiService';
 import { canonicalizeRoleName, isMasterUserAccount } from '../constants';
 import type { SalesReportPeriod } from './SalesReportFilter';
+import { formatDate } from '../utils/formatUtils';
 
 interface SalesReportDataViewProps {
   dateFrom: string;
@@ -60,9 +61,8 @@ const parseReportDate = (value: string): Date => {
 };
 
 const formatRowDate = (value: string): string => {
-  const date = parseReportDate(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' });
+  const formatted = formatDate(value);
+  return formatted === '—' ? value : formatted;
 };
 
 const formatCenteredDate = (value: string): string => {

@@ -779,12 +779,9 @@ const OrderSlipView: React.FC<OrderSlipViewProps> = ({ initialSlipId, initialSli
   const legacyToday = new Date();
   const legacyMonth = month || legacyToday.getMonth() + 1;
   const legacyYear = year || legacyToday.getFullYear();
-  const legacyListDate = (value?: string | null, shortYear = false) => {
+  const legacyListDate = (value?: string | null) => {
     if (!value) return '';
-    const normalized = String(value).split('T')[0];
-    const [dateYear, dateMonth, dateDay] = normalized.split('-');
-    if (!dateYear || !dateMonth || !dateDay) return formatDate(value);
-    return `${dateMonth}/${dateDay}/${shortYear ? dateYear.slice(-2) : dateYear}`;
+    return formatDate(value);
   };
   const filteredByLabel = month && year ? `Year: ${year} Month: ${MONTH_OPTIONS[month - 1].slice(0, 3)},` : 'All Records';
   const displayOrderSlipStatus = (status: OrderSlipStatus) => {
@@ -912,7 +909,7 @@ const OrderSlipView: React.FC<OrderSlipViewProps> = ({ initialSlipId, initialSli
             <div className="space-y-[17px]">
               <div className="grid grid-cols-[7%_38%_10%_18%_9%_18%] items-center">
                 <label className={legacyLabelClass}>Sold to :</label><div><input readOnly value={selectedSlip ? selectedCustomerLabel : ''} placeholder="Select Customer" className={`${legacyInputClass} text-left`} /></div>
-                <label className={legacyLabelClass}>Date :</label><div className="pl-2 flex items-center justify-center gap-1">{canMutateSalesDate ? (<><input type="date" value={salesDateDraft} max={localTodayYmd()} onChange={(event) => setSalesDateDraft(event.target.value)} className={legacyInputClass} /><button type="button" onClick={() => void handleSaveSalesDate()} disabled={savingSalesDate || salesDateDraft === (selectedSlip?.sales_date || '').slice(0, 10)} className="rounded bg-[#5d82a2] px-2 py-1 text-[11px] text-white disabled:opacity-50">{savingSalesDate ? '...' : 'Save'}</button></>) : (<div className="text-center text-[16px] font-semibold text-[#29475f]">{legacyListDate(selectedSlip?.sales_date || legacyToday.toISOString(), true)}</div>)}</div>
+                <label className={legacyLabelClass}>Date :</label><div className="pl-2 flex items-center justify-center gap-1">{canMutateSalesDate ? (<><input type="date" value={salesDateDraft} max={localTodayYmd()} onChange={(event) => setSalesDateDraft(event.target.value)} className={legacyInputClass} /><button type="button" onClick={() => void handleSaveSalesDate()} disabled={savingSalesDate || salesDateDraft === (selectedSlip?.sales_date || '').slice(0, 10)} className="rounded bg-[#5d82a2] px-2 py-1 text-[11px] text-white disabled:opacity-50">{savingSalesDate ? '...' : 'Save'}</button></>) : (<div className="text-center text-[16px] font-semibold text-[#29475f]">{legacyListDate(selectedSlip?.sales_date || legacyToday.toISOString())}</div>)}</div>
                 <label className={legacyLabelClass}>Terms Strictly:</label><div><input readOnly value={selectedSlip?.terms || ''} className={legacyInputClass} /></div>
               </div>
               <div className="grid grid-cols-[7%_38%_10%_18%_9%_18%] items-center">

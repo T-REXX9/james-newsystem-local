@@ -508,6 +508,9 @@ export interface Product {
   price_vip1: number;
   price_vip2: number;
   price_vip3: number;
+  price_vip1_old?: number | null;
+  price_vip2_old?: number | null;
+  price_vip3_old?: number | null;
   price_baa?: number;
   price_bbb?: number;
   price_bcc?: number;

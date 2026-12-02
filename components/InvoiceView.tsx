@@ -751,9 +751,7 @@ const InvoiceView: React.FC<InvoiceViewProps> = ({ initialInvoiceId, initialInvo
   const legacyYear = targetMonthYear.year || legacyToday.getFullYear();
   const legacyListDate = (value?: string | null) => {
     if (!value) return '';
-    const normalized = String(value).split('T')[0];
-    const [dateYear, dateMonth, dateDay] = normalized.split('-');
-    return dateYear && dateMonth && dateDay ? `${dateMonth}/${dateDay}/${dateYear}` : formatDate(value);
+    return formatPhilippineDate(value);
   };
   const filteredByLabel = targetMonthYear.month && targetMonthYear.year
     ? `Year: ${targetMonthYear.year} Month: ${MONTH_OPTIONS[targetMonthYear.month - 1].slice(0, 3)},`

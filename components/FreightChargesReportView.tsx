@@ -7,7 +7,7 @@ import {
 } from '../services/freightChargesReportService';
 import { BUTTON_BASE, BUTTON_PRIMARY } from '../utils/uiConstants';
 import { navigateWorkflow } from '../utils/workflowNavigate';
-import { formatAccountingTimestamp } from '../utils/formatUtils';
+import { formatAccountingTimestamp, formatDate as formatDisplayDate } from '../utils/formatUtils';
 
 import { shouldSuppressAuthError } from '../services/localApiAuth';
 
@@ -30,11 +30,8 @@ const parseReportDate = (value?: string | null): Date | null => {
 };
 
 const formatDate = (value?: string | null): string => {
-  const date = parseReportDate(value);
-  if (!date) return '-';
-  return new Intl.DateTimeFormat('en-US', {
-    timeZone: 'Asia/Manila', month: '2-digit', day: '2-digit', year: 'numeric',
-  }).format(date);
+  const formatted = formatDisplayDate(value);
+  return formatted === '—' ? '-' : formatted;
 };
 
 const formatRangeDate = (value?: string | null): string => {

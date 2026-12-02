@@ -68,6 +68,15 @@ const normalizeApiProduct = (raw: any): Product => ({
   price_vip1: toNumber(raw?.price_vip1),
   price_vip2: toNumber(raw?.price_vip2),
   price_vip3: toNumber(raw?.price_vip3),
+  price_vip1_old: raw?.price_vip1_old === null || raw?.price_vip1_old === undefined
+    ? null
+    : toNumber(raw.price_vip1_old),
+  price_vip2_old: raw?.price_vip2_old === null || raw?.price_vip2_old === undefined
+    ? null
+    : toNumber(raw.price_vip2_old),
+  price_vip3_old: raw?.price_vip3_old === null || raw?.price_vip3_old === undefined
+    ? null
+    : toNumber(raw.price_vip3_old),
   price_baa: toNumber(raw?.price_baa),
   price_bbb: toNumber(raw?.price_bbb),
   price_bcc: toNumber(raw?.price_bcc),

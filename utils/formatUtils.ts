@@ -24,15 +24,20 @@ const parseDisplayDate = (value: string | Date): Date | null => {
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 };
 
-const formatPhilippineDate = (value: Date): string =>
-  new Intl.DateTimeFormat('en-US', {
+const formatPhilippineDate = (value: Date): string => {
+  const parts = new Intl.DateTimeFormat('en-PH', {
     timeZone: DISPLAY_TIME_ZONE,
+    day: 'numeric',
     month: 'short',
-    day: '2-digit',
-    year: '2-digit',
-  }).format(value).replace(/ /g, '\u2011').replace(',', '').toUpperCase();
+    year: 'numeric',
+  }).formatToParts(value);
+  const day = parts.find((part) => part.type === 'day')?.value;
+  const month = parts.find((part) => part.type === 'month')?.value.toUpperCase();
+  const year = parts.find((part) => part.type === 'year')?.value;
+  return day && month && year ? `${day}/${month}/${year}` : '—';
+};
 
-/** The single date format used in all customer-facing screens and printouts: MAR-26-25. */
+/** The single date format used in customer-facing screens and printouts: 2/DEC/2026. */
 export const formatDate = (value?: string | Date | null) => {
   if (!value) return '—';
   const parsed = parseDisplayDate(value);

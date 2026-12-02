@@ -1190,9 +1190,19 @@ const StockMovementView: React.FC = () => {
                           <td className="border border-slate-200 px-3 py-3 dark:border-slate-800">{product.brand}</td>
                           <td className="border border-slate-200 px-3 py-3 dark:border-slate-800">{product.application || '-'}</td>
                           <td className="border border-slate-200 px-3 py-3 text-right dark:border-slate-800">{product.reorder_quantity}</td>
-                          <td className="border border-slate-200 px-3 py-3 text-right dark:border-slate-800">{price(product.price_vip1)}</td>
-                          <td className="border border-slate-200 px-3 py-3 text-right dark:border-slate-800">{price(product.price_vip2)}</td>
-                          <td className="border border-slate-200 px-3 py-3 text-right dark:border-slate-800">{price(product.price_vip3)}</td>
+                          <td className="border border-slate-200 px-3 py-3 text-right dark:border-slate-800">
+                            <div>{price(product.price_vip1)}</div>
+                            <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">Old: {product.price_vip1_old == null ? '—' : price(product.price_vip1_old)}</div>
+                            <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">Updated: {formatDate(product.last_price_update)}</div>
+                          </td>
+                          <td className="border border-slate-200 px-3 py-3 text-right dark:border-slate-800">
+                            <div>{price(product.price_vip2)}</div>
+                            <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">Old: {product.price_vip2_old == null ? '—' : price(product.price_vip2_old)}</div>
+                          </td>
+                          <td className="border border-slate-200 px-3 py-3 text-right dark:border-slate-800">
+                            <div>{price(product.price_vip3)}</div>
+                            <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">Old: {product.price_vip3_old == null ? '—' : price(product.price_vip3_old)}</div>
+                          </td>
                           <td className="border border-slate-200 px-3 py-3 text-right font-semibold dark:border-slate-800">{totalStock.toLocaleString()}</td>
                         </tr>
                       );

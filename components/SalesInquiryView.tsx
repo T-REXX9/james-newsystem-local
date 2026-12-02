@@ -62,6 +62,7 @@ import {
   WRITABLE_PRICING_GROUP_OPTIONS,
 } from '../constants/pricingGroups';
 import { formatPreferredBrand } from '../constants/customerPreferredBrand';
+import { formatDate as formatDisplayDate } from '../utils/formatUtils';
 import { isMasterUserAccount } from '../constants';
 import { DEFAULT_VIP_TIER_CONFIG } from '../utils/vipTierConfig';
 import { buildSalesInquiryCustomerSummary } from '../utils/salesInquirySummary';
@@ -660,9 +661,8 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
   }, []);
   const formatDate = (value?: string | null) => {
     if (!value) return '-';
-    const parsed = new Date(value);
-    if (Number.isNaN(parsed.getTime())) return value;
-    return parsed.toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: '2-digit' }).replace(/ /g, '\u2011').replace(',', '').toUpperCase();
+    const formatted = formatDisplayDate(value);
+    return formatted === '—' ? value : formatted;
   };
 
   const notifyInquiryEvent = useCallback(async (
@@ -1922,9 +1922,7 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
   const legacyLabelClass = 'whitespace-nowrap text-right text-[16px] font-semibold text-[#29475f]';
   const formatLegacyListDate = (value?: string | null) => {
     if (!value) return '';
-    const normalized = String(value).split('T')[0];
-    const [year, month, day] = normalized.split('-');
-    return year && month && day ? `${month}/${day}/${year}` : formatDate(value);
+    return formatDisplayDate(value);
   };
   const formatLegacyListDateTime = (dateValue?: string | null, timeValue?: string | null) => {
     const dateLabel = formatLegacyListDate(dateValue);

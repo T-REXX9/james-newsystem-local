@@ -26,6 +26,7 @@ import { getCentralStock } from '../utils/productStock';
 import { canPerformAction } from '../utils/actionPermissions';
 import RecordImagePicker from './RecordImagePicker';
 import { formatReferenceHoverDetails } from '../utils/referenceHoverDetails';
+import { formatDate as formatDisplayDate } from '../utils/formatUtils';
 
 import { shouldSuppressAuthError } from '../services/localApiAuth';
 interface ProductDatabaseProps {
@@ -132,28 +133,11 @@ const money = (value?: number) => Number(value || 0).toLocaleString(undefined, {
 const getConsolidatedStock = getCentralStock;
 
 const formatBlueprintDate = (value?: string): string => {
-  const text = String(value || '').trim();
-  if (!text) return '-';
-  const match = text.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (match) return `${match[3]}/${match[2]}/${match[1]}`;
-  const parsed = new Date(text);
-  if (Number.isNaN(parsed.getTime())) return text;
-  return parsed.toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: '2-digit' }).replace(/ /g, '\u2011').replace(',', '').toUpperCase();
+  return String(value || '').trim() ? formatDisplayDate(value) : '-';
 };
 
 const formatReceiveDate = (value?: string): string => {
-  const text = String(value || '').trim();
-  if (!text) return '-';
-  const match = text.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (match) return `${match[2]}/${match[3]}/${match[1].slice(-2)}`;
-  const parsed = new Date(text);
-  if (Number.isNaN(parsed.getTime())) return '-';
-  return new Intl.DateTimeFormat('en-US', {
-    month: '2-digit',
-    day: '2-digit',
-    year: '2-digit',
-    timeZone: 'UTC',
-  }).format(parsed);
+  return String(value || '').trim() ? formatDisplayDate(value) : '-';
 };
 
 const compactQuantity = (value?: number): string => {
@@ -817,6 +801,7 @@ const ProductDatabase: React.FC<ProductDatabaseProps> = ({
               <LegacyField label="Description">{fieldInput('description', 'Input Description')}</LegacyField>
               <LegacyField label="Descriptive Inquiry">{fieldInput('descriptive_inquiry', 'Input Descriptive Inquiry')}</LegacyField>
               <LegacyField label="Application">{fieldInput('application', 'Input Application')}</LegacyField>
+              <LegacyField label="Location (LOC)">{fieldInput('location', 'Input Location')}</LegacyField>
               <LegacyField label="Brand">{fieldInput('brand', 'Input Brand')}</LegacyField>
               <LegacyField label="Size">{fieldInput('size', 'Input Size')}</LegacyField>
               <LegacyField label="No. of Holes">{fieldInput('no_of_holes', 'Input No. of Holes')}</LegacyField>
@@ -1076,9 +1061,18 @@ const ProductDatabase: React.FC<ProductDatabaseProps> = ({
                               : <span className={`font-bold ${isLowStock ? 'text-red-600' : 'text-emerald-700'}`}>{compactQuantity(currentStock)}</span>}
                           </td>
                           <td className="border border-[#ddd] px-0.5 py-2 text-center align-top">{compactQuantity(product.reorder_quantity)}</td>
-                          <td className="border border-[#ddd] px-0.5 py-2 text-right align-top font-bold text-[#1675bd]">{money(product.price_vip1)}</td>
-                          <td className="border border-[#ddd] px-0.5 py-2 text-right align-top font-bold text-[#1675bd]">{money(product.price_vip2)}</td>
-                          <td className="border border-[#ddd] px-0.5 py-2 text-right align-top font-bold text-[#1675bd]">{money(product.price_vip3)}</td>
+                          <td className="border border-[#ddd] px-0.5 py-2 text-right align-top">
+                            <div className="font-bold text-[#1675bd]">{money(product.price_vip1)}</div>
+                            <div className="mt-0.5 text-[8px] font-normal text-slate-500" title="Previous VIP 1 price">Old: {product.price_vip1_old == null ? '—' : money(product.price_vip1_old)}</div>
+                          </td>
+                          <td className="border border-[#ddd] px-0.5 py-2 text-right align-top">
+                            <div className="font-bold text-[#1675bd]">{money(product.price_vip2)}</div>
+                            <div className="mt-0.5 text-[8px] font-normal text-slate-500" title="Previous VIP 2 price">Old: {product.price_vip2_old == null ? '—' : money(product.price_vip2_old)}</div>
+                          </td>
+                          <td className="border border-[#ddd] px-0.5 py-2 text-right align-top">
+                            <div className="font-bold text-[#1675bd]">{money(product.price_vip3)}</div>
+                            <div className="mt-0.5 text-[8px] font-normal text-slate-500" title="Previous VIP 3 price">Old: {product.price_vip3_old == null ? '—' : money(product.price_vip3_old)}</div>
+                          </td>
                           <td className="border border-[#ddd] px-1 py-2 align-top text-slate-500">
                             {yearlySales.map(([year, quantity]) => (
                               <div key={year} className="grid grid-cols-[auto_1fr] gap-1 whitespace-nowrap">
