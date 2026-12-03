@@ -298,6 +298,28 @@ describe('CustomerLedgerView', () => {
     expect(cells?.[1]).not.toHaveTextContent('JUL');
   });
 
+  it('aligns debit, credit, PDC, and balance totals with their column headers', async () => {
+    const ledger = buildMockLedgerDetailed();
+    ledger.totals = { ...ledger.totals, debit: 8000, credit: 1500, pdc: 250, balance: 6250 };
+    mockGetLedger.mockResolvedValue(ledger);
+    await selectCustomer('Alpha Corp');
+
+    const totalLabel = await screen.findByRole('cell', { name: 'TOTAL' });
+    const cells = Array.from(totalLabel.closest('tr')!.cells);
+    const headers = Array.from(totalLabel.closest('table')!.tHead!.rows[0].cells);
+    let column = 0;
+    const totalsByHeader = new Map<string, string>();
+    for (const cell of cells) {
+      totalsByHeader.set(headers[column].textContent || '', cell.textContent || '');
+      column += cell.colSpan;
+    }
+    expect(column).toBe(headers.length);
+    expect(totalsByHeader.get('Debit')).toBe('₱8,000.00');
+    expect(totalsByHeader.get('Credit')).toBe('₱1,500.00');
+    expect(totalsByHeader.get('PDC')).toBe('₱250.00');
+    expect(totalsByHeader.get('Balance')).toBe('₱6,250.00');
+  });
+
   it('keeps the ledger table headers sticky while its rows scroll', async () => {
     await selectCustomer('Alpha Corp');
 

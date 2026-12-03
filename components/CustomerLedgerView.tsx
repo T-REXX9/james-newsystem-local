@@ -358,7 +358,7 @@ const DetailedTable: React.FC<{ data: CustomerLedgerResponse }> = ({ data }) => 
         </tr>
       ))}
       <tr className="border-t-2 border-[#aaa] bg-[#f5f5f5] font-bold text-rose-600">
-        <td className="px-2 py-2" colSpan={5}>
+        <td className="px-2 py-2" colSpan={6}>
           TOTAL
         </td>
         <td className="px-2 py-2 text-right">{peso.format(data.totals.debit || 0)}</td>
