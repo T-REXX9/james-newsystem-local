@@ -435,7 +435,7 @@ describe('DailyCallMasterListView', () => {
     expect(updateContact).toHaveBeenCalledWith('pending-verified-1', { verification: 'Verified' }, 'master-1');
   });
 
-  it('classifies current VIP status and remaining amount from current month sales', async () => {
+  it('uses last month for current VIP standing and this month for remaining qualification spend', async () => {
     vi.mocked(getVipTierConfig).mockResolvedValueOnce({
       one_time_discount_threshold: 10000,
       unlimited_discount_threshold: 30000,
@@ -457,7 +457,7 @@ describe('DailyCallMasterListView', () => {
         listCategory: 'priority',
         totalSales: 20590,
         currentMonthSales: 15590,
-        lastMonthSales: 5000,
+        lastMonthSales: 31800,
         averageMonthlySales: 35043,
         averageMonthlySalesMonthCount: 1,
         recentThreeMonthSales: 35043,
@@ -473,7 +473,7 @@ describe('DailyCallMasterListView', () => {
 
     const row = (await screen.findByText('Current Month Qualified Shop')).closest('tr');
     expect(row).not.toBeNull();
-    expect(within(row as HTMLElement).getByText('VIP Silver')).toBeInTheDocument();
+    expect(within(row as HTMLElement).getByText('VIP Gold')).toBeInTheDocument();
     expect(within(row as HTMLElement).getByText('₱14,410 to next VIP')).toBeInTheDocument();
     expect(within(row as HTMLElement).queryByText('Regular')).not.toBeInTheDocument();
   });
@@ -2093,13 +2093,13 @@ describe('DailyCallMasterListView', () => {
       items: [
         {
           id: 'vip-silver', shopName: 'Silver Customer', profileType: 'Customer', priorityTransactionCount: 1,
-          purchaseCount: 1, currentMonthSales: 15000, totalSales: 15000, averageMonthlySales: 15000,
+          purchaseCount: 1, currentMonthSales: 0, lastMonthSales: 15000, totalSales: 15000, averageMonthlySales: 15000,
           averageMonthlySalesMonthCount: 1, recentThreeMonthSales: 15000, previousThreeMonthSales: 0,
           salesTrendPercent: 0, daysSinceLastPurchase: 1, monthsSinceLastPurchase: 0, purchaseAgeGroup: 'recent',
         },
         {
           id: 'vip-gold', shopName: 'Gold Customer', profileType: 'Customer', priorityTransactionCount: 1,
-          purchaseCount: 1, currentMonthSales: 35000, totalSales: 35000, averageMonthlySales: 35000,
+          purchaseCount: 1, currentMonthSales: 0, lastMonthSales: 31800, totalSales: 35000, averageMonthlySales: 35000,
           averageMonthlySalesMonthCount: 1, recentThreeMonthSales: 35000, previousThreeMonthSales: 0,
           salesTrendPercent: 0, daysSinceLastPurchase: 1, monthsSinceLastPurchase: 0, purchaseAgeGroup: 'recent',
         },

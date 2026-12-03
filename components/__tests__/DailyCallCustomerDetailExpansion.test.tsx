@@ -120,6 +120,18 @@ describe('DailyCallCustomerDetailExpansion', () => {
     vi.restoreAllMocks();
   });
 
+  it.each([
+    [0, 31800, 'VIP Gold'],
+    [35000, 15000, 'VIP Silver'],
+    [35000, 0, 'Regular'],
+  ])('uses last-month sales for the VIP discount with current=%s and last=%s', (monthlyOrder, lastMonthOrder, label) => {
+    render(<DailyCallCustomerDetailExpansion customer={{ ...customer, monthlyOrder, lastMonthOrder }} currentUser={null} />);
+    expect(screen.getByText('VIP Discount').nextElementSibling).toHaveTextContent(label);
+    expect(screen.getByText('Last Month Sales').nextElementSibling).toHaveTextContent(
+      new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', maximumFractionDigits: 0 }).format(lastMonthOrder)
+    );
+  });
+
   it('shows ledger yearly sales on Overview without changing tabs', async () => {
     getLedgerMock.mockResolvedValue({
       summary_rows: [

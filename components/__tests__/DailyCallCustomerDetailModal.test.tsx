@@ -76,7 +76,7 @@ describe('DailyCallCustomerDetailModal', () => {
     render(
       <DailyCallCustomerDetailModal
         isOpen
-        customer={{ ...baseCustomer, lastMonthOrder: 35000 }}
+        customer={{ ...baseCustomer, monthlyOrder: 0, lastMonthOrder: 31800 }}
         currentUser={null}
         onClose={() => {}}
       />
@@ -86,11 +86,11 @@ describe('DailyCallCustomerDetailModal', () => {
     expect(screen.getByAltText(/VIP Gold badge|VIP Silver badge/i)).toBeInTheDocument();
   });
 
-  it('does not show a VIP badge when current month spend has no discount tier', () => {
+  it('does not grant this month’s VIP tier from current-month purchases', () => {
     render(
       <DailyCallCustomerDetailModal
         isOpen
-        customer={{ ...baseCustomer, monthlyOrder: 5000, dealerPriceGroup: 'VIP 1', lastMonthOrder: 35000 }}
+        customer={{ ...baseCustomer, monthlyOrder: 35000, dealerPriceGroup: 'VIP 1', lastMonthOrder: 5000 }}
         currentUser={null}
         onClose={() => {}}
       />

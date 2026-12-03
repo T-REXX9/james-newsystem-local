@@ -159,6 +159,7 @@ interface MasterRow {
   dailyCallStatusLastPurchase?: string;
   totalSales: number;
   currentMonthSales: number;
+  lastMonthSales: number;
   averageMonthlySales: number;
   totalInteractions: number;
   latestOutcome?: string;
@@ -1427,6 +1428,11 @@ const DailyCallMonitoringView: React.FC<DailyCallMonitoringViewProps> = ({ curre
     return map;
   }, [masterListRows]);
 
+  const ledgerLastMonthSalesByContact = useMemo(
+    () => new Map(masterListRows.map((row) => [row.id, Number(row.lastMonthSales || 0)])),
+    [masterListRows]
+  );
+
   const dailyCallPurchaseDateByContact = useMemo(() => {
     const map = new Map<string, string>();
     masterListRows.forEach((row) => map.set(row.id, row.lastPurchaseDateRaw || ''));
@@ -1654,6 +1660,9 @@ const DailyCallMonitoringView: React.FC<DailyCallMonitoringViewProps> = ({ curre
       const currentMonthSales = ledgerCurrentMonthSalesByContact.has(contact.id)
         ? ledgerCurrentMonthSalesByContact.get(contact.id)!
         : sumPaidPurchasesInMonth(contactPurchases, selectedReferenceDate);
+      const lastMonthSales = ledgerLastMonthSalesByContact.has(contact.id)
+        ? ledgerLastMonthSalesByContact.get(contact.id)!
+        : sumPaidPurchasesInMonth(contactPurchases, new Date(selectedReferenceDate.getFullYear(), selectedReferenceDate.getMonth() - 1, 1));
       const averageMonthlySales = listMode
         ? ledgerAverageMonthlySalesByContact.has(contact.id)
           ? ledgerAverageMonthlySalesByContact.get(contact.id)!
@@ -1671,13 +1680,14 @@ const DailyCallMonitoringView: React.FC<DailyCallMonitoringViewProps> = ({ curre
         dailyCallStatusLastPurchase,
         totalSales,
         currentMonthSales,
+        lastMonthSales,
         averageMonthlySales,
         totalInteractions,
         latestOutcome: callLogsByContact.get(contact.id)?.[0]?.outcome
       };
     });
     return rows;
-  }, [contacts, purchasesByContact, ledgerCurrentMonthSalesByContact, ledgerAverageMonthlySalesByContact, dailyCallPurchaseDateByContact, lastContactMap, callLogsByContact, inquiriesByContact, selectedReferenceDate]);
+  }, [contacts, purchasesByContact, ledgerLastMonthSalesByContact, ledgerCurrentMonthSalesByContact, ledgerAverageMonthlySalesByContact, dailyCallPurchaseDateByContact, lastContactMap, callLogsByContact, inquiriesByContact, selectedReferenceDate]);
 
   const masterRows = useMemo<MasterRow[]>(() => {
     const filtered = baseMasterRows.filter((row) => {
@@ -1721,7 +1731,7 @@ const DailyCallMonitoringView: React.FC<DailyCallMonitoringViewProps> = ({ curre
       const vipSilverRows: MasterRow[] = [];
       const vipGoldRows: MasterRow[] = [];
       for (const row of rows) {
-        const tier = resolveVipDiscountLevel(row.currentMonthSales);
+        const tier = resolveVipDiscountLevel(row.lastMonthSales);
         if (tier === 'silver') vipSilverRows.push(row);
         if (tier === 'gold') vipGoldRows.push(row);
       }
@@ -1802,6 +1812,7 @@ const DailyCallMonitoringView: React.FC<DailyCallMonitoringViewProps> = ({ curre
         priority: 0,
         totalSales: 0,
         currentMonthSales: 0,
+        lastMonthSales: 0,
         averageMonthlySales: 0,
         totalInteractions: 0,
       }));
@@ -2485,7 +2496,7 @@ const DailyCallMonitoringView: React.FC<DailyCallMonitoringViewProps> = ({ curre
                 {selectedVipSummary.rows.map((row) => (
                   <li key={row.contact.id} className="flex min-w-0 flex-col gap-1 py-3 first:pt-0 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                     <span className="min-w-0 break-words text-sm font-semibold text-slate-900 dark:text-white">{row.contact.company}</span>
-                    <span className="shrink-0 text-xs tabular-nums text-slate-600 dark:text-slate-300">Current month ledger sales: {formatCurrency(row.currentMonthSales)}</span>
+                    <span className="shrink-0 text-xs tabular-nums text-slate-600 dark:text-slate-300">Last month sales: {formatCurrency(row.lastMonthSales)}</span>
                   </li>
                 ))}
               </ul>
