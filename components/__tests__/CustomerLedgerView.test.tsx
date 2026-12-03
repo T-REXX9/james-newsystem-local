@@ -293,7 +293,7 @@ describe('CustomerLedgerView', () => {
 
     const reference = await screen.findByText('INV-001');
     const cells = reference.closest('tr')?.querySelectorAll('td');
-    expect(cells?.[0]).toHaveTextContent('JUL‑15‑26');
+    expect(cells?.[0]).toHaveTextContent('15/JUL/2026');
     expect(cells?.[1]).toHaveTextContent('10:30:00 AM');
     expect(cells?.[1]).not.toHaveTextContent('JUL');
   });
@@ -448,6 +448,25 @@ describe('CustomerLedgerView', () => {
         expect(screen.getByText(col)).toBeInTheDocument();
       });
     });
+  });
+
+  it('shows each saved discount remark on its existing document row and exports it', async () => {
+    const ledger = buildMockLedgerDetailed();
+    const silver = 'ADJUSTMENT: 10% SILVER DISCOUNT AND ORDER REF: NSO-123';
+    const gold = 'ORIGINAL NOTE; ADJUSTMENT: 10% GOLD DISCOUNT AND ORDER REF: NSO-124';
+    ledger.rows[0].remarks = silver;
+    ledger.rows[1].remarks = gold;
+    mockGetLedger.mockResolvedValue(ledger);
+    const user = await selectCustomer('Alpha Corp');
+    const silverCell = await screen.findByRole('cell', { name: silver });
+    expect(silverCell).toHaveClass('whitespace-normal', 'break-words');
+    expect(screen.getAllByRole('cell', { name: silver })).toHaveLength(1);
+    expect(screen.getAllByRole('cell', { name: gold })).toHaveLength(1);
+    expect(silverCell.closest('tr')).toHaveTextContent('INV-001');
+    expect(screen.getByRole('cell', { name: gold }).closest('tr')).toHaveTextContent('OR-002');
+    expect(screen.getAllByRole('link', { name: 'Open Invoice INV-001' })).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: 'Export Excel' }));
+    expect(mockExportLedgerCsv).toHaveBeenCalledWith(ledger);
   });
 
   it('shows ledger row data correctly', async () => {

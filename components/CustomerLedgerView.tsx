@@ -353,7 +353,7 @@ const DetailedTable: React.FC<{ data: CustomerLedgerResponse }> = ({ data }) => 
           <td className="whitespace-nowrap px-2 py-1.5 text-right font-semibold">
             {peso.format(row.balance || 0)}
           </td>
-          <td className="whitespace-nowrap px-2 py-1.5">{row.remarks || '-'}</td>
+          <td className="min-w-[16rem] max-w-sm whitespace-normal break-words px-2 py-1.5">{row.remarks || '-'}</td>
           <td className="whitespace-nowrap px-2 py-1.5">{row.promise_to_pay || '-'}</td>
         </tr>
       ))}
@@ -864,9 +864,9 @@ const CustomerLedgerView: React.FC = () => {
   };
 
   return (
-    <div className="flex h-full min-h-0 w-full bg-[#f4f4f4] font-sans text-[15px] leading-relaxed text-[#333] 2xl:text-base">
+    <div className="flex h-full min-h-0 w-full flex-col bg-[#f4f4f4] md:flex-row font-sans text-[15px] leading-relaxed text-[#333] 2xl:text-base">
       {/* Left panel: permanent customer search */}
-      <div className="w-72 flex-shrink-0 xl:w-80 2xl:w-[360px]">
+      <div className="h-44 w-full flex-shrink-0 md:h-auto md:w-72 xl:w-80 2xl:w-[360px]">
         <CustomerSearchPanel
           customers={customers}
           loading={loadingCustomers}
