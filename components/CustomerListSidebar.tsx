@@ -1,12 +1,17 @@
-import React, { useMemo, useState } from 'react';
-import { Search, Filter, Eye, EyeOff, CheckSquare, Square, ChevronRight } from 'lucide-react';
+import React, { useDeferredValue, useMemo, useState } from 'react';
+import { Filter, Eye, EyeOff, CheckSquare, Square, ChevronRight } from 'lucide-react';
 import { Contact, CustomerStatus } from '../types';
 import CompanyName from './CompanyName';
 import { normalizePriceGroup } from '../constants/pricingGroups';
 import RecordImageLightbox from './RecordImageLightbox';
+import SearchableSelect, { SearchableSelectOption } from './SearchableSelect';
+
+const searchOptions: SearchableSelectOption[] = [];
+const ignoreSearchSelection = () => {};
 
 interface CustomerListSidebarProps {
     customers: Contact[];
+    isLoading: boolean;
     selectedCustomerId: string | null;
     onSelectCustomer: (id: string) => void;
     searchQuery: string;
@@ -23,6 +28,7 @@ interface CustomerListSidebarProps {
 
 const CustomerListSidebar: React.FC<CustomerListSidebarProps> = ({
     customers,
+    isLoading,
     selectedCustomerId,
     onSelectCustomer,
     searchQuery,
@@ -40,13 +46,13 @@ const CustomerListSidebar: React.FC<CustomerListSidebarProps> = ({
 
     const customerStatusOptions = Object.values(CustomerStatus);
 
+    const query = useDeferredValue(searchQuery.trim().toLowerCase());
     const filtered = useMemo(() => {
         return customers.filter(c => {
-            const query = searchQuery.toLowerCase();
             const companyMatch = (c.company || '').toLowerCase().includes(query);
             const pastNameMatch = (c.pastName || '').toLowerCase().includes(query);
             const nameMatch = (c.name || '').toLowerCase().includes(query);
-            const contactMatch = c.contactPersons?.some(p => p.name.toLowerCase().includes(query)) || false;
+            const contactMatch = c.contactPersons?.some(p => (p.name || '').toLowerCase().includes(query)) || false;
 
             const matchSearch = companyMatch || pastNameMatch || nameMatch || contactMatch;
             const matchStatus = filterStatus === 'All' || c.status === filterStatus;
@@ -55,7 +61,7 @@ const CustomerListSidebar: React.FC<CustomerListSidebarProps> = ({
 
             return matchSearch && matchStatus && matchVisibility;
         });
-    }, [customers, searchQuery, filterStatus, filterVisibility]);
+    }, [customers, query, filterStatus, filterVisibility]);
 
     return (
         <div className="flex min-h-0 flex-col h-full bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 w-full md:w-80 lg:w-96 shadow-lg z-10 transition-all duration-300">
@@ -72,19 +78,17 @@ const CustomerListSidebar: React.FC<CustomerListSidebarProps> = ({
                     </button>}
                 </div>
 
-                <div className="relative">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                    <input
-                        id="customer-search"
-                        name="customerSearch"
-                        aria-label="Search customers"
-                        type="text"
-                        value={searchQuery}
-                        onChange={(e) => onSearchChange(e.target.value)}
-                        placeholder="Search customers..."
-                        className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg pl-9 pr-3 py-2 text-sm focus:border-brand-blue focus:ring-1 focus:ring-brand-blue outline-none transition-all"
-                    />
-                </div>
+                <SearchableSelect
+                    inputOnly
+                    value=""
+                    options={searchOptions}
+                    onChange={ignoreSearchSelection}
+                    inputValue={searchQuery}
+                    onInputChange={onSearchChange}
+                    inputAriaLabel="Search customers"
+                    searchPlaceholder="Search customers..."
+                    searchInputClassName="!rounded-lg !border-slate-200 !bg-slate-50 dark:!border-slate-700 dark:!bg-slate-800"
+                />
 
                 <div className="flex gap-2">
                     <div className="relative flex-1">
@@ -129,7 +133,9 @@ const CustomerListSidebar: React.FC<CustomerListSidebarProps> = ({
 
             {/* List */}
             <div className="flex-1 overflow-y-auto custom-scrollbar p-2 space-y-1">
-                {filtered.length === 0 ? (
+                {isLoading && customers.length === 0 ? (
+                    <div role="status" className="p-8 text-center text-sm text-slate-500">Loading customers…</div>
+                ) : filtered.length === 0 ? (
                     <div className="text-center p-8 text-slate-400 text-sm italic">
                         No customers found matching your search.
                     </div>
@@ -141,6 +147,7 @@ const CustomerListSidebar: React.FC<CustomerListSidebarProps> = ({
                         return (
                             <div
                                 key={customer.id}
+                                style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 100px' }}
                                 onClick={() => onSelectCustomer(customer.id)}
                                 className={`
                             group relative p-3 rounded-lg cursor-pointer transition-all duration-200 border
@@ -199,7 +206,7 @@ const CustomerListSidebar: React.FC<CustomerListSidebarProps> = ({
                                         </div>
                                     </div>
 
-                                    {customer.recordImage ? <button type="button" aria-label={`View full image for ${customer.company || customer.name || 'customer'}`} className="h-10 w-10 shrink-0 cursor-zoom-in overflow-hidden rounded-lg" onClick={(event) => { event.stopPropagation(); setFullImage({ src: customer.recordImage || '', alt: `${customer.company || customer.name || 'Customer'} full image` }); }}><img src={customer.recordImage} alt="" className="h-full w-full object-cover" style={{ objectPosition: customer.recordImagePosition?.replace(',', '% ') }} onError={(event) => { event.currentTarget.style.display = 'none'; }} /></button> : null}
+                                    {customer.recordImage ? <button type="button" aria-label={`View full image for ${customer.company || customer.name || 'customer'}`} className="h-10 w-10 shrink-0 cursor-zoom-in overflow-hidden rounded-lg" onClick={(event) => { event.stopPropagation(); setFullImage({ src: customer.recordImage || '', alt: `${customer.company || customer.name || 'Customer'} full image` }); }}><img src={customer.recordImage} loading="lazy" alt="" className="h-full w-full object-cover" style={{ objectPosition: customer.recordImagePosition?.replace(',', '% ') }} onError={(event) => { event.currentTarget.style.display = 'none'; }} /></button> : null}
 
                                     {isSelected && (
                                         <ChevronRight className="w-4 h-4 text-brand-blue opacity-100 self-center" />

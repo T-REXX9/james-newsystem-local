@@ -649,34 +649,24 @@ export const fetchSimilarCustomerNames = async (
  * before the Priority cutoff. Keep Blacklisted visible as such; Daily Call
  * places those buyers in its separate blocked bucket.
  */
-const applyDailyCallRecoveryStatusToContacts = async (
-  contacts: Contact[],
-  options?: { forceRefresh?: boolean },
-): Promise<void> => {
-  if (!contacts.length) return;
-
+const fetchDailyCallRecoveryCustomerIds = async (forceRefresh = false): Promise<Set<string>> => {
   try {
-    const masterList = await fetchDailyCallMasterList({
-      forceRefresh: Boolean(options?.forceRefresh),
-    });
-    const recoveryCustomerIds = new Set(
+    const masterList = await fetchDailyCallMasterList({ forceRefresh });
+    return new Set(
       masterList.items
         .filter((customer) => customer.listCategory === 'recovery')
         .map((customer) => String(customer.id || '').trim())
         .filter(Boolean),
     );
-    contacts.forEach((contact) => {
-      if (
-        recoveryCustomerIds.has(String(contact.id || '').trim())
-        && contact.status !== CustomerStatus.BLACKLISTED
-      ) {
-        contact.status = CustomerStatus.INACTIVE;
-      }
-    });
   } catch (error) {
-    // Callers remain usable if the Daily Call master-list endpoint is
-    // temporarily unavailable; the next refresh will reapply its category.
     console.error('Error fetching Daily Call customer classifications:', error);
+    return new Set();
+  }
+};
+
+const applyDailyCallRecoveryStatus = (contact: Contact, recoveryIds: Set<string>): void => {
+  if (recoveryIds.has(String(contact.id || '').trim()) && contact.status !== CustomerStatus.BLACKLISTED) {
+    contact.status = CustomerStatus.INACTIVE;
   }
 };
 
@@ -684,26 +674,35 @@ export const fetchContacts = async (
   options: { lightweight?: boolean; throwOnError?: boolean } = {},
 ): Promise<Contact[]> => {
   try {
-    const perPage = 500;
     const lightweight = options.lightweight === true;
-    let page = 1;
-    let totalPages = 1;
-    const merged: Contact[] = [];
-
-    while (page <= totalPages) {
+    const fetchPage = (page: number) => {
       const query = new URLSearchParams({
         main_id: String(API_MAIN_ID),
         status: 'all',
         search: '',
         page: String(page),
-        per_page: lightweight ? '0' : String(perPage),
+        per_page: lightweight ? '0' : '500',
         ...(lightweight ? { mode: 'picker' } : {}),
       });
-      const payload = await requestJson<ApiCustomerDatabaseResponse>(`${API_BASE_URL}/customer-database?${query.toString()}`);
-      const rows = Array.isArray(payload?.data?.items) ? payload.data.items : [];
-      merged.push(...rows.map(mapApiCustomerToContact));
-      totalPages = lightweight ? 1 : toNumber(payload?.data?.meta?.total_pages, 1);
-      page += 1;
+      return requestJson<ApiCustomerDatabaseResponse>(`${API_BASE_URL}/customer-database?${query.toString()}`);
+    };
+
+    const firstPageRequest = fetchPage(1);
+    const recoveryIdsRequest = lightweight ? null : fetchDailyCallRecoveryCustomerIds(true);
+    const firstPage = await firstPageRequest;
+    const firstRows = Array.isArray(firstPage?.data?.items) ? firstPage.data.items : [];
+    const merged = firstRows.map(mapApiCustomerToContact);
+    const totalPages = lightweight ? 1 : toNumber(firstPage?.data?.meta?.total_pages, 1);
+    const pagesPerBatch = 3;
+    for (let page = 2; page <= totalPages; page += pagesPerBatch) {
+      const batch = await Promise.all(Array.from(
+        { length: Math.min(pagesPerBatch, totalPages - page + 1) },
+        (_, index) => fetchPage(page + index),
+      ));
+      for (const payload of batch) {
+        const rows = Array.isArray(payload?.data?.items) ? payload.data.items : [];
+        merged.push(...rows.map(mapApiCustomerToContact));
+      }
     }
 
     const dedupedById = new Map<string, Contact>();
@@ -727,13 +726,11 @@ export const fetchContacts = async (
 
     const contacts = [...dedupedById.values(), ...contactsWithoutId];
 
-    if (!lightweight) {
-      // Full customer-database consumers need the Daily Call recovery overlay.
-      // Lightweight pickers intentionally skip this expensive cross-module query.
-      // Customer Data status follows the viewer-scoped Daily Call result.
-      // Refresh it here so a cached list from before a status change cannot
-      // leave customer records incorrectly marked Active or Inactive.
-      await applyDailyCallRecoveryStatusToContacts(contacts, { forceRefresh: true });
+    if (recoveryIdsRequest) {
+      const recoveryIds = await recoveryIdsRequest;
+      for (const contact of contacts) {
+        applyDailyCallRecoveryStatus(contact, recoveryIds);
+      }
     }
 
     return contacts.sort((a, b) =>
@@ -885,7 +882,7 @@ export const fetchContactById = async (id: string): Promise<Contact | null> => {
     const contact = mapApiCustomerToContact(payload.data);
     // Match list status: recovery buyers must stay Inactive in detail views too,
     // or the Customer Data panel badge (and any onUpdate sync) flickers Active.
-    await applyDailyCallRecoveryStatusToContacts([contact]);
+    applyDailyCallRecoveryStatus(contact, await fetchDailyCallRecoveryCustomerIds());
     return contact;
   } catch (err) {
     console.error('Error fetching customer detail via local API:', err);

@@ -303,22 +303,26 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
 
   const loadCustomers = useCallback(async () => {
     try {
-      const rows = await fetchContacts({ lightweight: true });
-      let dailyCallMasterList;
-      try {
-        dailyCallMasterList = await fetchDailyCallMasterList();
-      } catch (error) {
-        console.error('Failed loading Daily Call customer eligibility:', error);
+      const [rows, dailyCallMasterList] = await Promise.all([
+        fetchContacts({ lightweight: true }),
+        fetchDailyCallMasterList({ forceRefresh: true }).catch((error) => {
+          console.error('Failed loading Daily Call customer eligibility:', error);
+          return null;
+        }),
+      ]);
+      if (!dailyCallMasterList) {
         setCustomers(rows);
         return;
       }
+
       const eligibleCustomerIds = new Set(
-        dailyCallMasterList.items
-          .filter((row) => {
-            const bucket = resolveDailyCallMonitorBucket(row);
-            return bucket === 'priority' || bucket === 'recovery' || bucket === 'verified';
-          })
-          .map((row) => row.id)
+        dailyCallMasterList.items.filter((row) => {
+          const bucket = resolveDailyCallMonitorBucket(row);
+          if (bucket === 'blocked') return false;
+          const isProspect = Number(row.customerStatus) === 3 || row.profileType?.trim().toLowerCase() === 'prospect';
+          const isVerifiedProspect = isProspect && row.verification?.trim().toLowerCase() === 'verified';
+          return bucket === 'priority' || bucket === 'recovery' || bucket === 'verified' || isVerifiedProspect;
+        }).map((row) => row.id),
       );
       setCustomers(rows.filter((customer) => eligibleCustomerIds.has(customer.id)));
     } catch (error) {

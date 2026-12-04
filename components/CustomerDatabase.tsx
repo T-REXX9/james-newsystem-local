@@ -446,6 +446,7 @@ const CustomerDatabase: React.FC<{ initialStatus?: string; initialContactId?: st
       {/* Left Sidebar */}
       <CustomerListSidebar
         customers={customers}
+        isLoading={isContactsLoading}
         selectedCustomerId={selectedCustomerId}
         onSelectCustomer={handleSelectCustomer}
         searchQuery={searchQuery}

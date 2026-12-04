@@ -231,18 +231,23 @@ const makeInquiry = (overrides: Record<string, any> = {}) => ({
 });
 
 describe('SalesInquiryView', () => {
-  it('limits the customer picker to Daily Call eligible customer categories', async () => {
+  it('includes saved verified prospects in the customer picker while preserving Daily Call exclusions', async () => {
     const user = userEvent.setup();
     fetchContactsMock.mockResolvedValue([
       baseContacts[0],
       { ...baseContacts[1], id: 'blocked-1', company: 'Blacklisted Customer' },
+      { ...baseContacts[1], id: 'verified-1', company: 'New Verified Prospect' },
+      { ...baseContacts[1], id: 'unverified-1', company: 'Unverified Prospect' },
+      { ...baseContacts[1], id: 'outside-scope-1', company: 'Out of Scope Customer' },
     ]);
     fetchDailyCallMasterListMock.mockResolvedValue({
       items: [
         { id: 'c-1', listCategory: 'priority' },
-        { id: 'blocked-1', listCategory: 'blocked' },
+        { id: 'blocked-1', customerStatus: 4, profileType: 'Prospect', verification: 'Verified' },
+        { id: 'verified-1', customerStatus: 3, verification: 'Verified', verifiedInSystem: false },
+        { id: 'unverified-1', customerStatus: 3, verification: 'Unverified' },
       ],
-      meta: { count: 2 },
+      meta: { count: 4 },
     });
 
     render(<SalesInquiryView />);
@@ -251,8 +256,11 @@ describe('SalesInquiryView', () => {
     await waitFor(() => expect(fetchDailyCallMasterListMock).toHaveBeenCalled());
     expect(within(customerPicker).getByRole('option', { name: 'Acme Corp' })).toBeInTheDocument();
     expect(within(customerPicker).queryByRole('option', { name: 'Blacklisted Customer' })).not.toBeInTheDocument();
-    await user.selectOptions(customerPicker, 'c-1');
-    expect(customerPicker).toHaveValue('c-1');
+    expect(within(customerPicker).getByRole('option', { name: 'New Verified Prospect' })).toBeInTheDocument();
+    expect(within(customerPicker).queryByRole('option', { name: 'Unverified Prospect' })).not.toBeInTheDocument();
+    expect(within(customerPicker).queryByRole('option', { name: 'Out of Scope Customer' })).not.toBeInTheDocument();
+    await user.selectOptions(customerPicker, 'verified-1');
+    expect(customerPicker).toHaveValue('verified-1');
   });
 
   it('blocks Sales Order generation when an inquiry already has a Sales Order reference', () => {
