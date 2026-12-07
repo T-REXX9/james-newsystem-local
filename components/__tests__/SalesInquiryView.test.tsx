@@ -504,8 +504,11 @@ describe('SalesInquiryView', () => {
     expect(middle.compareDocumentPosition(oldest) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('keeps every Sales Inquiry list column visible without horizontal scrolling', async () => {
-    getAllSalesInquiriesMock.mockResolvedValue([makeInquiry()]);
+  it('shows the preparer and preparation time beside the sales agent and status', async () => {
+    getAllSalesInquiriesMock.mockResolvedValue([
+      makeInquiry({ created_by_name: 'Maria Reyes', confirmed_at: '2026-01-01 14:25:00' }),
+      makeInquiry({ id: 'inq-2', inquiry_no: 'INQ26-2', created_by_name: '', created_by: '' }),
+    ]);
 
     render(<SalesInquiryView />);
 
@@ -515,9 +518,11 @@ describe('SalesInquiryView', () => {
     expect(list).toHaveClass('overflow-x-auto', 'lg:overflow-x-hidden');
     expect(list.querySelectorAll('table')).toHaveLength(1);
     expect(list.querySelector('table')).toHaveClass('min-w-[1100px]', 'lg:min-w-0');
-    ['Created At', 'Customer', 'SI No.', 'SO No.', 'Transaction No.', 'Sales Agent', 'Status'].forEach((heading) => {
-      expect(within(list).getByText(heading)).toBeVisible();
-    });
+    expect(within(list).getAllByRole('columnheader').map((header) => header.textContent)).toEqual([
+      'Created At', 'Customer', 'SI No.', 'SO No.', 'Transaction No.', 'Sales Agent', 'Prepared By', 'Status',
+    ]);
+    expect(within(list).getByText('Maria Reyes').closest('td')).toHaveTextContent('14:25');
+    expect(within(list).getByText('—').closest('td')).toHaveTextContent('09:30');
   });
 
   it('does not offer Generate SO when the inquiry already has a Sales Order', async () => {
@@ -590,6 +595,23 @@ describe('SalesInquiryView', () => {
       payload: undefined,
       mode: 'push',
     });
+  });
+
+  it('requires a selected customer before Add Inquiry opens the item picker', async () => {
+    const user = userEvent.setup();
+    render(<SalesInquiryView />);
+
+    const addItem = screen.getByRole('button', { name: 'Add Item' });
+    expect(addItem).toBeDisabled();
+    expect(addItem).toHaveAccessibleDescription('Select a customer before adding inquiry items.');
+    await user.click(addItem);
+    expect(screen.queryByRole('button', { name: 'Select Product' })).not.toBeInTheDocument();
+
+    await screen.findByRole('option', { name: 'Acme Corp' });
+    await user.selectOptions(screen.getByLabelText('Customer'), 'c-1');
+    expect(addItem).toBeEnabled();
+    await user.click(addItem);
+    expect(screen.getByRole('button', { name: 'Select Product' })).toBeVisible();
   });
 
   it('shows a validation toast when submitting without a customer', async () => {

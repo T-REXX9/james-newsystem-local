@@ -155,13 +155,14 @@ export const canGenerateSalesOrderFromInquiry = (
 );
 
 const inquiryListColumnWidths = [
+  '11%',
+  '18%',
+  '12%',
   '10%',
-  '23%',
+  '12%',
   '13%',
-  '12%',
-  '15%',
-  '15%',
-  '12%',
+  '14%',
+  '10%',
 ];
 const SALES_INQUIRY_TAB_ID = 'sales-transaction-sales-inquiry';
 
@@ -1062,7 +1063,7 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
 
   // Add new item row
   const addItemRow = () => {
-    if ((isCreatingNew ? !canAdd : !canEdit) || invoiceEntryLimitReached) return;
+    if (!canAddInquiryItem) return;
     const tempId = `temp-${Date.now()}`;
     setItems((prev) => [
       ...prev,
@@ -1666,6 +1667,7 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
   const confirmedActionLabel = isInquiryConfirmed ? 'Save Changes' : 'Confirm';
   const isPendingCreateConfirmation = Boolean(selectedInquiry?.id && pendingCreateConfirmationId === selectedInquiry.id);
   const isReadOnly = selectedInquiry?.status === SalesInquiryStatus.CANCELLED || isConversionLocked || (isCreatingNew ? !canAdd : !canEdit) || isPendingCreateConfirmation;
+  const canAddInquiryItem = !isReadOnly && Boolean(selectedCustomer?.id) && !invoiceEntryLimitReached;
   const canWriteInquiry = isCreatingNew ? canAdd : canEdit;
   const hasUnsavedSavedInquiryChanges = Boolean(
     selectedInquiry
@@ -1939,6 +1941,8 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
     }
     return formatLegacyListDateTime(inquiry?.sales_date, inquiry?.sales_time);
   };
+  const formatInquiryPreparedTime = (inquiry: SalesInquiry) =>
+    (inquiry.confirmed_at ? inquiry.confirmed_at.slice(11) : inquiry.sales_time || '').slice(0, 5);
   const clearInquiryFilters = () => {
     const today = new Date();
     setSearchTerm('');
@@ -1986,13 +1990,14 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
               <table className="w-full min-w-[1100px] table-fixed border-collapse text-[13px] lg:min-w-0">
                 <colgroup>{inquiryListColumnWidths.map((width, index) => <col key={`${width}-${index}`} style={{ width }} />)}</colgroup>
                 <thead className="sticky top-0 z-10 bg-white"><tr className="border-b-2 border-[#d5d5d5] text-left text-[14px] font-semibold">
-                  <th className="px-2 pb-2">Created At</th><th className="px-2 pb-2">Customer</th><th className="px-2 pb-2">SI No.</th><th className="px-2 pb-2">SO No.</th><th className="px-2 pb-2">Transaction No.</th><th className="px-2 pb-2">Sales Agent</th><th className="px-2 pb-2">Status</th>
+                  <th className="px-2 pb-2">Created At</th><th className="px-2 pb-2">Customer</th><th className="px-2 pb-2">SI No.</th><th className="px-2 pb-2">SO No.</th><th className="px-2 pb-2">Transaction No.</th><th className="px-2 pb-2">Sales Agent</th><th className="px-2 pb-2">Prepared By</th><th className="px-2 pb-2">Status</th>
                 </tr></thead>
                 <tbody>
-                  {listLoading ? <tr><td colSpan={7} className="border border-[#d7d7d7] px-2 py-4 text-center text-[#777]">Loading inquiries...</td></tr> : filteredInquiries.length === 0 ? <tr><td colSpan={7} className="border border-[#d7d7d7] px-2 py-4 text-center text-[#777]">No inquiries found.</td></tr> : filteredInquiries.map((inquiry) => {
+                  {listLoading ? <tr><td colSpan={8} className="border border-[#d7d7d7] px-2 py-4 text-center text-[#777]">Loading inquiries...</td></tr> : filteredInquiries.length === 0 ? <tr><td colSpan={8} className="border border-[#d7d7d7] px-2 py-4 text-center text-[#777]">No inquiries found.</td></tr> : filteredInquiries.map((inquiry) => {
                     const customer = customerMap.get(inquiry.contact_id);
                     const isActive = selectedInquiry?.id === inquiry.id && !isCreatingNew;
                     const rowColor = inquiry.status === SalesInquiryStatus.CANCELLED ? 'text-[#d33]' : isActive ? 'text-[#245d91]' : 'text-[#202020]';
+                    const preparedTime = formatInquiryPreparedTime(inquiry);
                     return <tr key={inquiry.id} onClick={() => selectInquiryAndSync(inquiry)} className={`cursor-pointer hover:bg-[#f7f7f7] ${rowColor}`}>
                       <td className="border border-[#d7d7d7] px-2 py-[9px]">{formatInquiryCreatedAt(inquiry)}</td>
                       <td className="border border-[#d7d7d7] px-2 py-[9px] truncate" title={customer?.company || ''}>{customer?.company || ''}</td>
@@ -2000,7 +2005,11 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
                       <td className="border border-[#d7d7d7] px-2 py-[9px] underline">{inquiry.so_refno ? <ModuleRecordAction tab="sales-transaction-sales-order" payload={{ orderId: inquiry.so_refno }} className="underline" newWindowLabel="Open sales order in new window">{inquiry.so_no || inquiry.so_refno}</ModuleRecordAction> : (inquiry.so_no || '')}</td>
                       <td className="border border-[#d7d7d7] px-2 py-[9px] underline">{inquiry.invoice_no || inquiry.dr_no || ''}</td>
                       <td className="border border-[#d7d7d7] px-2 py-[9px] truncate">{inquiry.sales_person || ''}</td>
-                      <td className="border border-[#d7d7d7] px-2 py-[9px]">{inquiry.status}{inquiry.replacement_of_inquiry_no && <div className="text-[11px] text-[#666]" title={`Copied from ${inquiry.replacement_of_inquiry_no}`}>Copy of {inquiry.replacement_of_inquiry_no}</div>}{inquiry.replaced_by_inquiry_no && <div className="text-[11px] text-[#666]" title={`Copied as ${inquiry.replaced_by_inquiry_no}`}>Copied as {inquiry.replaced_by_inquiry_no}</div>}</td>
+                      <td className="border border-[#d7d7d7] px-2 py-[9px] [overflow-wrap:anywhere]">
+                        {inquiry.created_by_name?.trim() || '—'}
+                        {preparedTime && <div className="text-[11px] text-[#666]">{preparedTime}</div>}
+                      </td>
+                      <td className="border border-[#d7d7d7] px-2 py-[9px] [overflow-wrap:anywhere]">{inquiry.status}{inquiry.replacement_of_inquiry_no && <div className="text-[11px] text-[#666]" title={`Copied from ${inquiry.replacement_of_inquiry_no}`}>Copy of {inquiry.replacement_of_inquiry_no}</div>}{inquiry.replaced_by_inquiry_no && <div className="text-[11px] text-[#666]" title={`Copied as ${inquiry.replaced_by_inquiry_no}`}>Copied as {inquiry.replaced_by_inquiry_no}</div>}</td>
                     </tr>;
                   })}
                 </tbody>
@@ -2082,7 +2091,12 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
               </tbody>
             </table>
 
-            <button type="button" aria-label="Add Item" onClick={addItemRow} disabled={isReadOnly || invoiceEntryLimitReached} data-jpeg-export-ignore className="ml-[190px] mt-[9px] rounded-[3px] bg-[#91a9bd] px-[12px] py-[8px] text-[12px] text-white hover:bg-[#7e99b0] disabled:opacity-50">Add Inquiry</button>
+            <button type="button" aria-label="Add Item" onClick={addItemRow} disabled={!canAddInquiryItem} aria-describedby={!isReadOnly && !selectedCustomer?.id ? 'sales-inquiry-customer-required' : undefined} data-jpeg-export-ignore className="mt-[9px] sm:ml-[190px] rounded-[3px] bg-[#91a9bd] px-[12px] py-[8px] text-[12px] text-white hover:bg-[#7e99b0] disabled:opacity-50">Add Inquiry</button>
+            {!isReadOnly && !selectedCustomer?.id && (
+              <p id="sales-inquiry-customer-required" data-jpeg-export-ignore className="mt-2 text-[12px] text-[#555] sm:ml-[190px]">
+                Select a customer before adding inquiry items.
+              </p>
+            )}
             {isInvoiceSaleCustomer && <p className="ml-[190px] mt-2 text-[12px] text-[#6b7280]">Invoice-sale customers can have up to {INVOICE_ENTRY_LIMIT} entries ({items.length}/{INVOICE_ENTRY_LIMIT}).</p>}
             <button type="submit" aria-label="Create Inquiry" className="sr-only">Create Inquiry</button>
 
@@ -2331,6 +2345,7 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
                     <th className="px-3 py-2 font-semibold">SO No.</th>
                     <th className="px-3 py-2 font-semibold">Transaction No.</th>
                     <th className="px-3 py-2 font-semibold">Sales Agent</th>
+                    <th className="px-3 py-2 font-semibold">Prepared By</th>
                     <th className="px-3 py-2 font-semibold">Status</th>
                   </tr>
                 </thead>
@@ -2352,6 +2367,7 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
                           : isActive
                             ? 'text-brand-blue'
                             : 'text-slate-700 dark:text-slate-200';
+                      const preparedTime = formatInquiryPreparedTime(inquiry);
                       return (
                         <tr
                           key={inquiry.id}
@@ -2396,6 +2412,10 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
                             <div className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap" title={inquiry.sales_person || '—'}>
                               {inquiry.sales_person || '—'}
                             </div>
+                          </td>
+                          <td className="px-3 py-2 [overflow-wrap:anywhere]">
+                            {inquiry.created_by_name?.trim() || '—'}
+                            {preparedTime && <div className="text-xs text-slate-500 dark:text-slate-400">{preparedTime}</div>}
                           </td>
                           <td className="px-3 py-2">
                             <StatusBadge status={inquiry.status} className="text-[10px] px-2 py-0.5" />
@@ -2716,7 +2736,7 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
                   <button
                     type="button"
                     onClick={addItemRow}
-                    disabled={isReadOnly || invoiceEntryLimitReached}
+                    disabled={!canAddInquiryItem}
                     className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-brand-blue font-semibold text-sm hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors ${isReadOnly ? 'opacity-50 cursor-not-allowed' : ''}`}
                   >
                     <Plus className="w-4 h-4" />
