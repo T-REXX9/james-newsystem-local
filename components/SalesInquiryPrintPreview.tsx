@@ -469,6 +469,7 @@ const SalesInquiryPrintPreview: React.FC<SalesInquiryPrintPreviewProps> = ({
           </table>
 
           <div className="sales-inquiry-delivery-notice">
+            <p><strong>Note:</strong> This quotation is not a confirmation of Stock availability, please wait for our final confirmation.</p>
             <p><strong>Validity:</strong> Orders not confirmed by 6:00 PM will be considered cancelled. Please contact us to reconfirm stock availability.</p>
             <p><strong>Order Cut-off for Same-Day Delivery:</strong> 4:00 PM for LBC; 2:00 PM for AP Cargo, JRS, and other couriers.</p>
           </div>

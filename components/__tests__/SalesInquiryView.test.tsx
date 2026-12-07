@@ -694,6 +694,9 @@ describe('SalesInquiryView', () => {
     await waitFor(() => expect(html2canvasMock).toHaveBeenCalledTimes(1));
     const [capturedElement, options] = html2canvasMock.mock.calls[0];
     expect(capturedElement).toHaveTextContent('CUSTOMER INQUIRY');
+    expect(capturedElement).toHaveTextContent(
+      'Note: This quotation is not a confirmation of Stock availability, please wait for our final confirmation.'
+    );
     expect(capturedElement).toHaveTextContent('INQ26-99');
     expect(capturedElement).not.toHaveTextContent('REF-STALE-99');
     expect(capturedElement).not.toHaveTextContent('TND OPC');

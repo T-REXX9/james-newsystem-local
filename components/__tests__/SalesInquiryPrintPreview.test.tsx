@@ -111,6 +111,9 @@ describe('SalesInquiryPrintPreview', () => {
     expect(screen.getByText('Warranty:')).toBeInTheDocument();
     expect(screen.getByText('all brands covers warranty against factory defects. Condition apply')).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'Warranty' })).not.toBeInTheDocument();
+    expect(screen.getByText('Note:').parentElement).toHaveTextContent(
+      'This quotation is not a confirmation of Stock availability, please wait for our final confirmation.'
+    );
     expect(screen.getByText('Validity:')).toBeInTheDocument();
     expect(screen.getByText(/Orders not confirmed by 6:00 PM/)).toBeInTheDocument();
     expect(screen.getByText('Order Cut-off for Same-Day Delivery:')).toBeInTheDocument();
