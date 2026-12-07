@@ -2156,8 +2156,8 @@ const DailyCallMonitoringView: React.FC<DailyCallMonitoringViewProps> = ({ curre
         type: reportEntryFailed ? 'warning' : 'success',
         title: reportEntryFailed ? 'Do Not Call marked; report entry missing' : 'Do Not Call marked',
         description: reportEntryFailed
-          ? `${company} was marked, but its reason could not be added to Agent Sales Report.`
-          : `${company} was updated and the reason was added to Agent Sales Report.`,
+          ? `${company} was marked, but its reason could not be added to Call Report.`
+          : `${company} was updated and the reason was added to Call Report.`,
       });
     } catch {
       addToast({ type: 'error', title: 'Unable to update Do Not Call', description: 'Please try again.' });
@@ -2192,8 +2192,8 @@ const DailyCallMonitoringView: React.FC<DailyCallMonitoringViewProps> = ({ curre
         type: reportFailureCount ? 'warning' : 'success',
         title: reportFailureCount ? 'Do Not Call applied; some report entries are missing' : 'Do Not Call applied',
         description: reportFailureCount
-          ? `${markedCount} customer${markedCount === 1 ? '' : 's'} were marked; ${reportFailureCount} reason${reportFailureCount === 1 ? '' : 's'} could not be added to Agent Sales Report.`
-          : `${markedCount} customer${markedCount === 1 ? '' : 's'} were marked and the shared reason was added to Agent Sales Report.`,
+          ? `${markedCount} customer${markedCount === 1 ? '' : 's'} were marked; ${reportFailureCount} reason${reportFailureCount === 1 ? '' : 's'} could not be added to Call Report.`
+          : `${markedCount} customer${markedCount === 1 ? '' : 's'} were marked and the shared reason was added to Call Report.`,
       });
     } catch (error) {
       addToast({ type: 'error', title: 'Unable to update Do Not Call', description: error instanceof Error ? error.message : 'Please try again.' });
@@ -2531,7 +2531,7 @@ const DailyCallMonitoringView: React.FC<DailyCallMonitoringViewProps> = ({ curre
                 <button type="button" onClick={() => { setActiveWorkspacePanel(null); void loadAgentData(); }} className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue focus-visible:ring-offset-2 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 sm:w-auto"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Refresh board</button>
               </div>}
               {activeWorkspacePanel === 'summaries' && <div className="space-y-4"><DailyCallSalesColorBreakdown /><section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label="Customer category summaries">{customerListSummaries.map((summary) => { const tone = summaryToneClasses[summary.tone]; return <article key={summary.id} className={`rounded-lg border p-4 ${tone.card}`}><h3 className={`text-xs font-extrabold uppercase ${tone.title}`}>{summary.label}</h3><p className="mt-1 text-xs text-slate-600 dark:text-slate-300">{summary.note}</p><p className="mt-3 text-2xl font-extrabold text-[#10244c] dark:text-white">{summary.rows.length}<span className="ml-1 text-xs font-semibold">customers</span></p>{summary.id === 'blocked' ? <p className={`mt-2 text-sm font-bold ${tone.value}`}>Customer identities only · no contact actions</p> : <><p className={`mt-2 text-sm font-bold ${tone.value}`}>{summary.modalMetricLabel}: {summary.modalMetricLabel === 'Current Month Sales' ? formatCurrency(summary.modalMetric) : formatCompactCurrency(summary.modalMetric)}</p><p className={`text-sm font-bold ${tone.value}`}>Potential sales: {formatCompactCurrency(summary.potentialSales)}</p></>}</article>; })}</section></div>}
-              {activeWorkspacePanel === 'filters' && <div className="space-y-5"><div className="grid grid-cols-1 gap-4 sm:grid-cols-2"><label className="text-xs font-bold text-slate-600 dark:text-slate-300">Color status<select aria-label="Color status" value={colorFilter} onChange={(event) => setColorFilter(event.target.value as 'all' | PurchaseHighlightColor)} className="mt-1 block w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium dark:border-slate-700 dark:bg-slate-950"><option value="all">All color statuses</option><option value="green">Green — bought this month</option><option value="yellow">Yellow — 1 month no purchase</option><option value="purple">Purple — 2 months no purchase</option><option value="white">White — 3+ months / no purchase</option><option value="red">Red — blacklisted/rejected -do not contact</option></select></label><label className="text-xs font-bold text-slate-600 dark:text-slate-300">Agent Sales Report<select aria-label="Agent Sales Report filter" value={salesReportFilter} onChange={(event) => setSalesReportFilter(event.target.value as 'all' | 'reported' | 'unread')} className="mt-1 block w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium dark:border-slate-700 dark:bg-slate-950"><option value="all">All customers</option><option value="reported">Has a sales report</option><option value="unread">Unread sales reports</option></select></label></div><div className="flex flex-wrap gap-3 text-[11px] font-semibold text-slate-600 dark:text-slate-300" aria-label="Automatic purchase highlight legend"><span><i className="mr-1 inline-block h-3 w-3 rounded bg-green-500" />Bought this month</span><span><i className="mr-1 inline-block h-3 w-3 rounded bg-yellow-400" />1 month no purchase</span><span><i className="mr-1 inline-block h-3 w-3 rounded bg-purple-500" />2 months no purchase</span><span><i className="mr-1 inline-block h-3 w-3 rounded border border-slate-300 bg-white" />3+ months / no purchase</span><span><i className="mr-1 inline-block h-3 w-3 rounded bg-[#f94449]" />blacklisted/rejected -do not contact</span></div></div>}
+              {activeWorkspacePanel === 'filters' && <div className="space-y-5"><div className="grid grid-cols-1 gap-4 sm:grid-cols-2"><label className="text-xs font-bold text-slate-600 dark:text-slate-300">Color status<select aria-label="Color status" value={colorFilter} onChange={(event) => setColorFilter(event.target.value as 'all' | PurchaseHighlightColor)} className="mt-1 block w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium dark:border-slate-700 dark:bg-slate-950"><option value="all">All color statuses</option><option value="green">Green — bought this month</option><option value="yellow">Yellow — 1 month no purchase</option><option value="purple">Purple — 2 months no purchase</option><option value="white">White — 3+ months / no purchase</option><option value="red">Red — blacklisted/rejected -do not contact</option></select></label><label className="text-xs font-bold text-slate-600 dark:text-slate-300">Call Report<select aria-label="Call Report filter" value={salesReportFilter} onChange={(event) => setSalesReportFilter(event.target.value as 'all' | 'reported' | 'unread')} className="mt-1 block w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium dark:border-slate-700 dark:bg-slate-950"><option value="all">All customers</option><option value="reported">Has a sales report</option><option value="unread">Unread sales reports</option></select></label></div><div className="flex flex-wrap gap-3 text-[11px] font-semibold text-slate-600 dark:text-slate-300" aria-label="Automatic purchase highlight legend"><span><i className="mr-1 inline-block h-3 w-3 rounded bg-green-500" />Bought this month</span><span><i className="mr-1 inline-block h-3 w-3 rounded bg-yellow-400" />1 month no purchase</span><span><i className="mr-1 inline-block h-3 w-3 rounded bg-purple-500" />2 months no purchase</span><span><i className="mr-1 inline-block h-3 w-3 rounded border border-slate-300 bg-white" />3+ months / no purchase</span><span><i className="mr-1 inline-block h-3 w-3 rounded bg-[#f94449]" />blacklisted/rejected -do not contact</span></div></div>}
             </div>
           </section>
         </div>
@@ -2695,7 +2695,7 @@ const DailyCallMonitoringView: React.FC<DailyCallMonitoringViewProps> = ({ curre
                                   {(salesReportUnreadByContact[row.contact.id] || 0) > 0 && (
                                     <span
                                       className="inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-brand-blue px-1 text-[9px] font-bold text-white"
-                                      aria-label={`${salesReportUnreadByContact[row.contact.id]} unread Agent Sales Report messages`}
+                                      aria-label={`${salesReportUnreadByContact[row.contact.id]} unread Call Report messages`}
                                     >
                                       {salesReportUnreadByContact[row.contact.id] > 9
                                         ? '9+'
@@ -3100,7 +3100,7 @@ const DailyCallMonitoringView: React.FC<DailyCallMonitoringViewProps> = ({ curre
                   <h3 id="call-contact-title" className="text-lg font-bold text-slate-900 dark:text-white">
                     Contact {callContact.company}
                   </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">Use the unified Agent Sales Report below to record the conversation.</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Use the unified Call Report below to record the conversation.</p>
                 </div>
               </div>
               <button
@@ -3172,7 +3172,7 @@ const DailyCallMonitoringView: React.FC<DailyCallMonitoringViewProps> = ({ curre
               </div>
 
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Closing this window ends the call session. The customer remains on your list, and the Agent Sales Report conversation remains available for follow-up.
+                Closing this window ends the call session. The customer remains on your list, and the Call Report conversation remains available for follow-up.
               </p>
             </div>
           </div>

@@ -227,13 +227,13 @@ describe('NotificationCenter', () => {
     });
   });
 
-  it('opens the Daily Call Monitoring for Agent Sales Report notifications', async () => {
+  it('opens the Daily Call Monitoring for Call Report notifications', async () => {
     fetchNotificationsMock.mockResolvedValue([
       createNotification({
         id: 'sales-report-1',
         category: 'notification',
         type: 'info',
-        title: 'Agent Sales Report - Acme Corp',
+        title: 'Call Report - Acme Corp',
         action_url: 'home',
         metadata: {
           entity_type: 'call_report_reply',
@@ -258,7 +258,7 @@ describe('NotificationCenter', () => {
     const user = userEvent.setup();
     renderNotificationCenter();
     await user.click(screen.getByTitle('Notifications'));
-    await user.dblClick(screen.getByText('Agent Sales Report - Acme Corp'));
+    await user.dblClick(screen.getByText('Call Report - Acme Corp'));
 
     expect(navigationHandler).toHaveBeenCalledWith(expect.objectContaining({
       detail: {

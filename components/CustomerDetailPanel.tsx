@@ -341,7 +341,7 @@ const CustomerDetailPanel: React.FC<CustomerDetailPanelProps> = ({
                         { id: 'overview', label: 'Overview', icon: Activity },
                         { id: 'history', label: 'Sales History', icon: ShoppingBag },
                         { id: 'calls', label: 'Calls', icon: Phone },
-                        { id: 'sales-report', label: 'Agent Sales Report', icon: MessageSquare },
+                        { id: 'sales-report', label: 'Call Report', icon: MessageSquare },
                         { id: 'inquiries', label: 'Inquiries', icon: MessageSquare },
                         { id: 'incidents', label: 'Incidents', icon: AlertCircle },
                         { id: 'returns', label: 'Returns', icon: RotateCcw },

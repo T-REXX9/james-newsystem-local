@@ -48,7 +48,7 @@ vi.mock('../PersonalCommentsTab', () => ({
 
 vi.mock('../CustomerSalesReportChat', () => ({
   default: ({ compact }: { compact?: boolean }) => (
-    <div>{compact ? 'Compact agent sales report chat' : 'Full agent sales report chat'}</div>
+    <div>{compact ? 'Compact call report chat' : 'Full call report chat'}</div>
   ),
 }));
 
@@ -177,8 +177,8 @@ describe('DailyCallCustomerDetailExpansion', () => {
     expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByText('Payment & Credit')).toBeInTheDocument();
     expect(screen.getByText('Sales Snapshot (MTD)')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Agent Sales Report' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Agent Sales Report' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Call Report' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Call Report' })).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Management Instructions' })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Sales Agent Activity' })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Communication Timeline' })).not.toBeInTheDocument();
@@ -189,10 +189,10 @@ describe('DailyCallCustomerDetailExpansion', () => {
     expect(screen.queryByRole('tab', { name: 'Orders' })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Collections' })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Sales Returns' })).not.toBeInTheDocument();
-    expect(screen.getByText('Compact agent sales report chat')).toBeInTheDocument();
+    expect(screen.getByText('Compact call report chat')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('tab', { name: 'Agent Sales Report' }));
-    expect(screen.getByText('Full agent sales report chat')).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'Call Report' }));
+    expect(screen.getByText('Full call report chat')).toBeInTheDocument();
 
     await user.click(screen.getByRole('tab', { name: 'Item Issues' }));
 
@@ -353,12 +353,12 @@ describe('DailyCallCustomerDetailExpansion', () => {
       />
     );
 
-    await user.click(screen.getByRole('tab', { name: 'Agent Sales Report' }));
-    expect(screen.getByText('Full agent sales report chat')).toBeInTheDocument();
-    expect(screen.getByText(/Management instructions and staff comments appear in the same conversation/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'Call Report' }));
+    expect(screen.getByText('Full call report chat')).toBeInTheDocument();
+    expect(screen.getByText(/Staff assigned to this customer or its team can submit call reports here/i)).toBeInTheDocument();
   });
 
-  it('opens the Agent Sales Report chat from quick actions and removes decorative AI actions', async () => {
+  it('opens the Call Report chat from quick actions and removes decorative AI actions', async () => {
     const user = userEvent.setup();
     render(
       <DailyCallCustomerDetailExpansion
@@ -367,9 +367,9 @@ describe('DailyCallCustomerDetailExpansion', () => {
       />
     );
 
-    await user.click(screen.getByRole('button', { name: 'Agent Sales Report' }));
+    await user.click(screen.getByRole('button', { name: 'Call Report' }));
 
-    expect(screen.getByText('Full agent sales report chat')).toBeInTheDocument();
+    expect(screen.getByText('Full call report chat')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'AI SMS' })).not.toBeInTheDocument();
     expect(screen.queryByText('AI follow-up review')).not.toBeInTheDocument();
   });

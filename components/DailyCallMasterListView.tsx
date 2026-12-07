@@ -292,7 +292,7 @@ const ageLabel = (row: DailyCallMasterCustomerRow) => {
   return row.daysSinceLastPurchase === 1 ? '1 day ago' : `${row.daysSinceLastPurchase} days ago`;
 };
 
-// Format the latest Agent Sales Report timestamp as e.g. "Sep 25, 2026 · 3:42 PM".
+// Format the latest Call Report timestamp as e.g. "Sep 25, 2026 · 3:42 PM".
 const formatSalesReportTimestamp = (raw?: string): string | null => {
   if (!raw) return null;
   // Backend sends DATETIME as "YYYY-MM-DD HH:MM:SS"; normalize for Safari/JS Date parsing.
@@ -799,8 +799,8 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
         type: reportEntryFailed ? 'warning' : 'success',
         title: reportEntryFailed ? 'Do Not Call marked; report entry missing' : 'Do Not Call marked',
         description: reportEntryFailed
-          ? `${row.shopName} was marked, but its reason could not be added to Agent Sales Report.`
-          : `${row.shopName} was updated and the reason was added to Agent Sales Report.`,
+          ? `${row.shopName} was marked, but its reason could not be added to Call Report.`
+          : `${row.shopName} was updated and the reason was added to Call Report.`,
       });
     } catch (error) {
       addToast({ type: 'error', title: 'Unable to update Do Not Call', description: getUserFacingErrorMessage(error, 'Please try again.') });
@@ -840,8 +840,8 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
         type: reportFailureCount ? 'warning' : 'success',
         title: reportFailureCount ? 'Do Not Call applied; some report entries are missing' : 'Do Not Call applied',
         description: reportFailureCount
-          ? `${markedCount} customer${markedCount === 1 ? '' : 's'} were marked; ${reportFailureCount} reason${reportFailureCount === 1 ? '' : 's'} could not be added to Agent Sales Report.`
-          : `${markedCount} customer${markedCount === 1 ? '' : 's'} were marked and the shared reason was added to Agent Sales Report.`,
+          ? `${markedCount} customer${markedCount === 1 ? '' : 's'} were marked; ${reportFailureCount} reason${reportFailureCount === 1 ? '' : 's'} could not be added to Call Report.`
+          : `${markedCount} customer${markedCount === 1 ? '' : 's'} were marked and the shared reason was added to Call Report.`,
       });
     } catch (error) {
       addToast({ type: 'error', title: 'Unable to mark selected customers', description: getUserFacingErrorMessage(error, 'No customers were changed. Please try again.') });
@@ -1147,7 +1147,7 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
           addToast({
             type: 'warning',
             title: 'Request submitted; report entry missing',
-            description: 'The Do Not Contact request was submitted, but its reason could not be added to Agent Sales Report.',
+            description: 'The Do Not Contact request was submitted, but its reason could not be added to Call Report.',
           });
         }
         addToast({
@@ -1174,7 +1174,7 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
         addToast({
           type: 'warning',
           title: 'Customer updated; report entry missing',
-          description: 'The customer was marked Do Not Contact, but the reason could not be added to Agent Sales Report.',
+          description: 'The customer was marked Do Not Contact, but the reason could not be added to Call Report.',
         });
       }
       setRows((prev) => prev.map((item) =>
@@ -1617,7 +1617,7 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
     if (salesReportEntryFailures.length > 0) {
       addToast({
         type: 'warning',
-        title: 'Some Agent Sales Report entries were not added',
+        title: 'Some Call Report entries were not added',
         description: `Do Not Contact was processed, but the reason could not be added for: ${salesReportEntryFailures.join(', ')}.`,
         durationMs: 7000,
       });
@@ -2140,7 +2140,7 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
                     </th>
                     <th className="w-[120px] px-2 py-2.5">Last Purchase</th>
                     <th className="w-[130px] px-2 py-2.5">Agent</th>
-                    <th className="w-[200px] px-2 py-2.5">Latest Agent Sales Report</th>
+                    <th className="w-[200px] px-2 py-2.5">Latest Call Report</th>
                     <th className="w-[140px] px-2 py-2.5">Source</th>
                     <th className="w-[110px] px-2 py-2.5">Verified By</th>
                     <th className="w-[240px] px-2 py-2.5 text-center">Action</th>
@@ -2375,9 +2375,9 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
                               <button
                                 type="button"
                                 onClick={() => setReplyModalRow(row)}
-                                aria-label={`Reply to latest Agent Sales Report for ${row.shopName}`}
+                                aria-label={`Reply to latest Call Report for ${row.shopName}`}
                                 className="block w-full whitespace-pre-wrap text-left text-slate-700 underline-offset-2 transition hover:text-blue-700 hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-                                title="Reply to latest Agent Sales Report"
+                                title="Reply to latest Call Report"
                               >
                                 {row.latestSalesReportMessage}
                               </button>
@@ -2607,7 +2607,7 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
                   </label>
                 )}
                 {pendingDoNotContactAction === 'override' && (
-                  <p className="mt-2 text-xs leading-5 text-slate-500">The reason will be added to this customer’s Agent Sales Report history.</p>
+                  <p className="mt-2 text-xs leading-5 text-slate-500">The reason will be added to this customer’s Call Report history.</p>
                 )}
                 {pendingDoNotContactAction === 'override' ? (
                   <label className="mt-4 block text-xs font-semibold text-slate-700" htmlFor="priority-list-override-reason">
@@ -3005,12 +3005,12 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
           >
             <header className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
               <h2 id="agent-sales-report-reply-title" className="truncate text-base font-bold text-slate-900">
-                Agent Sales Report · {replyModalRow.shopName}
+                Call Report · {replyModalRow.shopName}
               </h2>
               <button
                 type="button"
                 onClick={() => setReplyModalRow(null)}
-                aria-label="Close Agent Sales Report reply"
+                aria-label="Close Call Report reply"
                 className="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
               >
                 <XCircle className="h-5 w-5" />

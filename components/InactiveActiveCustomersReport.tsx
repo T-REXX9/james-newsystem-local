@@ -155,7 +155,7 @@ const InactiveActiveCustomersReport: React.FC = () => {
       console.error('Unable to load Daily Call customer details for this report:', error);
       if (active) {
         setDailyCallReady(true);
-        setDailyCallError('Daily Call details could not be loaded. VIP status, purchase colors, and Agent Sales Reports are unavailable. Retry to load them.');
+        setDailyCallError('Daily Call details could not be loaded. VIP status, purchase colors, and Call Reports are unavailable. Retry to load them.');
       }
     });
     return () => { active = false; };
@@ -207,7 +207,7 @@ const InactiveActiveCustomersReport: React.FC = () => {
     const pages = await Promise.all(requests);
     const exportRows = pages.flatMap((page) => page.items)
       .map((row) => enrichReportRow(row, dailyCallById.get(row.id), vipConfig));
-    const headers = ['Status', 'Customer Name', 'Customer Code', 'VIP Status', 'Sales Agent', 'Last Purchase', 'Last Purchase Timestamp', 'Agent Sales Report', 'Report Author', 'Report Timestamp'];
+    const headers = ['Status', 'Customer Name', 'Customer Code', 'VIP Status', 'Sales Agent', 'Last Purchase', 'Last Purchase Timestamp', 'Call Report', 'Report Author', 'Report Timestamp'];
     const esc = (value: string) => {
       if (value.includes(',') || value.includes('"') || value.includes('\n')) {
         return `"${value.replace(/"/g, '""')}"`;
@@ -408,7 +408,7 @@ const InactiveActiveCustomersReport: React.FC = () => {
                 <th className="px-3 py-2 text-left">Sales Agent</th>
                 <th className="px-3 py-2 text-left">Last Purchase</th>
                 <th className="px-3 py-2 text-left">Last Purchase Timestamp</th>
-                <th className="px-3 py-2 text-left">Unified Agent Sales Report</th>
+                <th className="px-3 py-2 text-left">Call Report</th>
                 <th className="px-3 py-2 text-left">Report Author</th>
                 <th className="px-3 py-2 text-left">Report Timestamp</th>
               </tr>
@@ -434,7 +434,7 @@ const InactiveActiveCustomersReport: React.FC = () => {
                 <th className="px-3 py-2 text-left">Sales Agent</th>
                 <th className="px-3 py-2 text-left">Last Purchase</th>
                 <th className="px-3 py-2 text-left">Last Purchase Timestamp</th>
-                <th className="px-3 py-2 text-left">Unified Agent Sales Report</th>
+                <th className="px-3 py-2 text-left">Call Report</th>
                 <th className="px-3 py-2 text-left">Report Author</th>
                 <th className="px-3 py-2 text-left">Report Timestamp</th>
               </tr>

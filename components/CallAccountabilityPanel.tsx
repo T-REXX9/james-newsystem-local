@@ -176,7 +176,7 @@ const CallAccountabilityPanel: React.FC<CallAccountabilityPanelProps> = ({
               <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 dark:border-emerald-900 dark:bg-emerald-950/30">
                 <p className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">Business details collected</p>
                 <p className="text-xl font-bold text-emerald-900 dark:text-emerald-100">{reportedCount}</p>
-                <p className="text-[10px] text-emerald-700/80 dark:text-emerald-300/80">Agent Sales Reports submitted today</p>
+                <p className="text-[10px] text-emerald-700/80 dark:text-emerald-300/80">Call Reports submitted today</p>
               </div>
             </div>
           )}

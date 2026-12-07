@@ -28,7 +28,7 @@ describe('CallReportActivityPanel', () => {
     vi.clearAllMocks();
   });
 
-  it('delegates to the unified Agent Sales Report chat', async () => {
+  it('delegates to the unified Call Report chat', async () => {
     fetchSalesReportConversationMock.mockResolvedValue({
       contact_id: 'customer-1',
       unread_count: 0,
@@ -100,7 +100,7 @@ describe('CallReportActivityPanel', () => {
     );
 
     await screen.findByText('Customer requested updated quotation.');
-    const composer = screen.getByPlaceholderText(/Reply in the Agent Sales Report conversation/i);
+    const composer = screen.getByPlaceholderText(/Reply in the Call Report conversation/i);
     await user.click(composer);
     await user.paste('Please follow up tomorrow.');
     await user.click(screen.getByRole('button', { name: /^Send$/i }));

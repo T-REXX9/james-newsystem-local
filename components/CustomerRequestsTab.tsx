@@ -186,7 +186,7 @@ export default function CustomerRequestsTab({ contactId, contact: contactProp, c
             setShowCreate(false);
             setRefresh(n => n + 1);
             if (reportEntryMissing) {
-                toast.warning('Request submitted, but its reason could not be added to Agent Sales Report.');
+                toast.warning('Request submitted, but its reason could not be added to Call Report.');
             } else {
                 toast.success('Request submitted for approval');
             }

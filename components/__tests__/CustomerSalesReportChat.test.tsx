@@ -208,7 +208,7 @@ describe('CustomerSalesReportChat', () => {
     );
 
     await screen.findByText('Customer asked about VIP terms.');
-    const composer = screen.getByPlaceholderText(/Reply in the Agent Sales Report conversation/i);
+    const composer = screen.getByPlaceholderText(/Reply in the Call Report conversation/i);
     await user.click(composer);
     await user.paste('Approved proceed');
     expect(composer).toHaveValue('Approved proceed');
@@ -235,7 +235,7 @@ describe('CustomerSalesReportChat', () => {
     );
 
     expect(await screen.findByText('Call this shop before Friday.')).toBeInTheDocument();
-    expect(screen.queryByPlaceholderText(/Reply in the Agent Sales Report conversation/i)).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText(/Reply in the Call Report conversation/i)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Delete$/i })).not.toBeInTheDocument();
   });
 

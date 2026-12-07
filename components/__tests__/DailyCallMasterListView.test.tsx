@@ -69,12 +69,12 @@ vi.mock('../CustomerSalesReportChat', () => ({
   default: ({ contactId, viewOnly, autoScroll, animateMessages }: any) => (
     <div
       role="region"
-      aria-label={`Inline Agent Sales Report for ${contactId}`}
+      aria-label={`Inline Call Report for ${contactId}`}
       data-view-only={String(Boolean(viewOnly))}
       data-auto-scroll={String(autoScroll)}
       data-animate-messages={String(animateMessages)}
     >
-      Inline Agent Sales Report chat
+      Inline Call Report chat
     </div>
   ),
 }));
@@ -317,7 +317,7 @@ describe('DailyCallMasterListView', () => {
     expect(screen.getByTestId('daily-call-table-scroll')).not.toHaveClass('overflow-auto');
   });
 
-  it('shows the latest unified agent sales report message in the unverified prospects list', async () => {
+  it('shows the latest unified call report message in the unverified prospects list', async () => {
     vi.mocked(fetchDailyCallMasterList).mockResolvedValue({
       meta: { fromDate: '2025-10-01', toDate: '2026-09-10', count: 1 },
       items: [{
@@ -336,7 +336,7 @@ describe('DailyCallMasterListView', () => {
 
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Unverified Prospects (1)' }));
     expect(await screen.findByText('Interested in fleet pricing after the call.')).toBeInTheDocument();
-    expect(screen.getByRole('columnheader', { name: 'Latest Agent Sales Report' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Latest Call Report' })).toBeInTheDocument();
   });
 
   it('restores, moves and clears a sales agent’s personal calling stop', async () => {
@@ -369,7 +369,7 @@ describe('DailyCallMasterListView', () => {
     expect(screen.queryByText('Stop after Next Stop')).not.toBeInTheDocument();
   });
 
-  it('restores a linked Agent Sales Report when the dashboard route is revisited', async () => {
+  it('restores a linked Call Report when the dashboard route is revisited', async () => {
     vi.mocked(fetchDailyCallMasterList).mockResolvedValue({
       meta: { fromDate: '2025-10-01', toDate: '2026-09-10', count: 1 },
       pendingDuplicateProspects: [],
@@ -399,7 +399,7 @@ describe('DailyCallMasterListView', () => {
     expect(screen.getByRole('dialog')).toHaveAttribute('data-activity-ref', 'report-1');
   });
 
-  it('opens an Agent Sales Report reply modal when a latest message is clicked', async () => {
+  it('opens an Call Report reply modal when a latest message is clicked', async () => {
     vi.mocked(fetchDailyCallMasterList).mockResolvedValue({
       meta: { fromDate: '2025-10-01', toDate: '2026-09-10', count: 1 },
       items: [{
@@ -414,11 +414,11 @@ describe('DailyCallMasterListView', () => {
 
     render(<DailyCallMasterListView currentUser={masterUser} />);
 
-    const replyButton = await screen.findByRole('button', { name: 'Reply to latest Agent Sales Report for Inline Reply Shop' });
+    const replyButton = await screen.findByRole('button', { name: 'Reply to latest Call Report for Inline Reply Shop' });
     await userEvent.setup().click(replyButton);
-    expect(screen.getByRole('dialog', { name: 'Agent Sales Report · Inline Reply Shop' })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Inline Agent Sales Report for inline-reply-1' })).toHaveAttribute('data-auto-scroll', 'false');
-    expect(screen.getByRole('region', { name: 'Inline Agent Sales Report for inline-reply-1' })).toHaveAttribute('data-animate-messages', 'false');
+    expect(screen.getByRole('dialog', { name: 'Call Report · Inline Reply Shop' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Inline Call Report for inline-reply-1' })).toHaveAttribute('data-auto-scroll', 'false');
+    expect(screen.getByRole('region', { name: 'Inline Call Report for inline-reply-1' })).toHaveAttribute('data-animate-messages', 'false');
   });
 
   it('shows the contact person name beside the contact number', async () => {
@@ -1036,7 +1036,7 @@ describe('DailyCallMasterListView', () => {
     expect(screen.getByRole('button', { name: 'View Second Priority Shop' })).toBeInTheDocument();
   });
 
-  it('keeps a posted-sales data-repair exception view-only in details and agent sales reports', async () => {
+  it('keeps a posted-sales data-repair exception view-only in details and call reports', async () => {
     vi.mocked(fetchDailyCallMasterList).mockResolvedValue({
       meta: { fromDate: '2025-10-01', toDate: '2026-09-10', count: 1 },
       items: [{
@@ -1058,8 +1058,8 @@ describe('DailyCallMasterListView', () => {
     await userEvent.setup().click(await screen.findByRole('button', { name: 'View details for CRISJEFF CALIBRATION SERVICES' }));
     expect((await screen.findByText('Customer detail popup for CRISJEFF CALIBRATION SERVICES')).closest('[role="dialog"]')).toHaveAttribute('data-view-only', 'true');
 
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Reply to latest Agent Sales Report for CRISJEFF CALIBRATION SERVICES' }));
-    expect(await screen.findByRole('region', { name: 'Inline Agent Sales Report for orphan-crisjeff' })).toHaveAttribute('data-view-only', 'true');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Reply to latest Call Report for CRISJEFF CALIBRATION SERVICES' }));
+    expect(await screen.findByRole('region', { name: 'Inline Call Report for orphan-crisjeff' })).toHaveAttribute('data-view-only', 'true');
   });
 
   it('does not change a customer when do-not-contact confirmation is canceled', async () => {
@@ -1100,7 +1100,7 @@ describe('DailyCallMasterListView', () => {
     expect(screen.getByText('Priority Buyer Shop')).toBeInTheDocument();
   });
 
-  it('overrides Priority List filtering through Agent Sales Report and restores normal filtering when removed', async () => {
+  it('overrides Priority List filtering through Call Report and restores normal filtering when removed', async () => {
     const user = userEvent.setup();
     const priorityRow = {
       id: 'priority-override-1', shopName: 'Priority Override Shop', province: 'Manila', city: 'Manila',

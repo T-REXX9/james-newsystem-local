@@ -72,7 +72,7 @@ vi.mock('../CustomLoadingSpinner', () => ({
 
 vi.mock('../CustomerSalesReportChat', () => ({
   default: ({ contactId }: { contactId: string }) => (
-    <div role="region" aria-label="Agent Sales Report">Agent Sales Report chat for {contactId}</div>
+    <div role="region" aria-label="Call Report">Call Report chat for {contactId}</div>
   ),
 }));
 
@@ -1095,7 +1095,7 @@ describe('DailyCallMonitoringView communication actions', () => {
     });
   });
 
-  it('shows the unified Agent Sales Report chat when a sales agent opens a customer', async () => {
+  it('shows the unified Call Report chat when a sales agent opens a customer', async () => {
     fetchSalesReportDirectoryStateMock.mockResolvedValue({
       unreadByContact: { 'contact-1': 2 },
       reportedContactIds: new Set(['contact-1']),
@@ -1104,14 +1104,14 @@ describe('DailyCallMonitoringView communication actions', () => {
 
     render(<DailyCallMonitoringView currentUser={currentUser} />);
     await expandList('Unverified Prospects', user);
-    expect(await screen.findByLabelText(/2 unread Agent Sales Report messages/i)).toBeInTheDocument();
+    expect(await screen.findByLabelText(/2 unread Call Report messages/i)).toBeInTheDocument();
     await user.click(await screen.findByText('Test Shop'));
 
-    const panel = await screen.findByRole('region', { name: 'Agent Sales Report' });
-    expect(within(panel).getByText(/Agent Sales Report chat for contact-1/i)).toBeInTheDocument();
+    const panel = await screen.findByRole('region', { name: 'Call Report' });
+    expect(within(panel).getByText(/Call Report chat for contact-1/i)).toBeInTheDocument();
   });
 
-  it('filters the long customer list to reported or unread Agent Sales Report conversations', async () => {
+  it('filters the long customer list to reported or unread Call Report conversations', async () => {
     fetchSalesReportDirectoryStateMock.mockResolvedValue({
       unreadByContact: { 'contact-1': 2 },
       reportedContactIds: new Set(['contact-1']),
@@ -1120,7 +1120,7 @@ describe('DailyCallMonitoringView communication actions', () => {
 
     render(<DailyCallMonitoringView currentUser={currentUser} />);
     await user.click(await screen.findByRole('button', { name: /^Filters$/i }));
-    const filter = await screen.findByLabelText('Agent Sales Report filter');
+    const filter = await screen.findByLabelText('Call Report filter');
     await user.selectOptions(filter, 'reported');
     expect(screen.getByText('1 customer')).toBeInTheDocument();
 
@@ -1185,7 +1185,7 @@ describe('DailyCallMonitoringView communication actions', () => {
     expect(screen.queryByRole('button', { name: 'Open Patient Chart' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Open Full Details' })).toHaveTextContent('Full Details');
     expect(await screen.findByTestId('full-contact-details')).toHaveTextContent('contact-1:Diesel Injection');
-    expect(screen.getByRole('region', { name: 'Agent Sales Report' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Call Report' })).toBeInTheDocument();
     expect(screen.queryByText('Customer Log')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Customer note')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Customer comments')).not.toBeInTheDocument();

@@ -66,7 +66,7 @@ const tabs: Array<{
   icon: React.ComponentType<{ className?: string }>;
 }> = [
   { id: 'overview', label: 'Overview', icon: ShieldCheck },
-  { id: 'sales-report', label: 'Agent Sales Report', icon: MessageSquare },
+  { id: 'sales-report', label: 'Call Report', icon: MessageSquare },
   { id: 'sales', label: 'Sales Inquiry', icon: BarChart3 },
   { id: 'item-issues', label: 'Item Issues', icon: PackageSearch },
   { id: 'incident', label: 'Incident Reports', icon: FileWarning },
@@ -251,7 +251,7 @@ const DailyCallCustomerDetailExpansion: React.FC<DailyCallCustomerDetailExpansio
       <CustomerYearlySales entries={yearlySalesEntries} error={ledgerError} compact />
       <div className="grid gap-3 xl:grid-cols-2">
         <div className="space-y-3">
-          <PanelCard title="Agent Sales Report" icon={MessageSquare} tone="text-violet-700" action="Open chat" onAction={() => setActiveTab('sales-report')}>
+          <PanelCard title="Call Report" icon={MessageSquare} tone="text-violet-700" action="Open chat" onAction={() => setActiveTab('sales-report')}>
             <CustomerSalesReportChat
               contactId={customer.id}
               currentUser={currentUser}
@@ -259,7 +259,7 @@ const DailyCallCustomerDetailExpansion: React.FC<DailyCallCustomerDetailExpansio
               compact
             />
             <button type="button" onClick={() => setActiveTab('sales-report')} className="mt-3 w-full text-center text-[11px] font-bold text-blue-700 hover:underline">
-              Open full Agent Sales Report →
+              Open full Call Report →
             </button>
           </PanelCard>
 
@@ -323,7 +323,7 @@ const DailyCallCustomerDetailExpansion: React.FC<DailyCallCustomerDetailExpansio
       return (
         <div className="p-5">
           <div className="mb-4 rounded-lg border border-blue-200 bg-blue-50 p-3 text-xs leading-5 text-blue-900">
-            Assigned sales agents can submit call reports here. Management instructions and staff comments appear in the same conversation. Master Users and assigned agents can reply with text or pictures.
+            Staff assigned to this customer or its team can submit call reports here. Management can reply in the same conversation.
             {readOnly ? ' This customer is Do Not Contact — chat history stays visible, but new messages are disabled.' : ''}
           </div>
           <CustomerSalesReportChat
@@ -433,7 +433,7 @@ const DailyCallCustomerDetailExpansion: React.FC<DailyCallCustomerDetailExpansio
         <h3 className="text-[10px] font-bold uppercase tracking-wide text-slate-700">Quick Actions</h3>
         <div className="mt-2 flex flex-wrap gap-2">
           {[
-            ['Agent Sales Report', MessageSquare, 'text-violet-700 border-violet-200 bg-violet-50', 'sales-report'],
+            ['Call Report', MessageSquare, 'text-violet-700 border-violet-200 bg-violet-50', 'sales-report'],
             ...(!readOnly ? [['Sales Inquiry', BarChart3, 'text-white border-blue-900 bg-blue-950', 'sales']] : []),
           ].map(([label, Icon, tone, target]) => <button key={String(label)} type="button" onClick={() => setActiveTab(target as DetailTabId)} className={`inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue focus-visible:ring-offset-2 ${tone}`}><Icon className="h-3.5 w-3.5" />{String(label)}</button>)}
         </div>

@@ -184,10 +184,10 @@ const CustomerSalesReportChat: React.FC<CustomerSalesReportChatProps> = ({
       }
     } catch (error) {
       if (shouldSuppressAuthError(error)) return;
-      console.error('Error loading Agent Sales Report conversation:', error);
+      console.error('Error loading Call Report conversation:', error);
       addToast({
         type: 'error',
-        message: error instanceof Error ? error.message : 'Unable to load Agent Sales Report.',
+        message: error instanceof Error ? error.message : 'Unable to load Call Report.',
       });
       setMessages([]);
     } finally {
@@ -351,7 +351,7 @@ const CustomerSalesReportChat: React.FC<CustomerSalesReportChatProps> = ({
     return (
       <div className={`grid min-h-32 place-items-center rounded-lg border border-dashed border-slate-200 bg-slate-50 px-4 py-8 text-center text-xs text-slate-500 ${className}`}>
         <span className="inline-flex items-center gap-2">
-          <Loader2 className="h-4 w-4 animate-spin" /> Loading Agent Sales Report…
+          <Loader2 className="h-4 w-4 animate-spin" /> Loading Call Report…
         </span>
       </div>
     );
@@ -366,8 +366,8 @@ const CustomerSalesReportChat: React.FC<CustomerSalesReportChatProps> = ({
             <Send className="h-3.5 w-3.5" />
           </span>
           <div>
-            <p className="text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-100">Agent Sales Report</p>
-            <p className="text-[10px] text-slate-500 dark:text-slate-400">Chronological chat with the assigned sales agent and management</p>
+            <p className="text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-100">Call Report</p>
+            <p className="text-[10px] text-slate-500 dark:text-slate-400">Conversation for assigned staff and management</p>
           </div>
         </div>
       </header>
@@ -375,7 +375,7 @@ const CustomerSalesReportChat: React.FC<CustomerSalesReportChatProps> = ({
       <div className={`space-y-3 overflow-y-auto bg-blue-50/20 p-4 dark:bg-blue-950/10 ${compact ? 'max-h-[18rem]' : 'max-h-[28rem] min-h-[14rem]'}`}>
         {visibleMessages.length === 0 ? (
           <div className="grid min-h-24 place-items-center rounded-xl border border-dashed border-slate-200 bg-white/80 px-4 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900/70 dark:text-slate-400">
-            No Agent Sales Report messages yet for this customer.
+            No Call Report messages yet for this customer.
           </div>
         ) : (
           visibleMessages.map((message) => {
@@ -494,7 +494,7 @@ const CustomerSalesReportChat: React.FC<CustomerSalesReportChatProps> = ({
               onChange={(event) => setDraft(event.target.value)}
               rows={3}
               maxLength={2000}
-              placeholder="Reply in the Agent Sales Report conversation…"
+              placeholder="Reply in the Call Report conversation…"
               className="w-full resize-y rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 outline-none transition focus:border-brand-blue focus:bg-white focus:ring-2 focus:ring-brand-blue/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-900"
             />
           </label>

@@ -389,7 +389,7 @@ export default function ActivityLogs({ title = 'Activity Logs', initialDateFrom,
           <section role="dialog" aria-modal="true" aria-labelledby="deleted-sales-report-details-title" className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-slate-900">
             <header className="flex items-center justify-between border-b border-slate-200 px-5 py-4 dark:border-slate-700">
               <div>
-                <h2 id="deleted-sales-report-details-title" className="text-lg font-bold text-slate-900 dark:text-white">Deleted Agent Sales Report</h2>
+                <h2 id="deleted-sales-report-details-title" className="text-lg font-bold text-slate-900 dark:text-white">Deleted Call Report</h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">Audit #{selectedDeletionLog.deletion_audit_id}</p>
               </div>
               <button type="button" onClick={() => setSelectedDeletionLog(null)} aria-label="Close deletion details" className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">
