@@ -234,6 +234,11 @@ export const releaseCustomerCallForDailyCall = async (contactId: string): Promis
   });
 };
 
+export const fetchDailyCallBookmark = async (): Promise<string | null> => {
+  const payload = await requestJson(`${API_BASE_URL}/daily-call-monitoring/call-bookmark`, { cache: 'no-store' });
+  return payload?.data?.contact_id ? String(payload.data.contact_id) : null;
+};
+
 export const setDailyCallBookmark = async (contactId: string | null): Promise<string | null> => {
   const payload = await requestJson(`${API_BASE_URL}/daily-call-monitoring/call-bookmark`, {
     method: 'PATCH',

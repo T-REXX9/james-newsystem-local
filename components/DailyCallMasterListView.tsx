@@ -6,6 +6,7 @@ import {
   ArrowDown,
   ArrowRight,
   ArrowUp,
+  Bookmark,
   ClipboardList,
   Crown,
   Eye,
@@ -27,7 +28,7 @@ import VerifiedUserIcon from '@mui/icons-material/VerifiedUser';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import BlockIcon from '@mui/icons-material/Block';
 import CallIcon from '@mui/icons-material/Call';
-import { createCustomerLogForDailyCall, fetchCustomersForDailyCall, fetchDailyCallMasterList, getCachedDailyCallMasterList, invalidateDailyCallMasterListCache, sendSalesReportMessage, setDailyCallDoNotContactFlag, setDailyCallDoNotContactFlagsBulk } from '../services/dailyCallMonitoringService';
+import { createCustomerLogForDailyCall, fetchCustomersForDailyCall, fetchDailyCallBookmark, fetchDailyCallMasterList, getCachedDailyCallMasterList, invalidateDailyCallMasterListCache, sendSalesReportMessage, setDailyCallBookmark, setDailyCallDoNotContactFlag, setDailyCallDoNotContactFlagsBulk } from '../services/dailyCallMonitoringService';
 import { bulkUpdateContacts, createContact, fetchContactById, fetchSalesAgents, getAssignmentHistory, isPendingDuplicateProspectApproval, mapApiCustomerToContact, setCustomerStarred, updateContact } from '../services/customerDatabaseLocalApiService';
 import { createDuplicateProspectRequest, fetchAllCustomerRequests, requestCustomerUpdate, reviewCustomerRequest } from '../services/customerWorkflowLocalApiService';
 import type { CustomerRequest } from '../services/customerWorkflowLocalApiService';
@@ -39,7 +40,7 @@ import { resolveVipDiscountLevel } from '../utils/vipStanding';
 import { DO_NOT_CONTACT_LABEL, DO_NOT_CONTACT_REASON_OPTIONS as BLACKLIST_REASON_OPTIONS, isBlockedDailyCallMasterRow } from '../utils/dailyCallBlockedCustomer';
 import { matchesDailyCallMonitorBucket, resolveDailyCallListCategory } from '../utils/dailyCallListCategory';
 import { resolveDailyCallPurchaseHighlightColor } from '../utils/dailyCallPurchaseHighlight';
-import { hasActionPermission, isMasterUserAccount, isMasterUserType } from '../constants';
+import { hasActionPermission, isMasterUserAccount, isMasterUserType, isSalesStaffAccount } from '../constants';
 import { VERIFIED_PROSPECT_POTENTIAL } from '../utils/dailyCallPotentialSales';
 import CustomerStarIndicator from './CustomerStarIndicator';
 import { getUserFacingErrorMessage } from '../services/localApiAuth';
@@ -451,10 +452,17 @@ const trendDetails = (row: DailyCallMasterCustomerRow) => {
 
 interface DailyCallMasterListViewProps {
   currentUser?: UserProfile | null;
+  initialContactId?: string;
+  initialActivityRef?: string;
 }
 
-const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ currentUser }) => {
+const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ currentUser, initialContactId, initialActivityRef }) => {
   const { addToast } = useToast();
+  const bookmarkAgentId = isSalesStaffAccount(currentUser) ? currentUser?.id : undefined;
+  const [bookmark, setBookmark] = useState<{ agentId: string; contactId: string | null }>();
+  const [savingBookmark, setSavingBookmark] = useState(false);
+  const bookmarkReady = Boolean(bookmarkAgentId && bookmark?.agentId === bookmarkAgentId);
+  const bookmarkedContactId = bookmarkReady ? bookmark?.contactId : null;
   const [initialHistorySnapshot] = useState(readDailyCallMasterListHistorySnapshot);
   const initialCachedResult = useMemo(() => getCachedDailyCallMasterList({ fromDate }), []);
   const [rows, setRows] = useState<DailyCallMasterCustomerRow[]>(() => initialCachedResult?.items || []);
@@ -684,6 +692,45 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
     }
   }, []);
 
+  useEffect(() => {
+    if (!bookmarkAgentId) return;
+    let active = true;
+    fetchDailyCallBookmark().then((contactId) => {
+      if (active) setBookmark({ agentId: bookmarkAgentId, contactId });
+    }).catch((error: unknown) => {
+      if (!active) return;
+      setBookmark({ agentId: bookmarkAgentId, contactId: null });
+      addToast({
+        type: 'error',
+        title: 'Could not load calling stop',
+        description: getUserFacingErrorMessage(error, 'Refresh to load your saved calling stop.'),
+      });
+    });
+    return () => { active = false; };
+  }, [addToast, bookmarkAgentId]);
+
+  const handleSetCallBookmark = async (contactId: string | null) => {
+    if (!bookmarkAgentId || !bookmarkReady || savingBookmark) return;
+    setSavingBookmark(true);
+    try {
+      const savedContactId = await setDailyCallBookmark(contactId);
+      setBookmark({ agentId: bookmarkAgentId, contactId: savedContactId });
+      addToast({ type: 'success', title: savedContactId ? 'Calling stop saved' : 'Calling stop cleared' });
+    } catch (error) {
+      addToast({
+        type: 'error',
+        title: 'Could not save calling stop',
+        description: getUserFacingErrorMessage(error, 'Please try again.'),
+      });
+    } finally {
+      setSavingBookmark(false);
+    }
+  };
+
+  const bookmarkedCustomer = bookmarkedContactId
+    ? rows.find(row => row.id === bookmarkedContactId && !isBlockedDailyCallMasterRow(row) && !row.doNotContact && !row.dataIntegrityException)
+    : undefined;
+
   const handleToggleCustomerStar = useCallback(async (row: DailyCallMasterCustomerRow) => {
     if (!isMasterUserAccount(currentUser) || savingStarId) return;
     const isStarred = !row.isStarred;
@@ -863,6 +910,15 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
       // Keep the master-list row usable when profile hydration is unavailable.
     }
   }, []);
+
+  const linkedCustomer = initialContactId ? rows.find(row => row.id === initialContactId) : undefined;
+  const linkedDetailKey = linkedCustomer ? JSON.stringify([linkedCustomer.id, initialActivityRef]) : undefined;
+  const [dismissedLinkedDetail, setDismissedLinkedDetail] = useState<string>();
+  useEffect(() => {
+    setDismissedLinkedDetail(undefined);
+  }, [linkedDetailKey]);
+  const activeLinkedCustomer = linkedDetailKey !== dismissedLinkedDetail ? linkedCustomer : undefined;
+  const linkedDetailCustomer = useMemo(() => activeLinkedCustomer && masterRowFallback(activeLinkedCustomer), [activeLinkedCustomer]);
 
   useEffect(() => {
     rowsRef.current = rows;
@@ -1840,7 +1896,7 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
                 )}
               </div>
             </div>
-            {category.id === 'blocked' && (
+            {category.id === 'blocked' && !isSalesStaffAccount(currentUser) && (
               <DailyCallSalesColorBreakdown compact minimal refreshKey={rows} />
             )}
             {category.id === 'unverified' && (
@@ -1877,6 +1933,24 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
           })}
         </div>
       </nav>
+
+      {bookmarkedContactId && (
+        <div className="flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+          <span role="status" className="flex min-w-0 items-center gap-2">
+            <Bookmark className="h-4 w-4 shrink-0 fill-current" aria-hidden="true" />
+            <span className="min-w-0 break-words">{bookmarkedCustomer ? `Stop after ${bookmarkedCustomer.shopName}` : 'Calling stop saved'}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => void handleSetCallBookmark(null)}
+            disabled={savingBookmark}
+            aria-label="Clear calling stop"
+            className="shrink-0 rounded px-2 py-1 font-bold hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 disabled:opacity-50"
+          >
+            Clear
+          </button>
+        </div>
+      )}
 
       <section aria-label="Customer category table">
         {activeCategory && (
@@ -2164,6 +2238,7 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
                   {!showingUnverifiedSubmissions && visibleRows.map((row, index) => {
                     const rowBlocked = isBlockedDailyCallMasterRow(row);
                     const viewOnlyRow = activeCategory.id === 'blocked' || rowBlocked || Boolean(row.dataIntegrityException);
+                    const isBookmarked = row.id === bookmarkedContactId;
                     const highlight = purchaseHighlight(row);
                     const vip = vipDetails(row, vipConfig);
                     const trend = trendDetails(row);
@@ -2193,6 +2268,19 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
                             {loadingCustomerId === row.id && <Loader2 className="mr-1 inline h-3 w-3 animate-spin" />}
                             {row.shopName}
                           </button>
+                          {bookmarkAgentId && !viewOnlyRow && !row.doNotContact && (
+                            <button
+                              type="button"
+                              onClick={() => void handleSetCallBookmark(isBookmarked ? null : row.id)}
+                              disabled={!bookmarkReady || savingBookmark}
+                              aria-pressed={isBookmarked}
+                              aria-label={isBookmarked ? `Remove calling stop at ${row.shopName}` : `Set calling stop at ${row.shopName}`}
+                              title={isBookmarked ? 'Stop here' : 'Set as calling stop'}
+                              className={`ml-1 inline-flex h-6 w-6 items-center justify-center rounded border align-middle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 ${isBookmarked ? 'border-amber-300 bg-amber-100 text-amber-800 hover:bg-amber-200' : 'border-slate-200 bg-white text-slate-600 hover:bg-amber-50'}`}
+                            >
+                              <Bookmark className={`h-3.5 w-3.5 ${isBookmarked ? 'fill-current' : ''}`} aria-hidden="true" />
+                            </button>
+                          )}
                           {isMasterUserAccount(currentUser) ? (
                             <>
                               <button
@@ -2771,12 +2859,15 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
       )}
 
       <DailyCallCustomerDetailModal
-        isOpen={Boolean(selectedCustomer)}
-        customer={selectedCustomer}
+        isOpen={Boolean(linkedDetailCustomer || selectedCustomer)}
+        customer={linkedDetailCustomer || selectedCustomer}
         currentUser={currentUser || null}
-        initialTab={detailInitialTab}
-        viewOnlyDoNotContact={detailViewOnly}
-        footerActions={selectedMasterRow && canDirectlyEditUnverifiedProspect(currentUser, selectedMasterRow) && isProspectRow(selectedMasterRow)
+        initialTab={activeLinkedCustomer ? 'sales-report' : detailInitialTab}
+        initialActivityRef={activeLinkedCustomer ? initialActivityRef : undefined}
+        viewOnlyDoNotContact={activeLinkedCustomer
+          ? isBlockedDailyCallMasterRow(activeLinkedCustomer) || Boolean(activeLinkedCustomer.dataIntegrityException)
+          : detailViewOnly}
+        footerActions={!activeLinkedCustomer && selectedMasterRow && canDirectlyEditUnverifiedProspect(currentUser, selectedMasterRow) && isProspectRow(selectedMasterRow)
           && !isVerifiedByWorkflow(selectedMasterRow)
           && !isBlockedDailyCallMasterRow(selectedMasterRow) && !selectedMasterRow.dataIntegrityException ? (
           <button
@@ -2790,6 +2881,7 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
           </button>
         ) : null}
         onClose={() => {
+          if (activeLinkedCustomer) setDismissedLinkedDetail(linkedDetailKey);
           setSelectedCustomer(null);
           setSelectedMasterRow(null);
           setDetailViewOnly(false);

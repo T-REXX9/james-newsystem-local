@@ -48,6 +48,7 @@ interface DailyCallCustomerDetailExpansionProps {
   customer: DailyCallCustomerRow;
   currentUser: UserProfile | null;
   initialTab?: DetailTabId;
+  initialActivityRef?: string;
   viewOnlyDoNotContact?: boolean;
   vipConfig?: VipTierConfig;
 }
@@ -116,6 +117,7 @@ const DailyCallCustomerDetailExpansion: React.FC<DailyCallCustomerDetailExpansio
   customer,
   currentUser,
   initialTab = 'overview',
+  initialActivityRef,
   viewOnlyDoNotContact = false,
   vipConfig = DEFAULT_VIP_TIER_CONFIG,
 }) => {
@@ -321,19 +323,20 @@ const DailyCallCustomerDetailExpansion: React.FC<DailyCallCustomerDetailExpansio
       return (
         <div className="p-5">
           <div className="mb-4 rounded-lg border border-blue-200 bg-blue-50 p-3 text-xs leading-5 text-blue-900">
-            Sales agents submit call reports from <strong>Sales → Daily Call Monitoring</strong>. Management instructions and staff comments appear in the same conversation. Master Users and assigned agents can reply with text or pictures.
+            Assigned sales agents can submit call reports here. Management instructions and staff comments appear in the same conversation. Master Users and assigned agents can reply with text or pictures.
             {readOnly ? ' This customer is Do Not Contact — chat history stays visible, but new messages are disabled.' : ''}
           </div>
           <CustomerSalesReportChat
             contactId={customer.id}
             currentUser={currentUser}
             viewOnly={readOnly}
+            initialActivityRef={initialActivityRef}
           />
         </div>
       );
     }
     return null;
-  }, [activeTab, activities, currentUser, customer, customerProfileState, overview, readOnly]);
+  }, [activeTab, activities, currentUser, customer, customerProfileState, initialActivityRef, overview, readOnly]);
 
   return (
     <section className="overflow-hidden rounded-xl border border-slate-200 bg-white text-slate-900 shadow-sm">

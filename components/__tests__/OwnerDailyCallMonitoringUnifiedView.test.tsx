@@ -60,6 +60,16 @@ describe('OwnerDailyCallMonitoringUnifiedView', () => {
     expect(screen.queryByRole('button', { name: /purchase follow-up/i })).not.toBeInTheDocument();
   });
 
+  it('shows the same master list to sales agents with company reporting restricted', () => {
+    render(<OwnerDailyCallMonitoringUnifiedView currentUser={{ id: '2', email: 'agent@example.com', role: 'Sales Agent' }} />);
+
+    expect(screen.getByTestId('master-list-view')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Customer Approvals' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Quick Summary (MTD)')).not.toBeInTheDocument();
+    expect(getSalesReportDataMock).not.toHaveBeenCalled();
+    expect(fetchDailyCallMonthlyTargetMock).not.toHaveBeenCalled();
+  });
+
   it('lets a Master User open the customer approval queue from Daily Call Monitoring', async () => {
     const user = userEvent.setup();
     getSalesReportDataMock.mockResolvedValue({ summary: { grandTotal: { total: 0 } } });

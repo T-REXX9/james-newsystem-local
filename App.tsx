@@ -12,7 +12,6 @@ import { canRetraceWorkflowHistory, createWorkflowHistoryState, ensureWorkflowHi
 import { compactWorkflowPayload, isSalesReportResultsView, type WorkflowNavigateDetail } from './utils/workflowNavigate';
 import TopNav from './components/TopNav';
 import Login from './components/Login';
-import DailyCallMonitoringView from './components/DailyCallMonitoringView';
 import OwnerDailyCallMonitoringUnifiedView from './components/OwnerDailyCallMonitoringUnifiedView';
 import ProductDatabase from './components/ProductDatabase';
 import CustomerDatabase from './components/CustomerDatabase';
@@ -468,24 +467,13 @@ const App: React.FC = () => {
       case 'sales-transaction-daily-call-monitoring':
       case 'calls':
       case 'communication-productivity-daily-call-monitoring': {
-        const isSalesAgent = userProfile?.role === ROLE_NAMES.SALES_AGENT || userProfile?.role === 'sales_agent';
-        const context =
-          moduleContext['sales-transaction-daily-call-monitoring'] ||
-          moduleContext.home ||
-          {};
-
-        return isSalesAgent ? (
-          <div className="h-full overflow-y-auto bg-slate-100 dark:bg-slate-950">
-            <DailyCallMonitoringView
-              currentUser={userProfile}
-              initialSelectedDate={context.dashboardDate}
-              initialContactId={context.contactId}
-              initialConversationType={context.conversationType}
-              initialActivityRef={context.activityRef}
-            />
-          </div>
-        ) : (
-          <OwnerDailyCallMonitoringUnifiedView currentUser={userProfile} initialSelectedDate={context.dashboardDate} />
+        const context = moduleContext[canonicalTab] || {};
+        return (
+          <OwnerDailyCallMonitoringUnifiedView
+            currentUser={userProfile}
+            initialContactId={context.contactId}
+            initialActivityRef={context.activityRef}
+          />
         );
       }
       case 'staff':

@@ -40,10 +40,6 @@ vi.mock('../../components/OwnerDailyCallMonitoringUnifiedView', () => ({
   default: () => <div>OwnerDailyCallMonitoringUnifiedView</div>
 }));
 
-vi.mock('../../components/DailyCallMonitoringView', () => ({
-  default: () => <div>DailyCallMonitoringView</div>
-}));
-
 vi.mock('../../components/SalesInquiryView', () => ({
   default: () => <div>SalesInquiryView</div>
 }));
@@ -301,7 +297,7 @@ describe('App authentication flow', () => {
     );
 
     expect(await screen.findByTestId('topnav')).toBeInTheDocument();
-    expect(await screen.findByText('DailyCallMonitoringView')).toBeInTheDocument();
+    expect(await screen.findByText('OwnerDailyCallMonitoringUnifiedView')).toBeInTheDocument();
     expect(window.location.hash).toBe('#/home');
   });
 

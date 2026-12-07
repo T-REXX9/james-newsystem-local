@@ -17,6 +17,7 @@ interface DailyCallCustomerDetailModalProps {
   onClose: () => void;
   footerActions?: React.ReactNode;
   initialTab?: DetailTabId;
+  initialActivityRef?: string;
   viewOnlyDoNotContact?: boolean;
 }
 
@@ -31,6 +32,7 @@ const DailyCallCustomerDetailModal: React.FC<DailyCallCustomerDetailModalProps> 
   onClose,
   footerActions,
   initialTab = 'overview',
+  initialActivityRef,
   viewOnlyDoNotContact = false,
 }) => {
   const modalRef = useRef<HTMLDivElement>(null);
@@ -150,6 +152,7 @@ const DailyCallCustomerDetailModal: React.FC<DailyCallCustomerDetailModalProps> 
             customer={customer}
             currentUser={currentUser}
             initialTab={initialTab}
+            initialActivityRef={initialActivityRef}
             viewOnlyDoNotContact={viewOnlyDoNotContact}
             vipConfig={vipConfig}
           />

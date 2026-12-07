@@ -7,13 +7,14 @@ import DailyCallSalesColorBreakdown from './DailyCallSalesColorBreakdown';
 import { fetchDailyCallMasterList } from '../services/dailyCallMonitoringService';
 import { getSalesReportData } from '../services/salesReportService';
 import { DailyCallMasterCustomerRow, SalesReportData, UserProfile } from '../types';
-import { isMasterUserAccount, isMasterUserType } from '../constants';
+import { isMasterUserAccount, isMasterUserType, isSalesStaffAccount } from '../constants';
 import ApprovalRequestsView from './ApprovalRequestsView';
 import { fetchDailyCallMonthlyTarget, saveDailyCallMonthlyTarget } from '../services/dailyCallTargetService';
 
 interface OwnerDailyCallMonitoringUnifiedViewProps {
   currentUser: UserProfile | null;
-  initialSelectedDate?: string;
+  initialContactId?: string;
+  initialActivityRef?: string;
 }
 
 interface LocalErrorBoundaryProps {
@@ -206,7 +207,7 @@ class LocalErrorBoundary extends Component<LocalErrorBoundaryProps, LocalErrorBo
   }
 }
 
-const OwnerDailyCallMonitoringUnifiedView: React.FC<OwnerDailyCallMonitoringUnifiedViewProps> = ({ currentUser }) => {
+const OwnerDailyCallMonitoringUnifiedView: React.FC<OwnerDailyCallMonitoringUnifiedViewProps> = ({ currentUser, initialContactId, initialActivityRef }) => {
   const [activeWorkspace, setActiveWorkspace] = useState<'customers' | 'approvals'>(() => {
     const state = window.history.state as { [DAILY_CALL_WORKSPACE_HISTORY_KEY]?: string } | null;
     return state?.[DAILY_CALL_WORKSPACE_HISTORY_KEY] === 'approvals' ? 'approvals' : 'customers';
@@ -214,6 +215,7 @@ const OwnerDailyCallMonitoringUnifiedView: React.FC<OwnerDailyCallMonitoringUnif
   const ownsApprovalsHistoryEntry = useRef(activeWorkspace === 'approvals');
   const canReviewCustomerRequests = isMasterUserAccount(currentUser);
   const canEditMonthlyTarget = isMasterUserType(currentUser);
+  const showCompanySummary = !isSalesStaffAccount(currentUser);
   const [summary, setSummary] = useState({ current: 0, listSales: 0, unclassifiedSales: 0, totalPotential: 0 });
   const [salesReport, setSalesReport] = useState<SalesReportData | null>(null);
   const [monthlyTarget, setMonthlyTarget] = useState(DEFAULT_MONTHLY_TARGET);
@@ -227,6 +229,7 @@ const OwnerDailyCallMonitoringUnifiedView: React.FC<OwnerDailyCallMonitoringUnif
   const closeSalesBreakdown = useCallback(() => setIsSalesBreakdownOpen(false), []);
 
   useEffect(() => {
+    if (!showCompanySummary) return;
     let isMounted = true;
     fetchDailyCallMonthlyTarget()
       .then((target) => {
@@ -238,7 +241,7 @@ const OwnerDailyCallMonitoringUnifiedView: React.FC<OwnerDailyCallMonitoringUnif
         if (isMounted) setMonthlyTargetError(error instanceof Error ? error.message : 'Unable to load the saved monthly target.');
       });
     return () => { isMounted = false; };
-  }, []);
+  }, [showCompanySummary]);
 
   const handleSaveMonthlyTarget = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -305,6 +308,7 @@ const OwnerDailyCallMonitoringUnifiedView: React.FC<OwnerDailyCallMonitoringUnif
   }, [canReviewCustomerRequests]);
 
   useEffect(() => {
+    if (!showCompanySummary) return;
     let isMounted = true;
     const { from, to } = monthRange;
     Promise.all([
@@ -339,7 +343,7 @@ const OwnerDailyCallMonitoringUnifiedView: React.FC<OwnerDailyCallMonitoringUnif
     return () => {
       isMounted = false;
     };
-  }, [monthRange]);
+  }, [monthRange, showCompanySummary]);
 
   const quickSummaryItems = useMemo(() => {
     const pipelineVsTarget = monthlyTarget ? (summary.totalPotential / monthlyTarget) * 100 : 0;
@@ -421,7 +425,7 @@ const OwnerDailyCallMonitoringUnifiedView: React.FC<OwnerDailyCallMonitoringUnif
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center justify-end gap-3">
-                  <h3 className="text-sm font-bold uppercase tracking-wide text-slate-800 dark:text-slate-100">Quick Summary (MTD)</h3>
+                  {showCompanySummary && <h3 className="text-sm font-bold uppercase tracking-wide text-slate-800 dark:text-slate-100">Quick Summary (MTD)</h3>}
                   {canEditMonthlyTarget && (
                     <div className="min-w-0">
                       {!isEditingMonthlyTarget ? (
@@ -463,7 +467,7 @@ const OwnerDailyCallMonitoringUnifiedView: React.FC<OwnerDailyCallMonitoringUnif
                   )}
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
+              {showCompanySummary && <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
                 {quickSummaryItems.map(({ label, value, Icon, tone, iconClass }) => {
                   const cardContent = (
                     <>
@@ -491,8 +495,8 @@ const OwnerDailyCallMonitoringUnifiedView: React.FC<OwnerDailyCallMonitoringUnif
                     <article key={label} className={cardClass}>{cardContent}</article>
                   );
                 })}
-              </div>
-              {salesReport && (
+              </div>}
+              {showCompanySummary && salesReport && (
                 <p
                   role={salesAreReconciled ? 'status' : 'alert'}
                   className={`mt-2 rounded-md px-2 py-1.5 text-xs font-semibold ${salesAreReconciled ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200' : 'bg-amber-50 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200'}`}
@@ -510,13 +514,17 @@ const OwnerDailyCallMonitoringUnifiedView: React.FC<OwnerDailyCallMonitoringUnif
             ) : (
               <section className="h-full min-h-0 overflow-hidden">
                 <LocalErrorBoundary>
-                  <DailyCallMasterListView currentUser={currentUser} />
+                  <DailyCallMasterListView
+                    currentUser={currentUser}
+                    initialContactId={initialContactId}
+                    initialActivityRef={initialActivityRef}
+                  />
                 </LocalErrorBoundary>
               </section>
             )}
         </div>
       </section>
-      {isSalesBreakdownOpen && salesReport && (
+      {showCompanySummary && isSalesBreakdownOpen && salesReport && (
         <CurrentMonthSalesBreakdownModal
           report={salesReport}
           dateFrom={monthRange.from}

@@ -6,7 +6,7 @@ import DailyCallMasterListView from '../DailyCallMasterListView';
 import { CustomerStarProvider } from '../CustomerStarIndicator';
 import { fetchCustomerIdentifiers } from '../../services/customerIdentifierService';
 import { fetchAllCustomerRequests, requestCustomerUpdate, reviewCustomerRequest } from '../../services/customerWorkflowLocalApiService';
-import { createCustomerLogForDailyCall, fetchCustomersForDailyCall, fetchDailyCallMasterList, fetchDailyCallSalesColorBreakdown, invalidateDailyCallMasterListCache, sendSalesReportMessage, setDailyCallDoNotContactFlag, setDailyCallDoNotContactFlagsBulk } from '../../services/dailyCallMonitoringService';
+import { createCustomerLogForDailyCall, fetchCustomersForDailyCall, fetchDailyCallBookmark, fetchDailyCallMasterList, fetchDailyCallSalesColorBreakdown, invalidateDailyCallMasterListCache, sendSalesReportMessage, setDailyCallBookmark, setDailyCallDoNotContactFlag, setDailyCallDoNotContactFlagsBulk } from '../../services/dailyCallMonitoringService';
 import { bulkUpdateContacts, updateContact, fetchSalesAgents, fetchContactById, mapApiCustomerToContact, setCustomerStarred } from '../../services/customerDatabaseLocalApiService';
 import { getVipTierConfig } from '../../services/vipTierSettingsService';
 import type { UserProfile } from '../../types';
@@ -25,6 +25,8 @@ const addToast = vi.fn();
 
 vi.mock('../../services/dailyCallMonitoringService', () => ({
   fetchDailyCallMasterList: vi.fn(),
+  fetchDailyCallBookmark: vi.fn().mockResolvedValue(null),
+  setDailyCallBookmark: vi.fn(),
   fetchDailyCallSalesColorBreakdown: vi.fn().mockResolvedValue(undefined),
   fetchCustomersForDailyCall: vi.fn(),
   createCustomerLogForDailyCall: vi.fn(),
@@ -58,8 +60,8 @@ vi.mock('../../services/vipTierSettingsService', () => ({
 }));
 
 vi.mock('../DailyCallCustomerDetailModal', () => ({
-  default: ({ isOpen, customer, currentUser, viewOnlyDoNotContact }: any) => isOpen && customer
-    ? <div role="dialog" data-current-user={currentUser?.id || ''} data-view-only={String(Boolean(viewOnlyDoNotContact))}>Customer detail popup for {customer.shopName}</div>
+  default: ({ isOpen, customer, currentUser, viewOnlyDoNotContact, initialTab, initialActivityRef }: any) => isOpen && customer
+    ? <div role="dialog" data-current-user={currentUser?.id || ''} data-view-only={String(Boolean(viewOnlyDoNotContact))} data-initial-tab={initialTab} data-activity-ref={initialActivityRef}>Customer detail popup for {customer.shopName}</div>
     : null,
 }));
 
@@ -335,6 +337,66 @@ describe('DailyCallMasterListView', () => {
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Unverified Prospects (1)' }));
     expect(await screen.findByText('Interested in fleet pricing after the call.')).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Latest Agent Sales Report' })).toBeInTheDocument();
+  });
+
+  it('restores, moves and clears a sales agent’s personal calling stop', async () => {
+    const customer = {
+      id: 'first-stop', shopName: 'First Stop', province: 'Manila', city: 'Manila',
+      contactNumber: '0917', assignedTo: 'Sales Agent',
+      lastPurchaseDate: 'Sep 1, 2026', lastPurchaseDateRaw: '2026-09-01', purchaseCount: 1,
+      totalSales: 0, currentMonthSales: 0, averageMonthlySales: 0, averageMonthlySalesMonthCount: 0,
+      recentThreeMonthSales: 0, previousThreeMonthSales: 0, salesTrendPercent: 0, daysSinceLastPurchase: 10,
+      monthsSinceLastPurchase: 0, purchaseAgeGroup: 'recent' as const, listCategory: 'priority' as const,
+    };
+    vi.mocked(fetchDailyCallMasterList).mockResolvedValue({
+      meta: { fromDate: '2025-10-01', toDate: '2026-09-10', count: 2 },
+      pendingDuplicateProspects: [],
+      items: [customer, { ...customer, id: 'next-stop', shopName: 'Next Stop' }],
+    });
+    vi.mocked(fetchDailyCallBookmark).mockResolvedValueOnce('first-stop');
+    vi.mocked(setDailyCallBookmark).mockResolvedValueOnce('next-stop').mockResolvedValueOnce(null);
+    const user = userEvent.setup();
+    render(<DailyCallMasterListView currentUser={{ id: 'agent-1', email: 'agent@example.com', role: 'Sales Agent' }} />);
+
+    expect(await screen.findByRole('button', { name: 'Remove calling stop at First Stop' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('Stop after First Stop')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Set calling stop at Next Stop' }));
+    expect(await screen.findByText('Stop after Next Stop')).toBeInTheDocument();
+    expect(setDailyCallBookmark).toHaveBeenNthCalledWith(1, 'next-stop');
+
+    await user.click(screen.getByRole('button', { name: 'Clear calling stop' }));
+    expect(setDailyCallBookmark).toHaveBeenNthCalledWith(2, null);
+    expect(screen.queryByText('Stop after Next Stop')).not.toBeInTheDocument();
+  });
+
+  it('restores a linked Agent Sales Report when the dashboard route is revisited', async () => {
+    vi.mocked(fetchDailyCallMasterList).mockResolvedValue({
+      meta: { fromDate: '2025-10-01', toDate: '2026-09-10', count: 1 },
+      pendingDuplicateProspects: [],
+      items: [{
+        id: 'linked-shop', shopName: 'Linked Shop', province: 'Manila', city: 'Manila',
+        contactNumber: '0917', assignedTo: 'Joan Jerusalem',
+        lastPurchaseDate: 'Sep 1, 2026', lastPurchaseDateRaw: '2026-09-01', purchaseCount: 1,
+        totalSales: 0, currentMonthSales: 0, averageMonthlySales: 0, averageMonthlySalesMonthCount: 0,
+        recentThreeMonthSales: 0, previousThreeMonthSales: 0, salesTrendPercent: 0, daysSinceLastPurchase: 10,
+        monthsSinceLastPurchase: 0, purchaseAgeGroup: 'recent', listCategory: 'priority',
+      }],
+    });
+
+    const agent: UserProfile = { id: 'agent-1', email: 'agent@example.com', role: 'Sales Agent' };
+    const linkedView = <DailyCallMasterListView currentUser={agent} initialContactId="linked-shop" initialActivityRef="report-1" />;
+    const { rerender } = render(linkedView);
+
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('Linked Shop');
+    expect(dialog).toHaveAttribute('data-initial-tab', 'sales-report');
+    expect(dialog).toHaveAttribute('data-activity-ref', 'report-1');
+
+    rerender(<DailyCallMasterListView currentUser={agent} />);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    rerender(linkedView);
+    expect(screen.getByRole('dialog')).toHaveAttribute('data-activity-ref', 'report-1');
   });
 
   it('opens an Agent Sales Report reply modal when a latest message is clicked', async () => {
