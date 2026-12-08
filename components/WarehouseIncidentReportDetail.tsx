@@ -50,7 +50,7 @@ const WarehouseIncidentReportDetail: React.FC<WarehouseIncidentReportDetailProps
     if (!date && !time) return '-';
     const parsed = date ? new Date(`${date}T${time || '00:00'}:00`) : null;
     const dateLabel = parsed && !Number.isNaN(parsed.getTime())
-      ? parsed.toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: '2-digit' }).replace(/ /g, '\u2011').replace(',', '').toUpperCase()
+      ? formatDate(parsed)
       : date;
     return time ? `${dateLabel} ${time}` : dateLabel;
   };

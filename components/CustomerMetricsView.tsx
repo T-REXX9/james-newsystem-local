@@ -3,6 +3,7 @@ import { BarChart3, TrendingUp, Calendar, DollarSign } from 'lucide-react';
 import { fetchDailyCallCustomerMetrics } from '../services/dailyCallCustomerDetailService';
 
 import { shouldSuppressAuthError } from '../services/localApiAuth';
+import { formatDate as formatSystemDate } from '../utils/formatUtils';
 interface CustomerMetricsViewProps {
   contactId: string;
 }
@@ -115,7 +116,7 @@ const CustomerMetricsView: React.FC<CustomerMetricsViewProps> = ({ contactId }) 
             <div>
               <p className="text-xs text-slate-500 dark:text-slate-400">Last Purchase</p>
               <p className="text-lg font-bold text-slate-800 dark:text-white mt-1">
-                {new Date(metrics.last_purchase_date).toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: '2-digit' }).replace(/ /g, '\u2011').replace(',', '').toUpperCase()}
+                {formatSystemDate(new Date(metrics.last_purchase_date))}
               </p>
             </div>
           )}

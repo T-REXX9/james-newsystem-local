@@ -95,7 +95,8 @@ import {
   formatRelativeTime,
   getDaysSince,
   formatComment,
-  getPhoneNumber
+  getPhoneNumber,
+  formatDate as formatSystemDate,
 } from '../utils/formatUtils';
 import { DO_NOT_CONTACT_LABEL, DO_NOT_CONTACT_REASON_OPTIONS, isBlockedContact } from '../utils/dailyCallBlockedCustomer';
 import {
@@ -562,12 +563,12 @@ const MasterTableRow = React.memo(({
         </span>
       </td>
       <td className={`${densityConfig.cellPadding} ${densityConfig.rowPadding}`}>
-        <p className="text-[12px] font-bold text-[#10244c] dark:text-slate-200" title={row.lastContact ? new Date(row.lastContact).toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: '2-digit' }).replace(/ /g, '\u2011').replace(',', '').toUpperCase() : 'No activity yet'}>
+        <p className="text-[12px] font-bold text-[#10244c] dark:text-slate-200" title={row.lastContact ? formatSystemDate(new Date(row.lastContact)) : 'No activity yet'}>
           {formatRelativeTime(row.lastContact)}
         </p>
       </td>
       <td className={`${densityConfig.cellPadding} ${densityConfig.rowPadding}`}>
-        <p className="text-[12px] font-medium text-slate-600 dark:text-slate-300" title={row.lastPurchase ? new Date(row.lastPurchase).toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: '2-digit' }).replace(/ /g, '\u2011').replace(',', '').toUpperCase() : 'No purchases'}>
+        <p className="text-[12px] font-medium text-slate-600 dark:text-slate-300" title={row.lastPurchase ? formatSystemDate(new Date(row.lastPurchase)) : 'No purchases'}>
           {formatDate(row.lastPurchase)}
         </p>
       </td>

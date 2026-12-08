@@ -26,6 +26,7 @@ import CreatePromotionModal from './CreatePromotionModal';
 import PromotionDetailsModal from './PromotionDetailsModal';
 import ExtendPromotionModal from './ExtendPromotionModal';
 import { canPerformAction } from '../utils/actionPermissions';
+import { formatDate as formatSystemDate } from '../utils/formatUtils';
 
 interface Props {
     currentUser: UserProfile | null;
@@ -285,8 +286,8 @@ const PromotionManagementView: React.FC<Props> = ({ currentUser }) => {
                                         <div className="flex items-center gap-4 text-xs text-slate-500 dark:text-slate-400">
                                             <span className="flex items-center gap-1">
                                                 <Calendar className="w-3.5 h-3.5" />
-                                                {new Date(promotion.start_date || promotion.created_at).toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: '2-digit' }).replace(/ /g, '\u2011').replace(',', '').toUpperCase()} -{' '}
-                                                {new Date(promotion.end_date).toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: '2-digit' }).replace(/ /g, '\u2011').replace(',', '').toUpperCase()}
+                                                {formatSystemDate(new Date(promotion.start_date || promotion.created_at))} -{' '}
+                                                {formatSystemDate(new Date(promotion.end_date))}
                                             </span>
                                             <span className="flex items-center gap-1">
                                                 <Package className="w-3.5 h-3.5" />

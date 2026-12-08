@@ -17,6 +17,7 @@ import { optimizeRecordImage, RECORD_IMAGE_ACCEPT, validateRecordImageFile } fro
 
 import { shouldSuppressAuthError } from '../services/localApiAuth';
 import { requestCustomerUpdate } from '../services/customerWorkflowLocalApiService';
+import { formatDate as formatSystemDate } from '../utils/formatUtils';
 interface CustomerSalesReportChatProps {
   contactId: string;
   currentUser: UserProfile | null;
@@ -60,11 +61,8 @@ const formatTimestamp = (value?: string) => {
   const hasTimezone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(normalized);
   const date = new Date(hasTimezone ? normalized : `${normalized}+08:00`);
   if (Number.isNaN(date.getTime())) return value;
-  return `${new Intl.DateTimeFormat('en-PH', {
+  return `${formatSystemDate(date)} ${new Intl.DateTimeFormat('en-PH', {
     timeZone: 'Asia/Manila',
-    year: 'numeric',
-    month: 'short',
-    day: '2-digit',
     hour: 'numeric',
     minute: '2-digit',
     second: '2-digit',

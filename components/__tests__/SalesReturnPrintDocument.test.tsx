@@ -25,7 +25,7 @@ describe('SalesReturnPrintDocument', () => {
     expect(screen.getByText('ORDER-REF')).toBeInTheDocument();
     expect(screen.getByText('QUANTITY')).toBeInTheDocument();
     expect(screen.getByText('ORD')).toBeInTheDocument();
-    expect(screen.getByText('13 Jun 26')).toBeInTheDocument();
+    expect(screen.getByText('13/JUN/2026')).toBeInTheDocument();
     expect(screen.getByText(/Sample Customer/)).toBeInTheDocument();
     expect(screen.getByText(/Returned part/)).toBeInTheDocument();
     expect(screen.getByText('2.00')).toBeInTheDocument();

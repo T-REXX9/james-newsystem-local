@@ -46,7 +46,7 @@ describe('ReceivingView', () => {
     expect(await screen.findByText('Receiving Report: RR-2601')).toBeInTheDocument();
     expect(screen.getAllByText('PR-2601').length).toBeGreaterThan(0);
     expect(screen.getAllByText('PO-2601').length).toBeGreaterThan(0);
-    expect(screen.getByText('AUG‑22‑26')).toBeInTheDocument();
+    expect(screen.getByText('22/AUG/2026')).toBeInTheDocument();
     expect(screen.getByText('OPN-1')).toBeInTheDocument();
     expect(screen.queryByText('Unit Cost')).not.toBeInTheDocument();
     expect(screen.queryByText('Amount')).not.toBeInTheDocument();
@@ -86,7 +86,7 @@ describe('ReceivingView', () => {
     const { default: ReceivingView } = await import('../ReceivingStock/ReceivingView');
     render(<ReceivingView rrId="RRREF-1" onBack={vi.fn()} onCreateNew={vi.fn()} />);
 
-    expect(await screen.findByText('AUG‑31‑26')).toBeInTheDocument();
+    expect(await screen.findByText('31/AUG/2026')).toBeInTheDocument();
     expect(screen.queryByText('JAN‑01‑70')).not.toBeInTheDocument();
   });
 

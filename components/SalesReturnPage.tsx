@@ -23,11 +23,8 @@ type SourceDocument = SalesReturnSourceDocument;
 const peso = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' });
 
 const formatLegacyCreditMemoDate = (value?: string): string => {
-  if (!value) return '';
-  const [year, month, day] = value.slice(0, 10).split('-').map(Number);
-  if (!year || !month || !day) return '';
-  const monthLabel = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][month - 1];
-  return `${String(day).padStart(2, '0')} ${monthLabel} ${String(year).slice(-2)}`;
+  if (!value || !/^\d{4}-\d{2}-\d{2}/.test(value)) return '';
+  return formatPhilippineDate(value.slice(0, 10));
 };
 
 export const SalesReturnPrintDocument: React.FC<{

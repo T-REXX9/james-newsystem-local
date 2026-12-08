@@ -2,6 +2,7 @@ import React from 'react';
 import { ExternalLink, ArrowRight, ArrowLeft } from 'lucide-react';
 import type { InventoryLogWithProduct } from '../types';
 import { formatReferenceHoverDetails } from '../utils/referenceHoverDetails';
+import { formatDate as formatSystemDate } from '../utils/formatUtils';
 
 interface InventoryLogRowProps {
   log: InventoryLogWithProduct;
@@ -27,7 +28,7 @@ const InventoryLogRow: React.FC<InventoryLogRowProps> = ({ log, showWarehouse, o
   };
 
   const date = parseDate(log.date);
-  const dateStr = date.toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: '2-digit' }).replace(/ /g, '\u2011').replace(',', '').toUpperCase();
+  const dateStr = formatSystemDate(date);
   const timeStr = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   const referenceDetails = formatReferenceHoverDetails({
     reference: log.reference_no,

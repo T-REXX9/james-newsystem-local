@@ -34,10 +34,10 @@ describe('PurchaseHistoryReportView', () => {
     expect(await screen.findByText('D21264')).toBeInTheDocument();
     expect(screen.getByText('GRAND TOTAL =>')).toBeInTheDocument();
     expect(screen.getByText('Item Total: 2')).toBeInTheDocument();
-    const januaryTotal = screen.getByRole('row', { name: /01\/31\/2026/ });
+    const januaryTotal = screen.getByRole('row', { name: /31\/JAN\/2026/ });
     expect(within(januaryTotal).getByText('₱250.00')).toBeInTheDocument();
     expect(within(januaryTotal).getByText('₱50.00')).toBeInTheDocument();
-    expect(screen.getByRole('row', { name: /12\/31\/2025/ })).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: /31\/DEC\/2025/ })).toBeInTheDocument();
     expect(getReportMock).toHaveBeenCalledWith(expect.objectContaining({ customerId: 'customer-1', page: 1, perPage: 50 }));
   });
 

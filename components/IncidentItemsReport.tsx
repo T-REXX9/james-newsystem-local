@@ -25,6 +25,7 @@ import CustomerStarIndicator from './CustomerStarIndicator';
 import { formatLocalDateInput, localDateDaysAgo } from '../utils/localDateInput';
 
 import { shouldSuppressAuthError } from '../services/localApiAuth';
+import { formatDate as formatSystemDate } from '../utils/formatUtils';
 const matchSourceOptions: Array<{ value: IncidentMatchSource; label: string }> = [
   { value: 'all', label: 'All sources' },
   { value: 'manual', label: 'Manual' },
@@ -37,7 +38,7 @@ const formatDate = (value: string) => {
   if (!value) return '-';
   const date = new Date(value.replace(' ', 'T'));
   if (Number.isNaN(date.getTime())) return value.slice(0, 10);
-  return date.toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: '2-digit' }).replace(/ /g, '\u2011').replace(',', '').toUpperCase();
+  return formatSystemDate(date);
 };
 
 const StatBox: React.FC<{ label: string; value: string | number; icon: React.ReactNode }> = ({ label, value, icon }) => (

@@ -12,6 +12,7 @@ import {
 } from '../../utils/backdatedPosting';
 
 import { shouldSuppressAuthError } from '../../services/localApiAuth';
+import { formatDate as formatSystemDate } from '../../utils/formatUtils';
 interface ReturnToSupplierViewProps {
     returnRecord: SupplierReturn;
     onUpdate: () => void; // Refresh list
@@ -296,7 +297,7 @@ const ReturnToSupplierView: React.FC<ReturnToSupplierViewProps> = ({ returnRecor
                         <span className="text-sm font-bold text-slate-500">Date <span className="text-rose-500">*</span></span>
                         <input
                             type={canMutateDocDate || isEditable ? 'date' : 'text'}
-                            value={isEditable ? draftHeader.return_date : new Date(returnRecord.return_date).toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: '2-digit' }).replace(/ /g, '\u2011').replace(',', '').toUpperCase()}
+                            value={isEditable ? draftHeader.return_date : formatSystemDate(new Date(returnRecord.return_date))}
                             disabled={!canMutateDocDate}
                             max={canMutateDocDate ? localTodayYmd() : undefined}
                             readOnly={!canMutateDocDate}
@@ -447,7 +448,7 @@ const ReturnToSupplierView: React.FC<ReturnToSupplierViewProps> = ({ returnRecor
                     <span className="font-semibold text-slate-500">Prepared By:</span>
                     <span className="font-bold text-slate-700">Master</span>
                     <span className="font-semibold text-slate-500">Prepared Date:</span>
-                    <span className="font-bold text-slate-700">{new Date(returnRecord.return_date).toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: '2-digit' }).replace(/ /g, '\u2011').replace(',', '').toUpperCase()}</span>
+                    <span className="font-bold text-slate-700">{formatSystemDate(new Date(returnRecord.return_date))}</span>
                 </div>
             </div>
 

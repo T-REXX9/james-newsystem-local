@@ -9,6 +9,7 @@ import { parseSupabaseError } from '../utils/errorHandler';
 import { useToast } from './ToastProvider';
 
 import { shouldSuppressAuthError } from '../services/localApiAuth';
+import { formatDate as formatSystemDate } from '../utils/formatUtils';
 interface PersonalCommentsTabProps {
   contactId: string;
   currentUserId?: string;
@@ -169,7 +170,7 @@ const PersonalCommentsTab: React.FC<PersonalCommentsTabProps> = ({
                         {comment.author_name}
                       </p>
                       <span className="text-xs text-slate-500 dark:text-slate-400 flex-shrink-0">
-                        {new Date(comment.timestamp).toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: '2-digit' }).replace(/ /g, '\u2011').replace(',', '').toUpperCase()} {new Date(comment.timestamp).toLocaleTimeString()}
+                        {formatSystemDate(new Date(comment.timestamp))} {new Date(comment.timestamp).toLocaleTimeString()}
                       </span>
                     </div>
                   </div>

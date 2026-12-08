@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ShoppingCart } from 'lucide-react';
 import { fetchDailyCallPurchaseHistory } from '../services/dailyCallCustomerDetailService';
 import { shouldSuppressAuthError } from '../services/localApiAuth';
+import { formatDate as formatSystemDate } from '../utils/formatUtils';
 
 interface PurchaseProduct {
   name?: string;
@@ -60,9 +61,7 @@ const formatPurchaseDate = (value: string | undefined): string => {
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
   if (!match) return value;
   const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
-  return Number.isNaN(date.getTime())
-    ? value
-    : date.toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: 'numeric' });
+  return Number.isNaN(date.getTime()) ? value : formatSystemDate(date);
 };
 
 const formatStatus = (value: string | undefined): string => {

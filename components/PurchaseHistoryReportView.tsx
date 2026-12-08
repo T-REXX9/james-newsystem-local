@@ -2,23 +2,15 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import CustomerAutocomplete from './CustomerAutocomplete';
 import type { Contact } from '../types';
 import { PurchaseHistoryCustomer, PurchaseHistoryDateType, PurchaseHistoryReport, PurchaseHistoryRow, purchaseHistoryReportService } from '../services/purchaseHistoryReportService';
-import { formatAccountingTimestamp } from '../utils/formatUtils';
+import { formatAccountingTimestamp, formatDate as formatSystemDate } from '../utils/formatUtils';
 import { shouldSuppressAuthError } from '../services/localApiAuth';
 
 const peso = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' });
-const displayDateFormatter = new Intl.DateTimeFormat('en-PH', {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-  timeZone: 'UTC',
-});
 const formatDate = (value?: string | null) => {
   if (!value) return '-';
-  const dateParts = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
-  const date = dateParts
-    ? new Date(Date.UTC(Number(dateParts[1]), Number(dateParts[2]) - 1, Number(dateParts[3])))
-    : new Date(value);
-  return Number.isNaN(date.getTime()) ? '-' : displayDateFormatter.format(date);
+  const dateOnly = /^(\d{4}-\d{2}-\d{2})/.exec(value)?.[1];
+  const formatted = formatSystemDate(dateOnly || value);
+  return formatted === '—' ? '-' : formatted;
 };
 const monthCutoff = (monthKey: string) => {
   const match = /^(\d{4})-(\d{2})$/.exec(monthKey);
@@ -26,7 +18,7 @@ const monthCutoff = (monthKey: string) => {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const cutoff = new Date(Date.UTC(year, month, 0));
-  return displayDateFormatter.format(cutoff);
+  return formatSystemDate(cutoff.toISOString().slice(0, 10));
 };
 
 const PurchaseHistoryReportView: React.FC = () => {

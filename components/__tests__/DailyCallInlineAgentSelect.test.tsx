@@ -33,7 +33,7 @@ describe('DailyCallInlineAgentSelect', () => {
     await user.selectOptions(screen.getByLabelText('Assign sales agent for CM CALIBRATION CENTER'), '12');
 
     expect(onAssign).toHaveBeenCalledWith('customer-1', agents[0]);
-    expect(formatAssignmentDateLabel(new Date('2026-09-04T12:00:00'))).toBe('SEP‑04‑26');
+    expect(formatAssignmentDateLabel(new Date('2026-09-04T12:00:00'))).toBe('4/SEP/2026');
   });
 
   it('shows a highlighted assignment date when assigned', () => {

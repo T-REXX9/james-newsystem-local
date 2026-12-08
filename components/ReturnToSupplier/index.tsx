@@ -5,6 +5,7 @@ import ReturnToSupplierNew from './ReturnToSupplierNew';
 import { returnToSupplierService } from '../../services/returnToSupplierService';
 import { SupplierReturn } from '../../returnToSupplier.types';
 import { CalendarDays, Plus } from 'lucide-react';
+import { formatDate as formatSystemDate } from '../../utils/formatUtils';
 
 interface ReturnToSupplierProps {
     initialSearch?: string;
@@ -195,7 +196,7 @@ const ReturnToSupplier: React.FC<ReturnToSupplierProps> = ({
                                         </div>
                                         <div className="mt-2 text-xs font-semibold text-slate-600">{r.supplier_name || '-'}</div>
                                         <div className="mt-2 flex items-center justify-between text-xs">
-                                            <span className="text-slate-500">📅 {new Date(r.return_date).toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: '2-digit' }).replace(/ /g, '\u2011').replace(',', '').toUpperCase()}</span>
+                                            <span className="text-slate-500">📅 {formatSystemDate(new Date(r.return_date))}</span>
                                             <span className="font-bold text-slate-800">₱{r.grand_total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                                         </div>
                                     </button>

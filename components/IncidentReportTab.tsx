@@ -6,6 +6,7 @@ import { IncidentReport, UserProfile } from '../types';
 import { isMasterUserAccount } from '../constants';
 
 import { shouldSuppressAuthError } from '../services/localApiAuth';
+import { formatDate as formatSystemDate } from '../utils/formatUtils';
 interface IncidentReportTabProps {
   contactId: string;
   currentUser?: UserProfile | null;
@@ -28,7 +29,7 @@ const IncidentReportTab: React.FC<IncidentReportTabProps> = ({ contactId, curren
     const time = String(timeValue || '').slice(0, 5);
     if (!date && !time) return '-';
     const parsed = date ? new Date(`${date}T${time || '00:00'}:00`) : null;
-    const dateLabel = parsed && !Number.isNaN(parsed.getTime()) ? parsed.toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: '2-digit' }).replace(/ /g, '\u2011').replace(',', '').toUpperCase() : date;
+    const dateLabel = parsed && !Number.isNaN(parsed.getTime()) ? formatSystemDate(parsed) : date;
     return time ? `${dateLabel} ${time}` : dateLabel;
   };
 
@@ -233,7 +234,7 @@ const IncidentReportTab: React.FC<IncidentReportTabProps> = ({ contactId, curren
                       {transaction.transaction_number}
                     </span>
                     <span className="text-slate-500 dark:text-slate-400 text-xs">
-                      {new Date(transaction.transaction_date).toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: '2-digit' }).replace(/ /g, '\u2011').replace(',', '').toUpperCase()}
+                      {formatSystemDate(new Date(transaction.transaction_date))}
                     </span>
                   </div>
                 ))}

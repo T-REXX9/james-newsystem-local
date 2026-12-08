@@ -5,6 +5,7 @@ import * as promotionService from '../services/promotionLocalApiService';
 import { useToast } from './ToastProvider';
 
 import { shouldSuppressAuthError } from '../services/localApiAuth';
+import { formatDate as formatSystemDate } from '../utils/formatUtils';
 interface Props {
     promotion: Promotion;
     onClose: () => void;
@@ -79,7 +80,7 @@ const ExtendPromotionModal: React.FC<Props> = ({ promotion, onClose, onExtended 
                         </h3>
                         <p className="text-sm text-slate-500 dark:text-slate-400 flex items-center gap-1">
                             <Calendar className="w-4 h-4" />
-                            Current end date: {new Date(promotion.end_date).toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: '2-digit' }).replace(/ /g, '\u2011').replace(',', '').toUpperCase()}
+                            Current end date: {formatSystemDate(new Date(promotion.end_date))}
                         </p>
                     </div>
 

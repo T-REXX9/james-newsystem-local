@@ -4,7 +4,7 @@ import type { InquiryReportFilters } from '../types';
 import CustomLoadingSpinner from './CustomLoadingSpinner';
 import ModuleRecordLink from './ModuleRecordLink';
 import { inquiryReportLocalApiService } from '../services/inquiryReportLocalApiService';
-import { formatDateTime } from '../utils/formatUtils';
+import { formatDateTime, formatDate as formatSystemDate } from '../utils/formatUtils';
 
 interface InquiryReportViewProps {
   filters: InquiryReportFilters;
@@ -18,7 +18,7 @@ const numberFormat = new Intl.NumberFormat('en-US', {
 
 const displayDate = (value: unknown): string => {
   const date = new Date(String(value || ''));
-  return Number.isNaN(date.getTime()) ? String(value || '') : date.toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: '2-digit' }).replace(/ /g, '\u2011').replace(',', '').toUpperCase();
+  return Number.isNaN(date.getTime()) ? String(value || '') : formatSystemDate(date);
 };
 
 const displayTime = (value: unknown): string => {

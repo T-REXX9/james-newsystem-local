@@ -68,13 +68,13 @@ const formatRowDate = (value: string): string => {
 const formatCenteredDate = (value: string): string => {
   const date = parseReportDate(value);
   if (Number.isNaN(date.getTime())) return value.toUpperCase();
-  return date.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' }).replace(/ /g, '-').replace(',', '').toUpperCase();
+  return formatDate(date);
 };
 
 const formatCustomDate = (value: string): string => {
   const date = parseReportDate(value);
   if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' });
+  return formatDate(date);
 };
 
 const displayReportHeading = (reportType: SalesReportPeriod, dateFrom: string, dateTo: string) => {
@@ -85,7 +85,7 @@ const displayReportHeading = (reportType: SalesReportPeriod, dateFrom: string, d
       ? 'MONTHLY SALES'
       : 'SALES REPORT';
   const coveredDates = reportType === 'today'
-    ? from.toLocaleDateString('en-US', { month: 'long', day: '2-digit', year: 'numeric' }).toUpperCase()
+    ? formatDate(from)
     : reportType === 'month'
       ? `FOR THE MONTH OF ${from.toLocaleDateString('en-US', { month: 'long' }).toUpperCase()}`
       : `DATE COVERED: ${reportType === 'custom' ? formatCustomDate(dateFrom).toUpperCase() : formatCenteredDate(dateFrom)} TO ${reportType === 'custom' ? formatCustomDate(dateTo).toUpperCase() : formatCenteredDate(dateTo)}`;

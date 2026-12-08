@@ -26,7 +26,7 @@ import {
 } from '@mui/material';
 import { Download, Printer, RefreshCw, RotateCcw, Search } from 'lucide-react';
 import { fetchOldNewCustomersReport, OldNewCustomerRow } from '../services/oldNewCustomersReportService';
-import { formatAccountingTimestamp, formatCustomerSince } from '../utils/formatUtils';
+import { formatAccountingTimestamp, formatCustomerSince, formatDate as formatSystemDate } from '../utils/formatUtils';
 import CustomerStarIndicator from './CustomerStarIndicator';
 
 import { shouldSuppressAuthError } from '../services/localApiAuth';
@@ -34,7 +34,7 @@ const formatDate = (dateValue: string): string => {
   if (!dateValue) return 'N/A';
   const dt = new Date(dateValue);
   if (Number.isNaN(dt.getTime())) return dateValue;
-  return dt.toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: '2-digit' }).replace(/ /g, '\u2011').replace(',', '').toUpperCase();
+  return formatSystemDate(dt);
 };
 
 const OldNewCustomersReport: React.FC = () => {

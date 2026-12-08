@@ -5,7 +5,7 @@ import { getLocalAuthSession } from '../services/localAuthService';
 import { persistedVipDiscount } from '../utils/vipDocumentDiscount';
 import VipDocumentTotals from './VipDocumentTotals';
 import VipStandingBadge from './VipStandingBadge';
-import { formatDateTime as formatDisplayDateTime } from '../utils/formatUtils';
+import { formatDateTime as formatDisplayDateTime, formatDate as formatSystemDate } from '../utils/formatUtils';
 
 interface OrderSlipPrintPreviewProps {
   orderSlip: OrderSlip;
@@ -176,7 +176,7 @@ const formatDateTime = (value?: string | null): string => {
   const hasTime = /T|\d{1,2}:\d{2}/.test(value);
   return hasTime
     ? formatDisplayDateTime(parsed)
-    : parsed.toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: '2-digit' }).replace(/ /g, '\u2011').replace(',', '').toUpperCase();
+    : formatSystemDate(parsed);
 };
 
 const OrderSlipPrintPreview: React.FC<OrderSlipPrintPreviewProps> = ({

@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import StatusBadge from '../StatusBadge';
 import { SupplierReturn } from '../../returnToSupplier.types';
+import { formatDate as formatSystemDate } from '../../utils/formatUtils';
 
 interface ReturnToSupplierListProps {
     returns: SupplierReturn[];
@@ -47,7 +48,7 @@ const ReturnToSupplierList: React.FC<ReturnToSupplierListProps> = ({
             {filteredReturns.length === 0 && <tr><td colSpan={6} className="py-10 text-center text-gray-500">No records found.</td></tr>}
             {filteredReturns.map(r => (
                 <tr key={r.id} onClick={() => onSelect(r)} className={`cursor-pointer border-b border-[#e5e5e5] hover:bg-[#f5f5f5] ${selectedId === r.id ? 'bg-[#eef6fb]' : ''}`}>
-                    <td className="px-2 py-3">{new Date(r.return_date).toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: '2-digit' }).replace(/ /g, '\u2011').replace(',', '').toUpperCase()}</td>
+                    <td className="px-2 py-3">{formatSystemDate(new Date(r.return_date))}</td>
                     <td className="px-2 py-3 font-semibold text-[#337ab7]">{r.return_no}</td>
                     <td className="px-2 py-3">{r.rr_no || '-'}</td>
                     <td className="px-2 py-3">{r.supplier_name || '-'}</td>

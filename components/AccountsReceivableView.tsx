@@ -9,7 +9,7 @@ import {
 } from '../services/accountsReceivableService';
 import { LedgerCustomer, customerLedgerService } from '../services/customerLedgerService';
 import { BUTTON_BASE, BUTTON_PRIMARY } from '../utils/uiConstants';
-import { formatAccountingTimestamp, formatDate as formatPhilippineDate } from '../utils/formatUtils';
+import { formatAccountingTimestamp, formatDate as formatPhilippineDate, formatDate as formatSystemDate } from '../utils/formatUtils';
 import CustomerAutocomplete from './CustomerAutocomplete';
 import CustomerStarIndicator from './CustomerStarIndicator';
 
@@ -217,7 +217,7 @@ const AccountsReceivableView: React.FC<AccountsReceivableViewProps> = ({ initial
         </section>
 
         {report && <section className="rounded border border-[#d5d5d5] bg-white p-5 shadow-sm">
-          <div className="mb-5 flex items-start justify-between border-b border-[#ddd] pb-4"><div><h3 className="font-serif text-lg font-bold uppercase">Accounts Receivable</h3><p className="text-sm font-semibold">{buildDateRangeLabel(report)}</p><p className="text-xs">As of: {new Date().toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: '2-digit' }).replace(/ /g, '\u2011').replace(',', '').toUpperCase()}</p>{isSingleCustomer && selectedCustomerName && <p className="mt-1 text-sm">{selectedCustomerName}<CustomerStarIndicator customerId={selectedCustomer} className="ml-1 inline h-3.5 w-3.5" /></p>}</div><button onClick={() => window.print()} className="rounded border border-[#ccc] px-3 py-2 text-sm">Print</button></div>
+          <div className="mb-5 flex items-start justify-between border-b border-[#ddd] pb-4"><div><h3 className="font-serif text-lg font-bold uppercase">Accounts Receivable</h3><p className="text-sm font-semibold">{buildDateRangeLabel(report)}</p><p className="text-xs">As of: {formatSystemDate(new Date())}</p>{isSingleCustomer && selectedCustomerName && <p className="mt-1 text-sm">{selectedCustomerName}<CustomerStarIndicator customerId={selectedCustomer} className="ml-1 inline h-3.5 w-3.5" /></p>}</div><button onClick={() => window.print()} className="rounded border border-[#ccc] px-3 py-2 text-sm">Print</button></div>
           {flattenedRows.length === 0 ? <p className="py-8 text-center text-sm text-gray-500">No outstanding balances found.</p> :
           <div className="overflow-auto border border-[#ddd]">
             <table className="min-w-full text-sm">

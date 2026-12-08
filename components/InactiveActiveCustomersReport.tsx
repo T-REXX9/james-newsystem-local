@@ -15,13 +15,13 @@ import { DEFAULT_VIP_TIER_CONFIG } from '../utils/vipTierConfig';
 import { isBlockedDailyCallMasterRow } from '../utils/dailyCallBlockedCustomer';
 import { resolveDailyCallPurchaseHighlightColor } from '../utils/dailyCallPurchaseHighlight';
 import type { DailyCallMasterCustomerRow, VipTierConfig } from '../types';
-import { formatAccountingTimestamp } from '../utils/formatUtils';
+import { formatAccountingTimestamp, formatDate as formatSystemDate } from '../utils/formatUtils';
 
 const formatDate = (dateValue: string): string => {
   if (!dateValue) return 'N/A';
   const dt = new Date(dateValue);
   if (Number.isNaN(dt.getTime())) return dateValue;
-  return dt.toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: '2-digit' }).replace(/ /g, '\u2011').replace(',', '').toUpperCase();
+  return formatSystemDate(dt);
 };
 
 const formatExactDate = (dateValue: string): string => {
@@ -29,7 +29,7 @@ const formatExactDate = (dateValue: string): string => {
   const dateOnly = dateValue.slice(0, 10);
   const dt = new Date(`${dateOnly}T00:00:00`);
   if (Number.isNaN(dt.getTime())) return dateValue;
-  return dt.toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: 'numeric' });
+  return formatSystemDate(dt);
 };
 
 const purchaseColorClass = (color: string): string => {

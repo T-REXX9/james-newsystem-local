@@ -6,7 +6,7 @@ import { persistedVipDiscount } from '../utils/vipDocumentDiscount';
 import { DEFAULT_VIP_TIER_CONFIG, normalizeVipTierConfig } from '../utils/vipTierConfig';
 import VipDocumentTotals from './VipDocumentTotals';
 import VipStandingBadge from './VipStandingBadge';
-import { formatDateTime as formatDisplayDateTime } from '../utils/formatUtils';
+import { formatDateTime as formatDisplayDateTime, formatDate as formatSystemDate } from '../utils/formatUtils';
 
 interface SalesInquiryPrintPreviewProps {
   inquiry: SalesInquiry;
@@ -250,7 +250,7 @@ const formatDate = (value?: string | null): string => {
   if (!value) return '';
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return value;
-  return parsed.toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: '2-digit' }).replace(/ /g, '\u2011').replace(',', '').toUpperCase();
+  return formatSystemDate(parsed);
 };
 
 const formatInquiryDateTime = (dateValue?: string | null, timeValue?: string | null): string => {

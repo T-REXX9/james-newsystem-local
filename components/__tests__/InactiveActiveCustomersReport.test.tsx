@@ -58,8 +58,8 @@ describe('InactiveActiveCustomersReport', () => {
     expect(within(activeName.closest('table')!).getByText('Active')).toBeTruthy();
     expect(within(inactiveName.closest('table')!).getByText('Inactive')).toBeTruthy();
     expect(screen.getAllByText('VIP Silver')).toHaveLength(2);
-    expect(screen.getByText('Sep 01, 2026')).toBeTruthy();
-    expect(screen.getByText('Jan 03, 2026')).toBeTruthy();
+    expect(screen.getByText('1/SEP/2026')).toBeTruthy();
+    expect(screen.getByText('3/JAN/2026')).toBeTruthy();
     expect(screen.getByText('Report for active-1')).toBeTruthy();
     expect(screen.getAllByText('2026-09-30 16:42:17')).toHaveLength(2);
     expect(activeName.closest('tr')?.className).toContain('bg-green-100');

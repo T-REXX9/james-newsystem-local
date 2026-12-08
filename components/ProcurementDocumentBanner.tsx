@@ -1,6 +1,7 @@
 import React from 'react';
 import { ArrowRight, Calendar } from 'lucide-react';
 import ModuleRecordLink from './ModuleRecordLink';
+import { formatDate as formatSystemDate } from '../utils/formatUtils';
 
 type ProcurementDocument = {
   number?: string | null;
@@ -19,7 +20,7 @@ const formatDate = (value?: string | null) => {
   if (!value) return '-';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '-';
-  return date.toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: '2-digit' }).replace(/ /g, '\u2011').replace(',', '').toUpperCase();
+  return formatSystemDate(date);
 };
 
 const normalizeDocuments = (value?: ProcurementDocument | ProcurementDocument[] | null) =>

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, ChevronLeft, ChevronRight, Plus, RotateCcw, Search, SlidersHorizontal } from 'lucide-react';
 import type { PurchaseRequestWithItems } from '../../purchaseRequest.types';
 import ModuleRecordLink from '../ModuleRecordLink';
+import { formatDate as formatSystemDate } from '../../utils/formatUtils';
 
 interface PurchaseRequestListProps {
   requests: PurchaseRequestWithItems[];
@@ -36,7 +37,7 @@ const statuses = ['All Statuses', 'Draft', 'Pending', 'Submitted', 'Approved', '
 const formatDate = (value: string | null | undefined) => {
   if (!value) return '-';
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: '2-digit' }).replace(/ /g, '\u2011').replace(',', '').toUpperCase();
+  return Number.isNaN(date.getTime()) ? value : formatSystemDate(date);
 };
 
 const statusClass = (status: string) => {

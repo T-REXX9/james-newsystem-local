@@ -53,6 +53,7 @@ import SearchableSelect from './SearchableSelect';
 import DailyCallInlineAgentSelect, { formatAssignmentDateLabel } from './DailyCallInlineAgentSelect';
 import { useToast } from './ToastProvider';
 import type { DetailTabId } from './DailyCallCustomerDetailExpansion';
+import { formatDate as formatSystemDate } from '../utils/formatUtils';
 
 const fromDate = '2025-10-01';
 const INITIAL_VISIBLE_ROWS = 30;
@@ -298,7 +299,7 @@ const formatSalesReportTimestamp = (raw?: string): string | null => {
   // Backend sends DATETIME as "YYYY-MM-DD HH:MM:SS"; normalize for Safari/JS Date parsing.
   const parsed = new Date(raw.includes('T') ? raw : raw.replace(' ', 'T'));
   if (Number.isNaN(parsed.getTime())) return null;
-  const datePart = parsed.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  const datePart = formatSystemDate(parsed);
   const timePart = parsed.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
   return `${datePart} · ${timePart}`;
 };

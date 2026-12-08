@@ -1,6 +1,7 @@
 import React from 'react';
 import { Loader2, History } from 'lucide-react';
 import { UserProfile } from '../types';
+import { formatDate as formatSystemDate } from '../utils/formatUtils';
 
 export interface AgentAssignmentHistoryItem {
   agentId: string;
@@ -44,7 +45,7 @@ export const resolveInlineAgentSelectValue = (
 };
 
 export const formatAssignmentDateLabel = (value = new Date()): string =>
-  value.toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: '2-digit' }).replace(/ /g, '\u2011').replace(',', '').toUpperCase();
+  formatSystemDate(value);
 
 /** Format a stored assignment timestamp ('2026-09-26 10:16:34') as 'Sep 2026'. */
 export const formatHistoryDate = (value: string): string => {

@@ -56,6 +56,7 @@ import {
 import { useToast } from './ToastProvider';
 
 import { shouldSuppressAuthError } from '../services/localApiAuth';
+import { formatDate as formatSystemDate } from '../utils/formatUtils';
 interface InternalChatLauncherProps {
   user: UserProfile | null;
 }
@@ -126,7 +127,7 @@ const formatRelativeTime = (value?: string) => {
   if (diffHours < 24) return `${diffHours}h ago`;
   if (diffDays < 7) return `${diffDays}d ago`;
 
-  return parsed.toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: '2-digit' }).replace(/ /g, '\u2011').replace(',', '').toUpperCase();
+  return formatSystemDate(parsed);
 };
 
 const truncateReplyText = (value: string, maxLength = 120) => {

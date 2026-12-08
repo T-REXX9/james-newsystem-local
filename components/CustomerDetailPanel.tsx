@@ -16,7 +16,7 @@ import { toast } from 'sonner';
 import { normalizePriceGroup } from '../constants/pricingGroups';
 import { isMasterUserAccount } from '../constants';
 import { formatPreferredBrand } from '../constants/customerPreferredBrand';
-import { formatCurrency, formatCustomerSince } from '../utils/formatUtils';
+import { formatCurrency, formatCustomerSince, formatDate as formatSystemDate } from '../utils/formatUtils';
 import CallCustomerButton from './CallCustomerButton';
 import CustomerCallHistoryCard from './CustomerCallHistoryCard';
 import IncidentReportTab from './IncidentReportTab';
@@ -437,7 +437,7 @@ const CustomerDetailPanel: React.FC<CustomerDetailPanelProps> = ({
                                         <div className="flex-1 min-w-0">
                                             <div className="flex justify-between">
                                                 <span className="font-medium text-sm text-slate-800 dark:text-slate-200">{tx.label}</span>
-                                                <span className="text-xs text-slate-400">{new Date(tx.date).toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: '2-digit' }).replace(/ /g, '\u2011').replace(',', '').toUpperCase()}</span>
+                                                <span className="text-xs text-slate-400">{formatSystemDate(new Date(tx.date))}</span>
                                             </div>
                                             <div className="flex justify-between mt-1">
                                                 <div className="text-xs text-slate-500 capitalize">{tx.type.replace('_', ' ')} • <span className={
@@ -475,7 +475,7 @@ const CustomerDetailPanel: React.FC<CustomerDetailPanelProps> = ({
                             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                                 {transactions.filter(t => ['invoice', 'order_slip', 'sales_order'].includes(t.type)).map((tx) => (
                                     <tr key={tx.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
-                                        <td className="p-4 text-sm text-slate-600 dark:text-slate-400">{new Date(tx.date).toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: '2-digit' }).replace(/ /g, '\u2011').replace(',', '').toUpperCase()}</td>
+                                        <td className="p-4 text-sm text-slate-600 dark:text-slate-400">{formatSystemDate(new Date(tx.date))}</td>
                                         <td className="p-4">
                                             <div className="flex items-center gap-2">
                                                 {getTransactionIcon(tx.type)}
@@ -803,7 +803,7 @@ const CustomerDetailPanel: React.FC<CustomerDetailPanelProps> = ({
                                         <AlertCircle className="w-4 h-4 text-rose-500" />
                                         <div>
                                             <div className="font-bold text-sm">{tx.label}</div>
-                                            <div className="text-xs text-slate-400">Due: {new Date(tx.date).toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: '2-digit' }).replace(/ /g, '\u2011').replace(',', '').toUpperCase()}</div>
+                                            <div className="text-xs text-slate-400">Due: {formatSystemDate(new Date(tx.date))}</div>
                                         </div>
                                     </div>
                                     <div className="text-right">

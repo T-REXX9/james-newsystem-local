@@ -94,7 +94,7 @@ describe('PurchaseOrderView', () => {
     const { default: PurchaseOrderView } = await import('../PurchaseOrderView');
     render(<PurchaseOrderView />);
     expect(await screen.findByText('1 Items')).toBeInTheDocument();
-    expect(screen.getByText(/ETA:/i).closest('p,div,span') || screen.getByText(/ETA:/i).parentElement).toHaveTextContent(/AUG‑22‑26/i);
+    expect(screen.getByText(/ETA:/i).closest('p,div,span') || screen.getByText(/ETA:/i).parentElement).toHaveTextContent(/22\/AUG\/2026/i);
     fireEvent.click(screen.getByRole('button', { name: /generate purchase order/i }));
     expect(await screen.findByText('New Purchase Order')).toBeInTheDocument();
     expect(service.generatePONumber).toHaveBeenCalled();

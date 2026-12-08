@@ -410,7 +410,7 @@ const SuggestedStockDataView: React.FC<SuggestedStockDataViewProps> = ({
                       </td>
                       <td className="px-4 py-3 text-sm text-slate-600 dark:text-slate-400">
                         {item.lastInquiryDate
-                          ? new Date(item.lastInquiryDate).toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: '2-digit' }).replace(/ /g, '\u2011').replace(',', '').toUpperCase()
+                          ? formatDate(new Date(item.lastInquiryDate))
                           : '-'}
                       </td>
                       <td className="px-4 py-3">
@@ -513,7 +513,7 @@ const SuggestedStockDataView: React.FC<SuggestedStockDataViewProps> = ({
                     >
                       <td className="px-4 py-3 text-sm text-slate-600 dark:text-slate-400 whitespace-nowrap">
                         {item.inquiryDate
-                          ? new Date(item.inquiryDate).toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: '2-digit' }).replace(/ /g, '\u2011').replace(',', '').toUpperCase()
+                          ? formatDate(new Date(item.inquiryDate))
                           : '-'}
                       </td>
                       <td className="px-4 py-3 text-sm font-medium text-slate-800 dark:text-white">

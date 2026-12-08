@@ -10,6 +10,7 @@ import { retraceWorkflowHistory } from '../../utils/workflowHistory';
 import { useToast } from '../ToastProvider';
 
 import { shouldSuppressAuthError } from '../../services/localApiAuth';
+import { formatDate as formatSystemDate } from '../../utils/formatUtils';
 interface ReceivingStockProps {
     initialRRId?: string;
     initialRRRefNo?: string;
@@ -207,7 +208,7 @@ const ReceivingStock: React.FC<ReceivingStockProps> = ({ initialRRId, initialRRR
                                         <div className="mt-2 text-xs text-slate-600">PO No.: {rr.po_no || '-'}</div>
                                         <div className="mt-1 text-xs text-slate-600">Supplier: {rr.supplier_name || '-'}</div>
                                         <div className="mt-2 flex items-center justify-between text-xs">
-                                            <span className="text-slate-500">{rr.status === 'Posted' ? 'Received' : rr.status === 'Cancelled' ? 'Cancelled' : 'Expected'}: {new Date(rr.receive_date).toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: '2-digit' }).replace(/ /g, '\u2011').replace(',', '').toUpperCase()}</span>
+                                            <span className="text-slate-500">{rr.status === 'Posted' ? 'Received' : rr.status === 'Cancelled' ? 'Cancelled' : 'Expected'}: {formatSystemDate(new Date(rr.receive_date))}</span>
                                             <span className="font-semibold text-slate-700">{rr.item_count ?? rr.items?.length ?? 0} Items ❯</span>
                                         </div>
                                     </button>

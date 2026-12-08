@@ -10,6 +10,7 @@ import {
 } from './dailyCallSalesReportUtils';
 
 import { shouldSuppressAuthError } from '../services/localApiAuth';
+import { formatDate as formatSystemDate } from '../utils/formatUtils';
 interface SalesReportTabProps {
   contactId: string;
   customerName?: string;
@@ -23,7 +24,7 @@ const formatReportDate = (value: string) => {
   const date = new Date(value);
   return Number.isNaN(date.getTime())
     ? value || '—'
-    : date.toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: '2-digit' }).replace(/ /g, '\u2011').replace(',', '').toUpperCase();
+    : formatSystemDate(date);
 };
 
 const SalesReportTab: React.FC<SalesReportTabProps> = ({ contactId, customerName, currentUserId, onApprove }) => {

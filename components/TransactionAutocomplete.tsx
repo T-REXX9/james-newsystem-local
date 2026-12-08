@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { X, Search, FileText, Receipt, ShoppingCart, HelpCircle, Package } from 'lucide-react';
 import { ContactTransaction } from '../types';
+import { formatDate as formatSystemDate } from '../utils/formatUtils';
 
 interface TransactionAutocompleteProps {
   transactions: ContactTransaction[];
@@ -100,7 +101,7 @@ const TransactionAutocomplete: React.FC<TransactionAutocompleteProps> = ({
                 {transaction.number}
               </span>
               <span className="text-gray-500 dark:text-gray-400 text-xs">
-                {new Date(transaction.date).toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: '2-digit' }).replace(/ /g, '\u2011').replace(',', '').toUpperCase()}
+                {formatSystemDate(new Date(transaction.date))}
               </span>
               {!disabled && (
                 <button
@@ -154,7 +155,7 @@ const TransactionAutocomplete: React.FC<TransactionAutocompleteProps> = ({
                       {transaction.number}
                     </div>
                     <div className="text-xs text-gray-500 dark:text-gray-400">
-                      {new Date(transaction.date).toLocaleDateString('en-PH', { month: 'short', day: '2-digit', year: '2-digit' }).replace(/ /g, '\u2011').replace(',', '').toUpperCase()} • ₱{transaction.amount.toLocaleString()}
+                      {formatSystemDate(new Date(transaction.date))} • ₱{transaction.amount.toLocaleString()}
                     </div>
                   </div>
                 </div>

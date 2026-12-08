@@ -3,6 +3,7 @@ import { Printer, XCircle } from 'lucide-react';
 import { Contact, Invoice } from '../types';
 import { buildInvoiceVipSummary } from '../utils/invoiceVipTotals';
 import { vipTierPrintLabel } from '../utils/vipDocumentDiscount';
+import { formatDate as formatSystemDate } from '../utils/formatUtils';
 
 interface InvoicePrintPreviewProps {
   invoice: Invoice;
@@ -16,12 +17,6 @@ interface InvoicePrintPreviewProps {
 const numberFormatter = new Intl.NumberFormat('en-PH', {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
-});
-
-const dateFormatter = new Intl.DateTimeFormat('en-PH', {
-  month: 'short',
-  day: '2-digit',
-  year: '2-digit',
 });
 
 const COMPANY = {
@@ -234,7 +229,7 @@ const formatDate = (value?: string | null): string => {
   if (!value) return '';
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return value;
-  return dateFormatter.format(parsed).replace(/ /g, '\u2011').replace(',', '').toUpperCase();
+  return formatSystemDate(parsed);
 };
 
 const lineAmount = (item: Invoice['items'][number]): number => {

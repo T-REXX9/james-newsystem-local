@@ -6,7 +6,7 @@ import {
   dailyCollectionService,
 } from '../services/dailyCollectionService';
 import { BUTTON_BASE, BUTTON_PRIMARY } from '../utils/uiConstants';
-import { formatAccountingTimestamp, formatDate as formatDisplayDate } from '../utils/formatUtils';
+import { formatAccountingTimestamp, formatDate as formatDisplayDate, formatDateTime } from '../utils/formatUtils';
 import CustomerStarIndicator from './CustomerStarIndicator';
 
 import { shouldSuppressAuthError } from '../services/localApiAuth';
@@ -27,7 +27,7 @@ const formatDate = (value?: string): string => {
 
 const formatTimestamp = (value?: Date | null): string => {
   if (!value) return '-';
-  return value.toLocaleString('en-US');
+  return formatDateTime(value);
 };
 
 const INPUT_CLASS = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-brand-blue focus:outline-none focus:ring-2 focus:ring-brand-blue/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100';

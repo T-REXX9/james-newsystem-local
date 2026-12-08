@@ -37,9 +37,7 @@ const formatDate = (value?: string | null): string => {
 const formatRangeDate = (value?: string | null): string => {
   const date = parseReportDate(value);
   if (!date) return '-';
-  return new Intl.DateTimeFormat('en-US', {
-    timeZone: 'Asia/Manila', month: 'long', day: '2-digit', year: 'numeric',
-  }).format(date).toUpperCase();
+  return formatDisplayDate(date);
 };
 
 const buildRangeLabel = (report: FreightChargesReportResponse | null): string => {
