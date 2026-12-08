@@ -796,6 +796,7 @@ const SalesReturnPage: React.FC<SalesReturnPageProps> = ({ initialMonth, initial
   const [savingHeader, setSavingHeader] = useState(false);
 
   const [loadingList, setLoadingList] = useState(false);
+  const listRequestId = useRef(0);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
   const [error, setError] = useState('');
@@ -905,59 +906,30 @@ const SalesReturnPage: React.FC<SalesReturnPageProps> = ({ initialMonth, initial
     }
   };
 
-  const loadList = useCallback(async (skipInitialRef = false) => {
+  const loadList = useCallback(async (selection: 'preserve' | 'filter' | 'deleted' = 'preserve') => {
+    const requestId = ++listRequestId.current;
     setLoadingList(true);
     setError('');
     try {
       const data = await salesReturnService.list({ search, status, month, year, page, perPage });
+      if (requestId !== listRequestId.current) return;
       setRows(data.items);
 
-      if (initialSalesReturnRefNo && !ignoreInitialSalesReturnRefNo && !skipInitialRef) {
-        if (selectedRefno !== initialSalesReturnRefNo) setSelectedRefno(initialSalesReturnRefNo);
-      } else if (!selectedRefno && data.items[0]?.lrefno) {
-        setSelectedRefno(data.items[0].lrefno);
-      } else if (selectedRefno && !data.items.some((r) => r.lrefno === selectedRefno)) {
-        setSelectedRefno(data.items[0]?.lrefno || '');
+      if (selection === 'deleted') {
+        setSelectedRefno((current) => current || data.items[0]?.lrefno || '');
+      } else if (selection === 'filter') {
+        setSelectedRefno((current) => {
+          if (initialSalesReturnRefNo && !ignoreInitialSalesReturnRefNo) return initialSalesReturnRefNo;
+          return data.items.some((row) => row.lrefno === current) ? current : data.items[0]?.lrefno || '';
+        });
       }
     } catch (err: any) {
-      if (shouldSuppressAuthError(err)) return;
+      if (requestId !== listRequestId.current || shouldSuppressAuthError(err)) return;
       setError(err?.message || 'Failed to load sales return records');
-      setRows([]);
-      setSelectedRefno('');
-      setSelected(null);
-      setItems([]);
     } finally {
-      setLoadingList(false);
+      if (requestId === listRequestId.current) setLoadingList(false);
     }
-  }, [search, status, month, year, page, perPage, selectedRefno, initialSalesReturnRefNo, ignoreInitialSalesReturnRefNo]);
-
-  const loadDetail = useCallback(
-    async (refno: string) => {
-      if (!refno) {
-        setSelected(null);
-        setItems([]);
-        return;
-      }
-      setLoadingDetail(true);
-      setError('');
-      try {
-        const [header, detailItems] = await Promise.all([
-          salesReturnService.show(refno),
-          salesReturnService.items(refno),
-        ]);
-        setSelected(header);
-        setItems(detailItems);
-      } catch (err: any) {
-      if (shouldSuppressAuthError(err)) return;
-        setError(err?.message || 'Failed to load sales return detail');
-        setSelected(null);
-        setItems([]);
-      } finally {
-        setLoadingDetail(false);
-      }
-    },
-    []
-  );
+  }, [search, status, month, year, page, perPage, initialSalesReturnRefNo, ignoreInitialSalesReturnRefNo]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -968,18 +940,45 @@ const SalesReturnPage: React.FC<SalesReturnPageProps> = ({ initialMonth, initial
   }, [searchInput]);
 
   useEffect(() => {
-    loadList();
-  }, [search, status, month, year, page]);
+    void loadList('filter');
+  }, [search, status, month, year, page, initialSalesReturnRefNo]);
 
   useEffect(() => {
-    loadDetail(selectedRefno);
+    if (!selectedRefno) {
+      setSelected(null);
+      setItems([]);
+      setLoadingDetail(false);
+      return;
+    }
+
+    let active = true;
+    setLoadingDetail(true);
+    setError('');
+    void Promise.all([
+      salesReturnService.show(selectedRefno),
+      salesReturnService.items(selectedRefno),
+    ]).then(([header, detailItems]) => {
+      if (!active) return;
+      setSelected(header);
+      setItems(detailItems);
+    }).catch((err) => {
+      if (!active || shouldSuppressAuthError(err)) return;
+      setError(err?.message || 'Failed to load sales return detail');
+      setSelected(null);
+      setItems([]);
+    }).finally(() => {
+      if (active) setLoadingDetail(false);
+    });
+    return () => { active = false; };
   }, [selectedRefno]);
 
   /* ---- Actions ---- */
   const handleCreated = (record: SalesReturnRecord) => {
     setShowCreate(false);
+    setSelected(record);
+    setItems([]);
     setSelectedRefno(record.lrefno);
-    loadList();
+    void loadList();
   };
 
   const openSourceItemsModal = async () => {
@@ -1116,7 +1115,7 @@ const SalesReturnPage: React.FC<SalesReturnPageProps> = ({ initialMonth, initial
           setSelected(null);
           setItems([]);
           setSelectedRefno('');
-          await loadList(true);
+          await loadList('deleted');
         } catch (err: any) {
           if (shouldSuppressAuthError(err)) return;
           setError(err?.message || 'Failed to delete sales return');
@@ -1193,7 +1192,7 @@ const SalesReturnPage: React.FC<SalesReturnPageProps> = ({ initialMonth, initial
             <div className="flex gap-1">
               <button type="button" onClick={() => setShowSearchModal(true)} className="rounded-[4px] bg-[#5d82a2] px-4 py-2 text-white">Search</button>
               {canAdd && <button type="button" onClick={() => setShowCreate(true)} className="rounded-[4px] bg-[#51b957] px-4 py-2 text-white">Create New</button>}
-              <button type="button" onClick={() => { setSearchInput(''); setSearch(''); setStatus('All'); setPage(1); void loadList(); }} className="rounded-[4px] bg-[#51b957] px-4 py-2 text-white">Refresh</button>
+              <button type="button" onClick={() => { setSearchInput(''); setSearch(''); setStatus('All'); setPage(1); if (!search && status === 'All' && page === 1) void loadList('filter'); }} className="rounded-[4px] bg-[#51b957] px-4 py-2 text-white">Refresh</button>
             </div>
             <div className="flex items-center gap-4">
               <span className="font-['Oswald'] text-[20px] text-[#263f52]">Filter by Month:</span>
@@ -1201,7 +1200,7 @@ const SalesReturnPage: React.FC<SalesReturnPageProps> = ({ initialMonth, initial
                 {MONTHS.map((label, idx) => <option key={label} value={String(idx + 1).padStart(2, '0')}>{label}</option>)}
               </select>
               <input value={year} onChange={(e) => { setYear(e.target.value.replace(/[^\d]/g, '').slice(0, 4)); setPage(1); }} className="h-[34px] w-[100px] rounded-[3px] border border-[#ccc] px-3" />
-              <button type="button" onClick={() => void loadList()} className="rounded-[4px] bg-[#51b957] px-4 py-2 text-white">Filter</button>
+              <button type="button" onClick={() => void loadList('filter')} className="rounded-[4px] bg-[#51b957] px-4 py-2 text-white">Filter</button>
             </div>
           </div>
           <div className="px-6 py-6">
