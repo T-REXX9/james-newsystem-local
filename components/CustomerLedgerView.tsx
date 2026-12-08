@@ -774,7 +774,7 @@ const CustomerLedgerView: React.FC = () => {
     let active = true;
     setLoadingCustomers(true);
     customerLedgerService
-      .getCustomers(debouncedSearch, true)
+      .getCustomers(debouncedSearch)
       .then((rows) => {
         if (!active) return;
         rows = rows.filter((row) => row.company.trim() !== '' || row.customerCode.trim() !== '');

@@ -191,7 +191,7 @@ describe('CustomerLedgerView', () => {
 
     render(<CustomerLedgerView />);
 
-    await waitFor(() => expect(mockGetCustomers).toHaveBeenCalledWith('', true));
+    await waitFor(() => expect(mockGetCustomers).toHaveBeenCalledWith(''));
     expect(screen.queryByRole('option', { name: /Unnamed customer/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('option', { name: '152021011303113643901' })).not.toBeInTheDocument();
   });
@@ -199,12 +199,12 @@ describe('CustomerLedgerView', () => {
   it('calls getCustomers with debounced search term', async () => {
     const user = userEvent.setup();
     render(<CustomerLedgerView />);
-    await waitFor(() => expect(mockGetCustomers).toHaveBeenCalledWith('', true));
+    await waitFor(() => expect(mockGetCustomers).toHaveBeenCalledWith(''));
     mockGetCustomers.mockClear();
     const input = screen.getByPlaceholderText('Search customer...');
     await user.type(input, 'Alpha');
     await waitFor(
-      () => expect(mockGetCustomers).toHaveBeenCalledWith('Alpha', true),
+      () => expect(mockGetCustomers).toHaveBeenCalledWith('Alpha'),
       { timeout: 2000 },
     );
   });
@@ -229,7 +229,7 @@ describe('CustomerLedgerView', () => {
     await user.type(input, 'Beta');
 
     await waitFor(
-      () => expect(mockGetCustomers).toHaveBeenCalledWith('Beta', true),
+      () => expect(mockGetCustomers).toHaveBeenCalledWith('Beta'),
       { timeout: 2000 },
     );
 
@@ -248,7 +248,7 @@ describe('CustomerLedgerView', () => {
     await user.type(screen.getByPlaceholderText('Search customer...'), 'Missing');
 
     await waitFor(
-      () => expect(mockGetCustomers).toHaveBeenCalledWith('Missing', true),
+      () => expect(mockGetCustomers).toHaveBeenCalledWith('Missing'),
       { timeout: 2000 },
     );
     expect(screen.getByRole('option', { name: /Alpha Corp/i })).toHaveAttribute('aria-selected', 'true');

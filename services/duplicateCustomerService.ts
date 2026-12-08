@@ -15,6 +15,37 @@ export interface DuplicateCustomerGroup {
   matched_fields: string[];
 }
 
+export interface DuplicateCustomerPair {
+  session_ids: [string, string];
+  matched_fields: string[];
+}
+
+export interface DuplicateGroupCustomer {
+  session_id: string;
+  company: string;
+  contact_person: string;
+  phone: string;
+  address: string;
+  tin: string;
+  price_group: string;
+  sales_person: string;
+  registered: string;
+  sales_count: number;
+}
+
+export interface DuplicateCustomerSet {
+  session_ids: string[];
+  suggested_keep: string;
+  customers: DuplicateGroupCustomer[];
+  matched_fields: string[];
+}
+
+export interface GroupMergeResult {
+  keep_session_id: string;
+  merged: string[];
+  failed: Array<{ session_id: string; message: string }>;
+}
+
 export interface CustomerMergeRecord {
   lsessionid?: string | number | null;
   id?: string | number | null;
@@ -38,7 +69,7 @@ export interface CustomerMergePreview {
   blocking_warnings: string[];
   executable: boolean;
   preview_checksum: string;
-  inventory: Array<{ table: string; column: string; rows_found: number | null; supported: boolean; status: string }>;
+  inventory: Array<{ table: string; column: string; label?: string; rows_found: number | null; supported: boolean; status: string }>;
 }
 
 export interface CustomerMergeResult {
@@ -76,6 +107,36 @@ export async function fetchDuplicateCustomerGroups(): Promise<DuplicateCustomerG
     '/customer-database/duplicate-groups',
   );
   return Array.isArray(result?.items) ? result.items : [];
+}
+
+export async function fetchDuplicateCustomerPairs(): Promise<DuplicateCustomerPair[]> {
+  const result = await requestLocalApi<{ items?: DuplicateCustomerPair[] }>('/customer-merges/pairs');
+  return Array.isArray(result?.items) ? result.items : [];
+}
+
+export async function fetchDuplicateCustomerSets(): Promise<DuplicateCustomerSet[]> {
+  const result = await requestLocalApi<{ items?: DuplicateCustomerSet[] }>('/customer-merges/groups');
+  return Array.isArray(result?.items) ? result.items : [];
+}
+
+export function describeDuplicateCustomerSet(sessionIds: string[]): Promise<DuplicateCustomerSet> {
+  return requestLocalApi<DuplicateCustomerSet>('/customer-merges/groups/describe', 'POST', { session_ids: sessionIds });
+}
+
+export async function dismissDuplicateCustomerSet(sessionIds: string[]): Promise<void> {
+  await requestLocalApi('/customer-merges/groups/dismiss', 'POST', { session_ids: sessionIds });
+}
+
+export function mergeDuplicateCustomerSet(keepSessionId: string, mergeSessionIds: string[]): Promise<GroupMergeResult> {
+  return requestLocalApi<GroupMergeResult>('/customer-merges/groups/merge', 'POST', {
+    keep_session_id: keepSessionId,
+    merge_session_ids: mergeSessionIds,
+    merge_reason: 'Same customer saved more than once',
+  });
+}
+
+export async function dismissDuplicateCustomerPair(sessionA: string, sessionB: string): Promise<void> {
+  await requestLocalApi('/customer-merges/pairs/dismiss', 'POST', { session_a: sessionA, session_b: sessionB });
 }
 
 export function previewCustomerMerge(input: {
