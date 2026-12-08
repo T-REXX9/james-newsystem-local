@@ -225,6 +225,7 @@ const ProductDatabase: React.FC<ProductDatabaseProps> = ({
   const [newProductCodePrefix, setNewProductCodePrefix] = useState('');
   const [newProductCategory, setNewProductCategory] = useState('');
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [supplierLoadError, setSupplierLoadError] = useState(false);
   const [selectedSupplierRows, setSelectedSupplierRows] = useState<number[]>([]);
   const [applyCostToAll, setApplyCostToAll] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -313,18 +314,29 @@ const ProductDatabase: React.FC<ProductDatabaseProps> = ({
   };
 
   useEffect(() => {
-    void Promise.all([fetchCategories(), fetchSuppliers(), fetchProductCreateOptions()])
-      .then(([categoryResult, supplierResult, createOptions]) => {
-        setCategories(categoryResult.items);
-        setSuppliers(supplierResult);
-        setProductCodePrefixes(createOptions.codePrefixes);
-      })
-      .catch(() => {
-        setCategories([]);
-        setSuppliers([]);
-        setProductCodePrefixes([]);
-      });
+    void fetchCategories()
+      .then((result) => setCategories(result.items))
+      .catch(() => setCategories([]));
+    void fetchProductCreateOptions()
+      .then((options) => setProductCodePrefixes(options.codePrefixes))
+      .catch(() => setProductCodePrefixes([]));
   }, []);
+
+  useEffect(() => {
+    if (detailTab !== 'suppliers') return;
+    let active = true;
+    setSupplierLoadError(false);
+    void fetchSuppliers()
+      .then((result) => {
+        if (active) setSuppliers(result);
+      })
+      .catch((error) => {
+        if (active && !shouldSuppressAuthError(error)) setSupplierLoadError(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [detailTab]);
 
   useEffect(() => {
     if (!initialProductId) return;
@@ -819,6 +831,11 @@ const ProductDatabase: React.FC<ProductDatabaseProps> = ({
             </div>}
 
             {detailTab === 'suppliers' && <div>
+            {supplierLoadError && (
+              <div role="alert" className="mb-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-red-700">
+                Unable to load the latest suppliers. Reopen Supplier &amp; Costing to try again.
+              </div>
+            )}
 
             <div className="flex items-center justify-between">
               <h2 className="font-semibold">Supplier COG</h2>

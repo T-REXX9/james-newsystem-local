@@ -2,6 +2,8 @@ import React from 'react';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ProductDatabase from '../ProductDatabase';
+import { fetchCategories } from '../../services/categoryLocalApiService';
+import { fetchSuppliers } from '../../services/supplierService';
 import type { Product } from '../../types';
 
 const fetchProductsPageMock = vi.fn();
@@ -105,6 +107,7 @@ const sampleProduct: Product = {
 describe('ProductDatabase', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(fetchSuppliers).mockResolvedValue([]);
     fetchProductsPageMock.mockResolvedValue({
       items: [sampleProduct],
       meta: {
@@ -123,6 +126,36 @@ describe('ProductDatabase', () => {
     updateProductMock.mockResolvedValue(undefined);
     searchStockMovementProductsMock.mockResolvedValue([]);
     fetchProductMovementClassificationsMock.mockResolvedValue(new Map());
+  });
+
+  it('loads suppliers even when categories fail and refreshes them when the tab reopens', async () => {
+    const existingSupplier = {
+      id: 'supplier-1',
+      name: 'Existing Supplier',
+      code: null,
+      remarks: null,
+      address: null,
+      contact_person: null,
+      tin: null,
+    };
+    vi.mocked(fetchCategories).mockRejectedValueOnce(new Error('Forbidden'));
+    vi.mocked(fetchSuppliers)
+      .mockResolvedValueOnce([existingSupplier])
+      .mockResolvedValueOnce([
+        existingSupplier,
+        { ...existingSupplier, id: 'supplier-2', name: 'New Supplier' },
+      ]);
+    render(<ProductDatabase currentUser={{ id: 'owner-1', role: 'Owner' } as any} initialCreate />);
+
+    const supplierTab = await screen.findByRole('tab', { name: 'Supplier & Costing' });
+    fireEvent.click(supplierTab);
+    fireEvent.click(screen.getByRole('button', { name: 'Add Supplier' }));
+    expect(await screen.findByRole('option', { name: 'Existing Supplier' })).toHaveValue('supplier-1');
+    expect(screen.queryByRole('option', { name: 'New Supplier' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Product Details' }));
+    fireEvent.click(supplierTab);
+    expect(await screen.findByRole('option', { name: 'New Supplier' })).toHaveValue('supplier-2');
   });
 
   it('submits the selected legacy prefix so the API can assign its next running number', async () => {
