@@ -114,7 +114,29 @@ const CustomerDetailPanel: React.FC<CustomerDetailPanelProps> = ({
 
     // Sync prop data
     useEffect(() => {
-        setContact(initialData);
+        setContact((previous) => {
+            // A list refresh passes the bare list row, which has no contact persons
+            // and only the first delivery address. Keep the loaded detail for them.
+            if (
+                !initialData
+                || !previous
+                || previous.id !== initialData.id
+                || (initialData.contactPersons?.length ?? 0) > 0
+                || (previous.contactPersons?.length ?? 0) === 0
+            ) {
+                return initialData;
+            }
+            return {
+                ...initialData,
+                contactPersons: previous.contactPersons,
+                deliveryAddresses: previous.deliveryAddresses,
+                name: previous.name,
+                title: previous.title,
+                email: previous.email,
+                phone: previous.phone,
+                mobile: previous.mobile,
+            };
+        });
         setSelectedSalesAgent(initialData?.assignedAgentId || '');
     }, [initialData]);
 

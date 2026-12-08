@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useRealtimeList } from '../hooks/useRealtimeList';
-import { fetchContacts, bulkUpdateContacts, createContact, isPendingDuplicateProspectApproval, updateContact, deleteCustomer } from '../services/customerDatabaseLocalApiService';
+import { fetchContacts, fetchContactById, bulkUpdateContacts, createContact, isPendingDuplicateProspectApproval, updateContact, deleteCustomer } from '../services/customerDatabaseLocalApiService';
+import { CUSTOMER_UPDATED_EVENT } from '../utils/customerWorkflowEvents';
 import { Contact } from '../types';
 import CustomerListSidebar from './CustomerListSidebar';
 import CustomerDetailPanel from './CustomerDetailPanel';
@@ -86,6 +87,7 @@ const CustomerDatabase: React.FC<{ initialStatus?: string; initialContactId?: st
   const [showEditCustomerModal, setShowEditCustomerModal] = useState(false);
   const [showDeleteCustomerModal, setShowDeleteCustomerModal] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState<Contact | null>(null);
+  const [loadingEditCustomerId, setLoadingEditCustomerId] = useState<string | null>(null);
 
   // Handlers
   const handleSelectCustomer = (id: string) => {
@@ -226,10 +228,26 @@ const CustomerDatabase: React.FC<{ initialStatus?: string; initialContactId?: st
     setShowAddCustomerModal(true);
   };
 
-  const handleEditCustomer = (contact: Contact) => {
-    if (!canEdit) return;
-    setEditingCustomer(contact);
-    setShowEditCustomerModal(true);
+  const handleEditCustomer = async (contact: Contact) => {
+    if (!canEdit || loadingEditCustomerId) return;
+    // List rows carry no contact persons and only the first delivery address.
+    // Editing from them would save a blank contact list and delete the real ones.
+    setLoadingEditCustomerId(contact.id);
+    try {
+      const detail = await fetchContactById(contact.id);
+      if (!detail) throw new Error('Customer details could not be loaded. Please try again.');
+      setEditingCustomer({ ...contact, ...detail });
+      setShowEditCustomerModal(true);
+    } catch (e) {
+      if (shouldSuppressAuthError(e)) return;
+      addToast({
+        type: 'error',
+        title: 'Unable to edit customer',
+        description: e instanceof Error ? e.message : 'Customer details could not be loaded.',
+      });
+    } finally {
+      setLoadingEditCustomerId(null);
+    }
   };
 
   const handleDeleteCustomer = async () => {
@@ -329,6 +347,7 @@ const CustomerDatabase: React.FC<{ initialStatus?: string; initialContactId?: st
         durationMs: 4000,
       });
       await reload();
+      window.dispatchEvent(new CustomEvent(CUSTOMER_UPDATED_EVENT, { detail: { contactId: editingCustomer.id } }));
       setShowEditCustomerModal(false);
       setEditingCustomer(null);
       return updated;
