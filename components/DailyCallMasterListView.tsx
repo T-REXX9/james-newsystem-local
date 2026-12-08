@@ -52,6 +52,8 @@ import CustomerSalesReportChat from './CustomerSalesReportChat';
 import SearchableSelect from './SearchableSelect';
 import DailyCallInlineAgentSelect, { formatAssignmentDateLabel } from './DailyCallInlineAgentSelect';
 import { useToast } from './ToastProvider';
+import DailyCallListNotePanel, { useDailyCallListNotes } from './DailyCallListNotePanel';
+import { isDailyCallListNoteKey } from '../services/dailyCallListNoteService';
 import type { DetailTabId } from './DailyCallCustomerDetailExpansion';
 import { formatDate as formatSystemDate } from '../utils/formatUtils';
 
@@ -459,6 +461,7 @@ interface DailyCallMasterListViewProps {
 
 const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ currentUser, initialContactId, initialActivityRef }) => {
   const { addToast } = useToast();
+  const { notes: listNotes, saveNote: saveListNote } = useDailyCallListNotes();
   const bookmarkAgentId = isSalesStaffAccount(currentUser) ? currentUser?.id : undefined;
   const [bookmark, setBookmark] = useState<{ agentId: string; contactId: string | null }>();
   const [savingBookmark, setSavingBookmark] = useState(false);
@@ -2053,6 +2056,16 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
                 </button>
               </div>
             </div>
+            {isDailyCallListNoteKey(activeCategory.id) && (
+              <DailyCallListNotePanel
+                listKey={activeCategory.id}
+                listLabel={activeCategory.label}
+                note={listNotes[activeCategory.id]}
+                canEdit={isMasterUserType(currentUser)}
+                toneClassName={`${activeCategory.border} ${activeCategory.softBg}`}
+                onSave={saveListNote}
+              />
+            )}
             <div className="grid grid-cols-1 gap-2 border-b border-slate-200 bg-slate-50/70 px-4 py-3 sm:grid-cols-2 2xl:grid-cols-4">
               {([
                 ['customer', 'Search customer, city, contact...'],
