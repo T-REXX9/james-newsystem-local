@@ -238,12 +238,31 @@ export const recheckSalesInquiryVipDiscount = async (id: string): Promise<SalesI
   return mapApiInquiry(updated);
 };
 
-export const getAllSalesInquiries = async (): Promise<SalesInquiry[]> => {
-  const list = await requestApi(
-    `${API_BASE_URL}/sales-inquiries?main_id=${encodeURIComponent(String(API_MAIN_ID))}&status=all&page=1&per_page=200`
-  );
+export interface SalesInquiryDateRange {
+  dateFrom: string;
+  dateTo: string;
+}
 
-  const rows = Array.isArray(list?.items) ? list.items : [];
+const MAX_DATE_RANGE_PAGES = 50;
+
+export const getAllSalesInquiries = async (dateRange?: SalesInquiryDateRange | null): Promise<SalesInquiry[]> => {
+  const baseUrl = `${API_BASE_URL}/sales-inquiries?main_id=${encodeURIComponent(String(API_MAIN_ID))}&status=all&per_page=200`;
+  if (!dateRange) {
+    const list = await requestApi(`${baseUrl}&page=1`);
+    const rows = Array.isArray(list?.items) ? list.items : [];
+    return rows.map(mapApiInquiry);
+  }
+
+  // A filtered month can exceed the API's 200-row page cap, so load every page in the range.
+  const rangeUrl = `${baseUrl}&date_from=${encodeURIComponent(dateRange.dateFrom)}&date_to=${encodeURIComponent(dateRange.dateTo)}`;
+  const rows: any[] = [];
+  for (let page = 1; page <= MAX_DATE_RANGE_PAGES; page += 1) {
+    const list = await requestApi(`${rangeUrl}&page=${page}`);
+    const items = Array.isArray(list?.items) ? list.items : [];
+    rows.push(...items);
+    const totalPages = Number(list?.meta?.total_pages || 0);
+    if (items.length === 0 || page >= totalPages) break;
+  }
   return rows.map(mapApiInquiry);
 };
 

@@ -241,9 +241,10 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
 
   useEffect(() => {
     if (!initialFilterDay && !initialFilterMonth && !initialFilterYear && initialDateFilterApplied === undefined) return;
+    const today = new Date();
     setFilterDay(initialFilterDay || '');
-    setFilterMonth(initialFilterMonth || '');
-    setFilterYear(initialFilterYear || '');
+    setFilterMonth(initialFilterMonth || String(today.getMonth() + 1));
+    setFilterYear(initialFilterYear || String(today.getFullYear()));
     setDateFilterApplied(Boolean(initialDateFilterApplied));
   }, [initialDateFilterApplied, initialFilterDay, initialFilterMonth, initialFilterYear]);
   const [isDarkMode, setIsDarkMode] = useState(() => {
@@ -332,18 +333,40 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
     }
   }, []);
 
+  // Server-side range for the applied date filter; the unfiltered list only holds the latest page.
+  const appliedDateRange = useMemo(() => {
+    if (!dateFilterApplied || !/^\d{4}$/.test(filterYear)) return null;
+    const year = Number(filterYear);
+    const month = Number(filterMonth);
+    const day = Number(filterDay);
+    const pad = (value: number) => String(value).padStart(2, '0');
+    if (!month || month < 1 || month > 12) return { dateFrom: `${year}-01-01`, dateTo: `${year}-12-31` };
+    const lastDay = new Date(year, month, 0).getDate();
+    if (day >= 1 && day <= lastDay) {
+      const date = `${year}-${pad(month)}-${pad(day)}`;
+      return { dateFrom: date, dateTo: date };
+    }
+    return { dateFrom: `${year}-${pad(month)}-01`, dateTo: `${year}-${pad(month)}-${pad(lastDay)}` };
+  }, [dateFilterApplied, filterDay, filterMonth, filterYear]);
+  const appliedDateFrom = appliedDateRange?.dateFrom || '';
+  const appliedDateTo = appliedDateRange?.dateTo || '';
+  const inquiryRequestIdRef = useRef(0);
+
   const refetchInquiries = useCallback(async () => {
+    const requestId = ++inquiryRequestIdRef.current;
     setListLoading(true);
     try {
-      const rows = await getAllSalesInquiries();
+      const rows = await getAllSalesInquiries(appliedDateFrom ? { dateFrom: appliedDateFrom, dateTo: appliedDateTo } : null);
+      if (requestId !== inquiryRequestIdRef.current) return;
       setInquiries((rows || []).slice().sort(sortByLatestInquiry));
     } catch (error) {
+      if (requestId !== inquiryRequestIdRef.current) return;
       console.error('Failed loading inquiries:', error);
       setInquiries([]);
     } finally {
-      setListLoading(false);
+      if (requestId === inquiryRequestIdRef.current) setListLoading(false);
     }
-  }, []);
+  }, [appliedDateFrom, appliedDateTo]);
 
   useEffect(() => {
     void loadCustomers();
