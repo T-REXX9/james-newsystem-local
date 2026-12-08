@@ -38,6 +38,11 @@ export type ActivityLogUser = {
   last_name: string;
 };
 
+export type ActivityLogJobType = {
+  page: string;
+  module: string;
+};
+
 export type ActivityLogListResponse = {
   items: ActivityLogRecord[];
   meta: {
@@ -112,6 +117,7 @@ export const activityLogsLocalApiService = {
     userId?: string;
     action?: string;
     module?: string;
+    pageName?: string;
     dateFrom?: string;
     dateTo?: string;
     page?: number;
@@ -128,6 +134,7 @@ export const activityLogsLocalApiService = {
     if (params?.userId) query.set('user_id', params.userId);
     if (params?.action) query.set('action', params.action);
     if (params?.module) query.set('module', params.module);
+    if (params?.pageName) query.set('page_name', params.pageName);
     if (params?.dateFrom) query.set('date_from', params.dateFrom);
     if (params?.dateTo) query.set('date_to', params.dateTo);
 
@@ -159,6 +166,17 @@ export const activityLogsLocalApiService = {
   async modules(): Promise<string[]> {
     const data = await requestApi(`${API_BASE_URL}/activity-logs/modules?main_id=${encodeURIComponent(String(getMainId()))}`);
     return Array.isArray(data?.items) ? data.items.map((module: unknown) => String(module || '')).filter(Boolean) : [];
+  },
+
+  async filterOptions(): Promise<{ modules: string[]; jobTypes: ActivityLogJobType[] }> {
+    const data = await requestApi(`${API_BASE_URL}/activity-logs/modules?main_id=${encodeURIComponent(String(getMainId()))}`);
+    const modules = Array.isArray(data?.items) ? data.items.map((module: unknown) => String(module || '')).filter(Boolean) : [];
+    const jobTypes = Array.isArray(data?.pages)
+      ? data.pages
+        .map((row: any): ActivityLogJobType => ({ page: String(row?.page || ''), module: String(row?.module || '') }))
+        .filter((row: ActivityLogJobType) => row.page !== '')
+      : [];
+    return { modules, jobTypes };
   },
 
   async deletionDetail(auditId: number): Promise<ActivityLogRecord> {

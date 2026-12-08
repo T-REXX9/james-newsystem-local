@@ -1,13 +1,17 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, RefreshCw, User, Activity, Calendar, Eye, X } from 'lucide-react';
 import {
   activityLogsLocalApiService,
+  ActivityLogJobType,
   ActivityLogRecord,
   ActivityLogUser,
 } from '../../../services/activityLogsLocalApiService';
+import SearchableSelect, { SearchableSelectOption } from '../../SearchableSelect';
 import { formatDateTime } from '../../../utils/formatUtils';
 
 import { shouldSuppressAuthError } from '../../../services/localApiAuth';
+const AUTO_REFRESH_MS = 30_000;
+
 const formatDate = (value?: string): string => {
   if (!value) return '-';
   const d = new Date(value);
@@ -85,6 +89,9 @@ export default function ActivityLogs({ title = 'Activity Logs', initialDateFrom,
   const [userId, setUserId] = useState('All');
   const [action, setAction] = useState('All');
   const [module, setModule] = useState('All');
+  const [jobTypes, setJobTypes] = useState<ActivityLogJobType[]>([]);
+  const [pageName, setPageName] = useState('All');
+  const [autoRefresh, setAutoRefresh] = useState(false);
   const [dateFrom, setDateFrom] = useState(initialDateFrom || '');
   const [dateTo, setDateTo] = useState(initialDateTo || '');
 
@@ -116,39 +123,53 @@ export default function ActivityLogs({ title = 'Activity Logs', initialDateFrom,
     }
   };
 
-  const loadModules = async () => {
+  const loadFilterOptions = async () => {
     try {
-      setModules(await activityLogsLocalApiService.modules());
+      const options = await activityLogsLocalApiService.filterOptions();
+      setModules(options.modules);
+      setJobTypes(options.jobTypes);
     } catch {
       setModules([]);
+      setJobTypes([]);
     }
   };
 
-  const fetchLogs = async () => {
-    setLoading(true);
-    setError('');
+  const requestSeq = useRef(0);
+
+  // `silent` is used by auto-refresh so the table does not flash "Loading logs...".
+  const fetchLogs = async (silent = false) => {
+    const seq = ++requestSeq.current;
+    if (!silent) setLoading(true);
+    if (!silent) setError('');
     try {
       const data = await activityLogsLocalApiService.list({
         search: debouncedSearch || undefined,
         userId: userId !== 'All' ? userId : undefined,
         action: action !== 'All' ? action : undefined,
         module: module !== 'All' ? module : undefined,
+        pageName: pageName !== 'All' ? pageName : undefined,
         dateFrom: dateFrom || undefined,
         dateTo: dateTo || undefined,
         page,
         perPage,
       });
+      if (seq !== requestSeq.current) return;
       setLogs(data.items);
       setHasMore(Boolean(data.meta.has_more));
       setTotalRows(data.meta.total);
+      setError('');
     } catch (err: any) {
-      if (shouldSuppressAuthError(err)) return;
+      if (seq !== requestSeq.current || shouldSuppressAuthError(err)) return;
+      if (silent) return;
       setLogs([]);
       setError(err?.message || 'Failed to load activity logs');
     } finally {
-      setLoading(false);
+      if (seq === requestSeq.current) setLoading(false);
     }
   };
+
+  const fetchLogsRef = useRef(fetchLogs);
+  fetchLogsRef.current = fetchLogs;
 
   const openDeletionDetails = async (auditId: number) => {
     setLoadingDeletionAuditId(auditId);
@@ -163,12 +184,28 @@ export default function ActivityLogs({ title = 'Activity Logs', initialDateFrom,
 
   useEffect(() => {
     loadUsers();
-    loadModules();
+    loadFilterOptions();
   }, []);
 
   useEffect(() => {
     fetchLogs();
-  }, [debouncedSearch, userId, action, module, dateFrom, dateTo, page]);
+  }, [debouncedSearch, userId, action, module, pageName, dateFrom, dateTo, page]);
+
+  // Live view: only on page 1, where new activity appears.
+  useEffect(() => {
+    if (!autoRefresh || page !== 1) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void fetchLogsRef.current(true);
+    }, AUTO_REFRESH_MS);
+    return () => window.clearInterval(timer);
+  }, [autoRefresh, page]);
+
+  const jobTypeOptions = useMemo<SearchableSelectOption[]>(() => [
+    { value: 'All', label: 'All Job Types' },
+    ...jobTypes
+      .filter((jobType) => module === 'All' || jobType.module === module)
+      .map((jobType) => ({ value: jobType.page, label: jobType.page })),
+  ], [jobTypes, module]);
 
   const userNameMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -192,17 +229,30 @@ export default function ActivityLogs({ title = 'Activity Logs', initialDateFrom,
             {totalRows !== null ? ` (${totalRows} total)` : ' (fast mode)'}
           </p>
         </div>
-        <button
-          onClick={fetchLogs}
-          className="p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
-          title="Refresh Logs"
-        >
-          <RefreshCw size={20} />
-        </button>
+        <div className="flex shrink-0 items-center gap-3">
+          <label className="flex cursor-pointer items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
+            <input
+              type="checkbox"
+              checked={autoRefresh}
+              onChange={(e) => setAutoRefresh(e.target.checked)}
+              className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+            />
+            Auto-refresh (30s)
+          </label>
+          <button
+            type="button"
+            onClick={() => void fetchLogs()}
+            className="p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+            title="Refresh Logs"
+            aria-label="Refresh logs"
+          >
+            <RefreshCw size={20} />
+          </button>
+        </div>
       </div>
 
       <div className="p-6 flex-1 overflow-hidden flex flex-col gap-4">
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-7 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-8 gap-3">
           <div className="relative md:col-span-2 xl:col-span-2">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={20} />
             <input
@@ -236,12 +286,30 @@ export default function ActivityLogs({ title = 'Activity Logs', initialDateFrom,
           <select
             aria-label="Filter by module"
             value={module}
-            onChange={(e) => { setModule(e.target.value); setPage(1); }}
+            onChange={(e) => {
+              const nextModule = e.target.value;
+              setModule(nextModule);
+              if (nextModule !== 'All' && pageName !== 'All' && !jobTypes.some((jobType) => jobType.page === pageName && jobType.module === nextModule)) {
+                setPageName('All');
+              }
+              setPage(1);
+            }}
             className="px-3 py-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg"
           >
             <option value="All">All Modules</option>
             {modules.map((moduleName) => <option key={moduleName} value={moduleName}>{moduleName}</option>)}
           </select>
+
+          <SearchableSelect
+            value={pageName}
+            options={jobTypeOptions}
+            onChange={(value) => { setPageName(value || 'All'); setPage(1); }}
+            placeholder="All Job Types"
+            searchPlaceholder="Search job type..."
+            emptyMessage="No job types found"
+            className="min-w-0"
+            buttonClassName="rounded-lg border-gray-200 !text-base dark:border-gray-700 dark:bg-gray-800 shadow-none"
+          />
 
           <select
             aria-label="Activity type"
