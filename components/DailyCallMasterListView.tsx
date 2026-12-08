@@ -515,6 +515,8 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
   const [showBulkOverrideModal, setShowBulkOverrideModal] = useState(false);
   const [bulkOverrideReason, setBulkOverrideReason] = useState('');
   const [savingBulkOverride, setSavingBulkOverride] = useState(false);
+  const [showBulkVerifyModal, setShowBulkVerifyModal] = useState(false);
+  const [savingBulkVerify, setSavingBulkVerify] = useState(false);
   const [bulkDoNotCallReason, setBulkDoNotCallReason] = useState('');
   const [bulkDoNotCallReasonOption, setBulkDoNotCallReasonOption] = useState('');
   const [bulkDoNotCallCustomReason, setBulkDoNotCallCustomReason] = useState('');
@@ -1421,6 +1423,9 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
     : [];
   const selectedMasterRows = rows.filter((row) => selectedDoNotCallIds.has(row.id) || selectedUnverifiedIds.has(row.id));
   const selectedDoNotCallRows = rows.filter((row) => selectedDoNotCallIds.has(row.id) && !row.dataIntegrityException);
+  const selectedVerifiableRows = isUnverifiedCustomerList
+    ? rows.filter((row) => selectedUnverifiedIds.has(row.id) && isProspectRow(row) && !isVerifiedByWorkflow(row))
+    : [];
   const allSelectableDoNotCallRowsSelected = selectableDoNotCallRows.length > 0
     && selectableDoNotCallRows.every((row) => selectedDoNotCallIds.has(row.id));
   // Keep the master-user access and either supported customer database page grant,
@@ -1524,6 +1529,42 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
     window.addEventListener('keydown', handleEscape);
     return () => window.removeEventListener('keydown', handleEscape);
   }, [closeBatchDoNotContactModal, showBatchDoNotContactModal]);
+
+  const handleConfirmBulkVerify = useCallback(async () => {
+    const rowsToVerify = selectedVerifiableRows;
+    if (rowsToVerify.length === 0 || savingBulkVerify) return;
+    setSavingBulkVerify(true);
+    const results: PromiseSettledResult<void>[] = [];
+    for (let start = 0; start < rowsToVerify.length; start += 10) {
+      const batch = rowsToVerify.slice(start, start + 10);
+      results.push(...await Promise.allSettled(batch.map(async (row) => {
+        await updateContact(row.id, { verification: 'Verified' }, currentUser?.id);
+      })));
+    }
+    const verifiedIds = new Set(rowsToVerify.filter((_, index) => results[index].status === 'fulfilled').map((row) => row.id));
+    const failedIds = rowsToVerify.filter((row) => !verifiedIds.has(row.id)).map((row) => row.id);
+    setRows((prev) => prev.map((item) =>
+      verifiedIds.has(item.id) ? { ...item, verification: 'Verified', verifiedInSystem: true } : item
+    ));
+    setSelectedUnverifiedIds(new Set(failedIds));
+    setSelectedDoNotCallIds(new Set(failedIds));
+    setSavingBulkVerify(false);
+    setShowBulkVerifyModal(false);
+    await loadRows(false, true);
+    if (failedIds.length === 0) {
+      addToast({
+        type: 'success',
+        title: 'Prospects verified',
+        description: `${verifiedIds.size} prospect${verifiedIds.size === 1 ? '' : 's'} moved to Verified Prospects.`,
+      });
+    } else {
+      addToast({
+        type: 'error',
+        title: verifiedIds.size ? 'Some prospects were not verified' : 'Unable to verify prospects',
+        description: `${verifiedIds.size} verified, ${failedIds.length} failed. The failed prospects are still selected; please try again.`,
+      });
+    }
+  }, [addToast, currentUser?.id, loadRows, savingBulkVerify, selectedVerifiableRows]);
 
   const handleConfirmBatchBlacklist = useCallback(async () => {
     const rowsToBlacklist = selectedMasterRows;
@@ -2095,6 +2136,15 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
                     <XCircle className="h-4 w-4" />
                     Blacklist / Reject selected
                   </button>}
+                  {selectedVerifiableRows.length > 0 && showMasterActions && <button
+                    type="button"
+                    onClick={() => setShowBulkVerifyModal(true)}
+                    disabled={savingBulkVerify || savingBatchDoNotContact || savingBulkDoNotCall}
+                    className="inline-flex min-h-9 items-center gap-2 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-emerald-800 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <VerifiedUserIcon className="h-4 w-4" aria-hidden="true" />
+                    Verify selected
+                  </button>}
                 {selectedDoNotCallRows.length > 0 && isMasterUserType(currentUser) && <button
                     type="button"
                     onClick={() => { setBulkDoNotCallReason(''); setShowBulkDoNotCallModal(true); }}
@@ -2104,7 +2154,7 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
                     <UserX className="h-4 w-4" aria-hidden="true" />
                     Do Not Call
                   </button>}
-                  {selectedDoNotCallRows.some((row) => !isBlockedDailyCallMasterRow(row)) && isMasterUserType(currentUser) && <button
+                  {!isUnverifiedCustomerList && selectedDoNotCallRows.some((row) => !isBlockedDailyCallMasterRow(row)) && isMasterUserType(currentUser) && <button
                     type="button"
                     onClick={() => { setBulkOverrideReason(''); setShowBulkOverrideModal(true); }}
                     disabled={savingBulkOverride || savingBulkDoNotCall || savingBatchDoNotContact}
@@ -2719,6 +2769,27 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
                 disabled={!bulkDoNotCallReasonOption || (bulkDoNotCallReasonOption === 'Other reasons' && !bulkDoNotCallCustomReason.trim()) || savingBulkDoNotCall || selectedDoNotCallRows.length === 0}
                 className="rounded-lg bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
               >{savingBulkDoNotCall ? 'Saving…' : `Apply to ${selectedDoNotCallRows.length} customers`}</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {showBulkVerifyModal && showMasterActions && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/50 px-4 py-6" role="presentation">
+          <form role="dialog" aria-modal="true" aria-labelledby="bulk-verify-title"
+            className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-2xl"
+            onSubmit={(event) => { event.preventDefault(); void handleConfirmBulkVerify(); }}
+            onKeyDown={(event) => { if (event.key === 'Escape' && !savingBulkVerify) setShowBulkVerifyModal(false); }}>
+            <h2 id="bulk-verify-title" className="text-base font-bold text-slate-950">Verify {selectedVerifiableRows.length} prospect{selectedVerifiableRows.length === 1 ? '' : 's'}</h2>
+            <p className="mt-1 text-sm text-slate-600">The selected unverified prospects will move to Verified Prospects.</p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button type="button" autoFocus onClick={() => setShowBulkVerifyModal(false)} disabled={savingBulkVerify}
+                className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400">Cancel</button>
+              <button type="submit" disabled={savingBulkVerify || selectedVerifiableRows.length === 0}
+                className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-bold text-white hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">
+                {savingBulkVerify && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                {savingBulkVerify ? 'Verifying…' : `Verify ${selectedVerifiableRows.length} prospect${selectedVerifiableRows.length === 1 ? '' : 's'}`}
+              </button>
             </div>
           </form>
         </div>
