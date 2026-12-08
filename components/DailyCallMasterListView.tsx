@@ -369,6 +369,19 @@ const masterRowFallback = (row: DailyCallMasterCustomerRow): DailyCallCustomerRo
   dailyActivity: [],
 });
 
+/** Plain words for why a submitted prospect looks like an existing customer. */
+const DUPLICATE_MATCH_LABELS: Record<string, string> = {
+  company_exact: 'Same name',
+  company_similar: 'Similar name',
+  phone: 'Same phone',
+  address: 'Same address',
+  contact_person: 'Same contact person',
+  tin: 'Same TIN',
+};
+const duplicateMatchLabel = (field: string): string => DUPLICATE_MATCH_LABELS[field] || field.replace(/_/g, ' ');
+/** Lists where management can review duplicate submissions. */
+const DUPLICATE_SUBMISSION_CATEGORIES = new Set<string>(['unverified', 'priority', 'recovery']);
+
 const duplicateComparisonFields: Array<[string, (contact: Contact) => unknown]> = [
   ['Company name', contact => contact.company],
   ['Previous company name', contact => contact.pastName],
@@ -675,6 +688,7 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
 
   const handleSelectCategory = useCallback((categoryId: CategoryId) => {
     setActiveCategoryId(categoryId);
+    setUnverifiedListTab('customers');
     setVisibleLimit(INITIAL_VISIBLE_ROWS);
     setSelectedUnverifiedIds(new Set());
     setSelectedDoNotCallIds(new Set());
@@ -1415,7 +1429,18 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
     ? categoryData.find((category) => category.id === 'all') || selectedCategory
     : selectedCategory;
   const actionableCategoryRows = activeCategory.rows.filter((row) => !row.dataIntegrityException);
-  const showingUnverifiedSubmissions = activeCategory.id === 'unverified' && unverifiedListTab === 'submissions';
+  const showsDuplicateSubmissions = DUPLICATE_SUBMISSION_CATEGORIES.has(activeCategory.id);
+  // Unverified shows every submission; Priority and Recovery show the ones
+  // that look like a customer already in that list.
+  const categoryDuplicateSubmissions = activeCategory.id === 'unverified'
+    ? pendingDuplicateProspects
+    : showsDuplicateSubmissions
+      ? (() => {
+        const ids = new Set(activeCategory.rows.map((row) => String(row.id)));
+        return pendingDuplicateProspects.filter((pending) => pending.conflictingCustomers.some((customer) => ids.has(customer.sessionId)));
+      })()
+      : [];
+  const showingUnverifiedSubmissions = showsDuplicateSubmissions && unverifiedListTab === 'submissions';
   const visibleRows = showingUnverifiedSubmissions ? [] : activeCategory.rows.slice(0, visibleLimit);
   const hasMoreRows = !showingUnverifiedSubmissions && visibleRows.length < activeCategory.rows.length;
   const isUnverifiedCustomerList = activeCategory.id === 'unverified' && !showingUnverifiedSubmissions;
@@ -2087,15 +2112,15 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
                 />
               ))}
             </div>
-            {activeCategory.id === 'unverified' && (
-              <div className="flex flex-wrap gap-2 border-b border-slate-200 bg-white px-4 py-3" role="group" aria-label="Unverified prospective list views">
+            {showsDuplicateSubmissions && (
+              <div className="flex flex-wrap gap-2 border-b border-slate-200 bg-white px-4 py-3" role="group" aria-label={`${activeCategory.id === 'unverified' ? 'Unverified prospective' : activeCategory.label} list views`}>
                 <button
                   type="button"
                   aria-pressed={unverifiedListTab === 'customers'}
                   onClick={() => { setUnverifiedListTab('customers'); setVisibleLimit(INITIAL_VISIBLE_ROWS); }}
                   className={`rounded-lg border px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${unverifiedListTab === 'customers' ? 'border-orange-300 bg-orange-50 text-orange-800' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}
                 >
-                  Unverified customers <span className="ml-1 rounded-full bg-white/80 px-2 py-0.5 text-xs">{activeCategory.rows.length}</span>
+                  {activeCategory.id === 'unverified' ? 'Unverified customers' : 'Customers'} <span className="ml-1 rounded-full bg-white/80 px-2 py-0.5 text-xs">{activeCategory.rows.length}</span>
                 </button>
                 <button
                   type="button"
@@ -2107,7 +2132,7 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
                   }}
                   className={`rounded-lg border px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${unverifiedListTab === 'submissions' ? 'border-amber-300 bg-amber-50 text-amber-800' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}
                 >
-                  Duplicate submissions <span className="ml-1 rounded-full bg-white/80 px-2 py-0.5 text-xs">{pendingDuplicateProspects.length}</span>
+                  Duplicate submissions <span className="ml-1 rounded-full bg-white/80 px-2 py-0.5 text-xs">{categoryDuplicateSubmissions.length}</span>
                 </button>
               </div>
             )}
@@ -2211,7 +2236,7 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
                   </tr>
                 </thead>
                 <tbody>
-                  {showingUnverifiedSubmissions && pendingDuplicateProspects.length > 0 && pendingDuplicateProspects.map((pending) => (
+                  {showingUnverifiedSubmissions && categoryDuplicateSubmissions.map((pending) => (
                     <React.Fragment key={`pending-dup-${pending.requestId}`}>
                       <tr className="border-t border-amber-200 bg-amber-50 align-top">
                         <td className="px-3 py-2.5 text-sm font-bold text-amber-700">—</td>
@@ -2268,6 +2293,11 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
                             {pending.duplicateOverrideReason && (
                               <div className="break-words text-xs text-amber-700">Reason: &ldquo;{pending.duplicateOverrideReason}&rdquo;</div>
                             )}
+                            {pending.conflictingCustomers.some((customer) => customer.matchedFields?.includes('company_exact')) && (
+                              <p className="break-words text-xs font-semibold text-red-700">
+                                A customer with this exact name is already in the system. Approving will be refused; reject this submission and use the existing customer.
+                              </p>
+                            )}
                             {pending.conflictingCustomers.length > 0 && (
                               <div className="space-y-1">
                                 <div className="text-xs font-semibold text-slate-500">Conflicts with:</div>
@@ -2289,6 +2319,13 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
                                         {(customer.mobile || customer.phone) && <span>{customer.mobile || customer.phone}</span>}
                                         {customer.verification && <span className="rounded bg-slate-100 px-1">{customer.verification}</span>}
                                       </span>
+                                      {customer.matchedFields?.length ? (
+                                        <span className="mt-1 flex flex-wrap gap-1" aria-label="What matched">
+                                          {customer.matchedFields.map((field) => (
+                                            <span key={field} className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">{duplicateMatchLabel(field)}</span>
+                                          ))}
+                                        </span>
+                                      ) : null}
                                     </ModuleRecordAction>
                                   ))}
                                 </div>
@@ -2596,7 +2633,7 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
                       </tr>
                     );
                   })}
-                  {((showingUnverifiedSubmissions && pendingDuplicateProspects.length === 0)
+                  {((showingUnverifiedSubmissions && categoryDuplicateSubmissions.length === 0)
                     || (activeCategory.id === 'unverified' && !showingUnverifiedSubmissions && activeCategory.rows.length === 0)
                     || (activeCategory.id !== 'unverified' && activeCategory.rows.length === 0)) && (
                     <tr><td colSpan={showMasterActions && !showingUnverifiedSubmissions ? 12 : 11} className="px-3 py-12 text-center text-xs text-slate-400">
@@ -3051,7 +3088,7 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
                         );
                       })}
                     </div></div>
-                    <p className="border-t border-slate-100 bg-slate-50 px-3 py-2 text-xs text-slate-600">Matched on: {conflict.matchedFields?.length ? conflict.matchedFields.join(', ') : 'duplicate review rules'}.</p>
+                    <p className="border-t border-slate-100 bg-slate-50 px-3 py-2 text-xs text-slate-600">Matched on: {conflict.matchedFields?.length ? conflict.matchedFields.map(duplicateMatchLabel).join(', ') : 'duplicate review rules'}.</p>
                   </section>
                 );
               }) : duplicateComparisonError ? (

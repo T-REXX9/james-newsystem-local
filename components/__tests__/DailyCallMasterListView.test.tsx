@@ -296,6 +296,42 @@ describe('DailyCallMasterListView', () => {
     expect(screen.queryByText('Unverified Customer Row')).not.toBeInTheDocument();
   });
 
+  it('shows what matched and lists duplicate submissions on the Priority List (case 54)', async () => {
+    const priorityRow = {
+      id: 'prio-1', shopName: 'Prio Diesel Shop', province: 'Manila', city: 'Manila',
+      contactNumber: '0917', assignedTo: 'Joan Jerusalem', lastPurchaseDate: 'Sep 1, 2026',
+      lastPurchaseDateRaw: '2026-09-01', purchaseCount: 1, totalSales: 0, currentMonthSales: 0,
+      averageMonthlySales: 0, averageMonthlySalesMonthCount: 0, recentThreeMonthSales: 0,
+      previousThreeMonthSales: 0, salesTrendPercent: 0, daysSinceLastPurchase: 10,
+      monthsSinceLastPurchase: 0, purchaseAgeGroup: 'recent', listCategory: 'priority',
+    };
+    const base = { mobile: '', phone: '', address: '', submittedAt: '', submittedBy: 1, submittedByName: '', referBy: '', salesPersonId: '', duplicateOverrideReason: 'Different branch' };
+    vi.mocked(fetchDailyCallMasterList).mockResolvedValue({
+      meta: { fromDate: '2025-10-01', toDate: '2026-09-28', count: 1 },
+      items: [priorityRow],
+      pendingDuplicateProspects: [
+        { ...base, requestId: 'r-1', contactId: 'pending-1', company: 'Prio Diesel Shop Copy', conflictingCustomers: [
+          { sessionId: 'prio-1', company: 'Prio Diesel Shop', mobile: '', phone: '0917', address: '', verification: 'Verified', profileType: 'Old', matchedFields: ['company_exact', 'phone'] },
+        ] },
+        { ...base, requestId: 'r-2', contactId: 'pending-2', company: 'Unrelated Submission', conflictingCustomers: [] },
+      ],
+    } as never);
+    const user = userEvent.setup();
+    render(<DailyCallMasterListView currentUser={masterUser} />);
+
+    await user.click(await screen.findByRole('button', { name: 'Priority List (1)' }));
+    await user.click(screen.getByRole('button', { name: /Duplicate submissions/i }));
+
+    expect(await screen.findByText('Prio Diesel Shop Copy')).toBeInTheDocument();
+    expect(screen.queryByText('Unrelated Submission')).not.toBeInTheDocument();
+    const matched = screen.getByLabelText('What matched');
+    expect(matched).toHaveTextContent('Same name');
+    expect(matched).toHaveTextContent('Same phone');
+    expect(screen.getByText(/exact name is already in the system/)).toBeInTheDocument();
+    expect(screen.getByTitle('Approve')).toBeInTheDocument();
+    expect(screen.getByTitle('Reject')).toBeInTheDocument();
+  });
+
   it('keeps the column header in the master list scroll region', async () => {
     vi.mocked(fetchDailyCallMasterList).mockResolvedValue({
       meta: { fromDate: '2025-10-01', toDate: '2026-09-10', count: 1 },
