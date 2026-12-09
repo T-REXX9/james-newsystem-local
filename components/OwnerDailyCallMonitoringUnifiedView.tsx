@@ -1,5 +1,5 @@
 import React, { Component, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, Award, BarChart3, ClipboardList, Clock3, MessageSquareText, Package, Table2, Target, Wallet, X } from 'lucide-react';
+import { ArrowUp, Award, BarChart3, ClipboardList, Clock3, GraduationCap, ListChecks, MessageSquareText, Package, Table2, Target, Wallet, X } from 'lucide-react';
 import { VERIFIED_PROSPECT_POTENTIAL } from '../utils/dailyCallPotentialSales';
 import { matchesDailyCallMonitorBucket } from '../utils/dailyCallListCategory';
 import DailyCallMasterListView from './DailyCallMasterListView';
@@ -10,6 +10,8 @@ import { DailyCallMasterCustomerRow, SalesReportData, UserProfile } from '../typ
 import { isMasterUserAccount, isMasterUserType, isSalesStaffAccount } from '../constants';
 import ApprovalRequestsView from './ApprovalRequestsView';
 import DailyCallScriptView from './DailyCallScriptView';
+import DailyCallQaTrainingView from './DailyCallQaTrainingView';
+import DailyCallQaProgressView from './DailyCallQaProgressView';
 import { fetchDailyCallMonthlyTarget, saveDailyCallMonthlyTarget } from '../services/dailyCallTargetService';
 
 interface OwnerDailyCallMonitoringUnifiedViewProps {
@@ -31,7 +33,8 @@ const DEFAULT_MONTHLY_TARGET = 3_000_000;
 const DAILY_CALL_WORKSPACE_HISTORY_KEY = '__jamesDailyCallWorkspace';
 const DAILY_CALL_WORKSPACE_DEPTH_HISTORY_KEY = '__jamesDailyCallWorkspaceDepth';
 
-type DailyCallWorkspace = 'customers' | 'approvals' | 'scripts';
+type DailyCallWorkspace = 'customers' | 'approvals' | 'scripts' | 'training' | 'training-progress';
+const DAILY_CALL_SUB_WORKSPACES: readonly DailyCallWorkspace[] = ['approvals', 'scripts', 'training', 'training-progress'];
 
 const historyStateRecord = (state: unknown): Record<string, unknown> => (
   state && typeof state === 'object' ? state as Record<string, unknown> : {}
@@ -41,7 +44,7 @@ const historyStateRecord = (state: unknown): Record<string, unknown> => (
 const readWorkspaceHistory = (state: unknown): { workspace: DailyCallWorkspace; depth: number } => {
   const record = historyStateRecord(state);
   const value = record[DAILY_CALL_WORKSPACE_HISTORY_KEY];
-  const workspace: DailyCallWorkspace = value === 'approvals' || value === 'scripts' ? value : 'customers';
+  const workspace: DailyCallWorkspace = DAILY_CALL_SUB_WORKSPACES.find((candidate) => candidate === value) ?? 'customers';
   if (workspace === 'customers') return { workspace, depth: 0 };
   const depth = Number(record[DAILY_CALL_WORKSPACE_DEPTH_HISTORY_KEY]);
   // Entries saved before depth was tracked held a single Customer Approvals entry.
@@ -311,7 +314,7 @@ const OwnerDailyCallMonitoringUnifiedView: React.FC<OwnerDailyCallMonitoringUnif
     const syncWorkspaceWithHistory = (event: PopStateEvent) => {
       const { workspace } = readWorkspaceHistory(event.state);
       const isAllowed = workspace === 'approvals' ? canReviewCustomerRequests
-        : workspace === 'scripts' ? canManageCallScripts
+        : workspace === 'scripts' || workspace === 'training-progress' ? canManageCallScripts
           : true;
       setActiveWorkspace(isAllowed ? workspace : 'customers');
     };
@@ -446,6 +449,28 @@ const OwnerDailyCallMonitoringUnifiedView: React.FC<OwnerDailyCallMonitoringUnif
                         Call Script
                       </button>
                     )}
+                    <button
+                      id="daily-call-training-tab"
+                      type="button"
+                      aria-pressed={activeWorkspace === 'training'}
+                      onClick={() => openWorkspace('training')}
+                      className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${activeWorkspace === 'training' ? 'bg-blue-700 text-white' : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'}`}
+                    >
+                      <GraduationCap className="h-4 w-4" />
+                      Q&amp;A Training
+                    </button>
+                    {canManageCallScripts && (
+                      <button
+                        id="daily-call-training-progress-tab"
+                        type="button"
+                        aria-pressed={activeWorkspace === 'training-progress'}
+                        onClick={() => openWorkspace('training-progress')}
+                        className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${activeWorkspace === 'training-progress' ? 'bg-blue-700 text-white' : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'}`}
+                      >
+                        <ListChecks className="h-4 w-4" />
+                        Training Progress
+                      </button>
+                    )}
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center justify-end gap-3">
@@ -538,6 +563,14 @@ const OwnerDailyCallMonitoringUnifiedView: React.FC<OwnerDailyCallMonitoringUnif
             ) : activeWorkspace === 'scripts' && canManageCallScripts ? (
               <section className="h-full min-h-0 overflow-y-auto rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
                 <DailyCallScriptView canEdit />
+              </section>
+            ) : activeWorkspace === 'training' ? (
+              <section className="h-full min-h-0 overflow-y-auto rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
+                <DailyCallQaTrainingView canEdit={canManageCallScripts} />
+              </section>
+            ) : activeWorkspace === 'training-progress' && canManageCallScripts ? (
+              <section className="h-full min-h-0 overflow-y-auto rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
+                <DailyCallQaProgressView />
               </section>
             ) : (
               <section className="h-full min-h-0 overflow-hidden">

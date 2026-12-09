@@ -49,6 +49,7 @@ import ModuleRecordAction from './ModuleRecordAction';
 import DailyCallCustomerDetailModal from './DailyCallCustomerDetailModal';
 import { DailyCallScript, dailyCallScriptSlotKey, fetchDailyCallScripts } from '../services/dailyCallScriptService';
 import { resolveDailyCallScriptSlot } from '../utils/dailyCallScriptSlot';
+import { DailyCallQaFolder, fetchDailyCallQaPlaybook } from '../services/dailyCallQaService';
 import DailyCallSalesColorBreakdown from './DailyCallSalesColorBreakdown';
 import CustomerSalesReportChat from './CustomerSalesReportChat';
 import SearchableSelect from './SearchableSelect';
@@ -263,6 +264,8 @@ const canUseMasterDailyCallActions = (user?: UserProfile | null) => {
   const userType = String(user?.user_type || '').trim();
   return role === 'master user' || role === 'company owner' || role === 'owner' || role === 'main' || role === 'developer' || userType === '1';
 };
+
+const getCurrentMonthVipSpend = (row: DailyCallMasterCustomerRow) => row.currentMonthVipSpend ?? row.currentMonthSales ?? 0;
 
 const sumBy = (rows: DailyCallMasterCustomerRow[], field: 'totalSales' | 'currentMonthSales' | 'purchaseCount' | 'averageMonthlySales') =>
   rows.reduce((sum, row) => sum + row[field], 0);
@@ -517,6 +520,7 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
   const { addToast } = useToast();
   const { notes: listNotes, saveNote: saveListNote } = useDailyCallListNotes();
   const [callScripts, setCallScripts] = useState<Record<string, DailyCallScript>>({});
+  const [qaFolders, setQaFolders] = useState<DailyCallQaFolder[]>([]);
   const bookmarkAgentId = isSalesStaffAccount(currentUser) ? currentUser?.id : undefined;
   const [bookmark, setBookmark] = useState<{ agentId: string; contactId: string | null }>();
   const [savingBookmark, setSavingBookmark] = useState(false);
@@ -992,6 +996,9 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
     fetchDailyCallScripts()
       .then((loaded) => { if (isMounted) setCallScripts(loaded); })
       .catch(() => { /* Scripts are supplementary; the customer detail still works without them. */ });
+    fetchDailyCallQaPlaybook()
+      .then((loaded) => { if (isMounted) setQaFolders(loaded); })
+      .catch(() => { /* Same for the Q&A answers. */ });
     return () => { isMounted = false; };
   }, [detailMasterRowId]);
 
@@ -1477,7 +1484,7 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
   };
 
   const getNextVip = (row: DailyCallMasterCustomerRow) => {
-    const current = resolveVipDiscountLevel(row.currentMonthVipSpend ?? row.currentMonthSales ?? 0, vipConfig);
+    const current = resolveVipDiscountLevel(getCurrentMonthVipSpend(row), vipConfig);
     return current === 'regular' ? 'silver' : current === 'silver' ? 'gold' : 'top';
   };
 
@@ -1503,8 +1510,9 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
         : category.id === 'priority' || category.id === 'recovery' || category.id === 'blocked'
           ? sumBy(categoryRows, 'averageMonthlySales')
           : 0;
+    // Card counts use this month's VIP spend, the same basis as the Next VIP filter.
     const vipRows = categoryRows.filter((row) => {
-      const tier = resolveVipDiscountLevel(row.lastMonthSales || 0, vipConfig);
+      const tier = resolveVipDiscountLevel(getCurrentMonthVipSpend(row), vipConfig);
       return tier === 'silver' || tier === 'gold';
     });
     return {
@@ -1512,8 +1520,8 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
       rows: categoryRows,
       currentSales,
       potentialSales,
-      vipSilverRows: vipRows.filter((row) => resolveVipDiscountLevel(row.lastMonthSales || 0, vipConfig) === 'silver'),
-      vipGoldRows: vipRows.filter((row) => resolveVipDiscountLevel(row.lastMonthSales || 0, vipConfig) === 'gold'),
+      vipSilverRows: vipRows.filter((row) => resolveVipDiscountLevel(getCurrentMonthVipSpend(row), vipConfig) === 'silver'),
+      vipGoldRows: vipRows.filter((row) => resolveVipDiscountLevel(getCurrentMonthVipSpend(row), vipConfig) === 'gold'),
     };
   }), [filteredRows, vipConfig]);
   const summaryCategoryData = categoryData.filter((category) => category.id !== 'all');
@@ -2779,7 +2787,7 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
             <header className="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4">
               <div>
                 <h2 id="vip-summary-title" className="text-base font-bold text-slate-900">{selectedVipSummary.tier === 'silver' ? 'VIP Silver' : 'VIP Gold'} customers</h2>
-                <p className="mt-1 text-xs text-slate-500">{selectedVipSummary.label} · last month sales</p>
+                <p className="mt-1 text-xs text-slate-500">{selectedVipSummary.label} · current month sales</p>
               </div>
               <button ref={vipSummaryCloseButtonRef} type="button" onClick={closeVipSummary} className="rounded p-1 text-slate-500 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" aria-label="Close VIP customer list"><XCircle className="h-5 w-5" /></button>
             </header>
@@ -2787,7 +2795,7 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
               {selectedVipSummary.rows.length ? <ul className="space-y-2">{selectedVipSummary.rows.map((row) => (
                 <li key={row.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2.5">
                   <span className="min-w-0 break-words text-sm font-semibold text-slate-800">{row.shopName}</span>
-                  <span className="shrink-0 text-sm font-bold text-slate-700">{peso.format(row.lastMonthSales || 0)}</span>
+                  <span className="shrink-0 text-sm font-bold text-slate-700">{peso.format(getCurrentMonthVipSpend(row))}</span>
                 </li>
               ))}</ul> : <p className="py-8 text-center text-sm text-slate-500">No {selectedVipSummary.tier === 'silver' ? 'VIP Silver' : 'VIP Gold'} customers in this category.</p>}
             </div>
@@ -3150,6 +3158,7 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
         customer={linkedDetailCustomer || selectedCustomer}
         currentUser={currentUser || null}
         callScript={detailCallScript}
+        qaFolders={qaFolders}
         initialTab={activeLinkedCustomer ? 'sales-report' : detailInitialTab}
         initialActivityRef={activeLinkedCustomer ? initialActivityRef : undefined}
         viewOnlyDoNotContact={activeLinkedCustomer

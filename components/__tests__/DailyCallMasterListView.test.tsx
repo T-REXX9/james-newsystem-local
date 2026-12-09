@@ -2226,13 +2226,13 @@ describe('DailyCallMasterListView', () => {
       items: [
         {
           id: 'vip-silver', shopName: 'Silver Customer', profileType: 'Customer', priorityTransactionCount: 1,
-          purchaseCount: 1, currentMonthSales: 0, lastMonthSales: 15000, totalSales: 15000, averageMonthlySales: 15000,
+          purchaseCount: 1, currentMonthSales: 15000, lastMonthSales: 31800, totalSales: 15000, averageMonthlySales: 15000,
           averageMonthlySalesMonthCount: 1, recentThreeMonthSales: 15000, previousThreeMonthSales: 0,
           salesTrendPercent: 0, daysSinceLastPurchase: 1, monthsSinceLastPurchase: 0, purchaseAgeGroup: 'recent',
         },
         {
           id: 'vip-gold', shopName: 'Gold Customer', profileType: 'Customer', priorityTransactionCount: 1,
-          purchaseCount: 1, currentMonthSales: 0, lastMonthSales: 31800, totalSales: 35000, averageMonthlySales: 35000,
+          purchaseCount: 1, currentMonthSales: 31800, lastMonthSales: 0, totalSales: 35000, averageMonthlySales: 35000,
           averageMonthlySalesMonthCount: 1, recentThreeMonthSales: 35000, previousThreeMonthSales: 0,
           salesTrendPercent: 0, daysSinceLastPurchase: 1, monthsSinceLastPurchase: 0, purchaseAgeGroup: 'recent',
         },
@@ -2247,6 +2247,8 @@ describe('DailyCallMasterListView', () => {
     const dialog = screen.getByRole('dialog', { name: 'VIP Silver customers' });
     expect(within(dialog).getByText('Silver Customer')).toBeInTheDocument();
     expect(within(dialog).queryByText('Gold Customer')).not.toBeInTheDocument();
+    expect(within(dialog).getByText(/current month sales/)).toBeInTheDocument();
+    expect(within(dialog).getByText('₱15,000')).toBeInTheDocument();
 
     const closeButton = within(dialog).getByRole('button', { name: 'Close VIP customer list' });
     expect(document.activeElement).toBe(closeButton);

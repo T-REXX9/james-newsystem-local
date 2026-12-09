@@ -279,7 +279,7 @@ const TopbarNavigation: React.FC<TopbarNavigationProps> = ({ activeTab, onNaviga
         </button>
       </div>
 
-      <ul className="hidden xl:flex items-center gap-1.5 2xl:gap-3 text-sm font-semibold max-w-full min-w-0 pr-2">
+      <ul className="hidden xl:flex items-center gap-0.5 2xl:gap-1 text-sm font-semibold max-w-full min-w-0 pr-1">
         {filteredMenus.map((menu, index) => {
           const isActive = isMenuActive(menu);
           const isOpen = openMenuId === menu.id;
@@ -320,7 +320,7 @@ const TopbarNavigation: React.FC<TopbarNavigationProps> = ({ activeTab, onNaviga
                   onClick={() => (menu.route ? navigateTo(menu.route) : setOpenMenuId(menu.id))}
                   onKeyDown={(event) => handleTopMenuKeyDown(event, index, menu)}
                   className={`
-                    flex items-center gap-1.5 2xl:gap-2 px-2 py-2 2xl:px-3 rounded-md text-[12px] xl:text-[13px] 2xl:text-sm tracking-tight transition-colors whitespace-nowrap
+                    flex items-center gap-1 px-1.5 py-2 rounded-md text-[12px] xl:text-[13px] 2xl:text-sm tracking-tight transition-colors whitespace-nowrap
                     ${isActive ? 'bg-white/15 text-white' : 'text-white/80 hover:text-white hover:bg-white/10'}
                   `}
                   aria-expanded={isOpen}
@@ -328,7 +328,7 @@ const TopbarNavigation: React.FC<TopbarNavigationProps> = ({ activeTab, onNaviga
                 >
                   <menu.icon className="h-4 w-4 shrink-0" />
                   <span>{menu.label}</span>
-                  {menu.submenus && <ChevronDown className="h-4 w-4 shrink-0" />}
+                  {menu.submenus && <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
                 </button>
 
                 {menu.submenus && isOpen && (

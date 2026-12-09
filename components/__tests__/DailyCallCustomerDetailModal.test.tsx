@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
 import DailyCallCustomerDetailModal from '../DailyCallCustomerDetailModal';
 
@@ -65,6 +65,30 @@ describe('DailyCallCustomerDetailModal', () => {
   it('hides the call script panel when no script is set', () => {
     render(<DailyCallCustomerDetailModal isOpen customer={baseCustomer} currentUser={null} onClose={() => {}} callScript={null} />);
     expect(screen.queryByTestId('customer-detail-call-script')).not.toBeInTheDocument();
+  });
+
+  it('lets staff look up the owner answer to a customer question', async () => {
+    const qaFolders = [{
+      id: 10,
+      name: 'Pricing',
+      subjects: [
+        { id: 1, folderId: 10, question: 'Price is too high', answer: 'Our price includes free delivery.', version: 1, updatedAt: '', updatedByName: '', readAt: '' },
+        { id: 2, folderId: 10, question: 'Can I have a discount?', answer: 'Discounts start at 10 pieces.', version: 1, updatedAt: '', updatedByName: '', readAt: '' },
+      ],
+    }];
+    render(<DailyCallCustomerDetailModal isOpen customer={baseCustomer} currentUser={null} onClose={() => {}} qaFolders={qaFolders} />);
+
+    fireEvent.click(within(screen.getByTestId('customer-detail-qa')).getByRole('button', { name: /What is the customer asking/ }));
+    fireEvent.change(await screen.findByPlaceholderText('Search questions or answers'), { target: { value: 'pieces' } });
+    expect(screen.queryByRole('button', { name: 'Price is too high' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Can I have a discount?' }));
+
+    expect(screen.getByTestId('customer-detail-qa-answer')).toHaveTextContent('Discounts start at 10 pieces.');
+  });
+
+  it('hides the customer questions panel when the owner has no Q&A', () => {
+    render(<DailyCallCustomerDetailModal isOpen customer={baseCustomer} currentUser={null} onClose={() => {}} qaFolders={[{ id: 10, name: 'Empty', subjects: [] }]} />);
+    expect(screen.queryByTestId('customer-detail-qa')).not.toBeInTheDocument();
   });
 
   it('renders at the document level so dashboard scaling cannot shrink the popup', () => {

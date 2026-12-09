@@ -28,6 +28,14 @@ vi.mock('../DailyCallScriptView', () => ({
   default: ({ canEdit }: { canEdit: boolean }) => <div data-testid="call-script-view">Call Script View {canEdit ? 'editable' : 'read-only'}</div>,
 }));
 
+vi.mock('../DailyCallQaTrainingView', () => ({
+  default: ({ canEdit }: { canEdit: boolean }) => <div data-testid="qa-training-view">Q&A Training View {canEdit ? 'editable' : 'read-only'}</div>,
+}));
+
+vi.mock('../DailyCallQaProgressView', () => ({
+  default: () => <div data-testid="qa-progress-view">Q&A Progress View</div>,
+}));
+
 vi.mock('../../services/dailyCallMonitoringService', () => ({
   fetchDailyCallMasterList: (...args: unknown[]) => fetchDailyCallMasterListMock(...args),
   fetchDailyCallSalesColorBreakdown: (...args: unknown[]) => fetchDailyCallSalesColorBreakdownMock(...args),
@@ -115,6 +123,50 @@ describe('OwnerDailyCallMonitoringUnifiedView', () => {
     expect(await screen.findByTestId('customer-approvals-view')).toBeInTheDocument();
     window.history.forward();
     expect(await screen.findByTestId('call-script-view')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Master List' }));
+    expect(await screen.findByTestId('master-list-view')).toBeInTheDocument();
+    expect(window.history.state?.__jamesDailyCallWorkspace).toBeUndefined();
+  });
+
+  it('lets staff open Q&A Training read-only but not Training Progress', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState(null, '', window.location.href);
+    render(<OwnerDailyCallMonitoringUnifiedView currentUser={{ id: '2', email: 'agent@example.com', role: 'Sales Agent', user_type: '2' } as any} />);
+
+    expect(screen.queryByRole('button', { name: 'Training Progress' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Q&A Training' }));
+    expect(await screen.findByTestId('qa-training-view')).toHaveTextContent('read-only');
+
+    window.history.back();
+    expect(await screen.findByTestId('master-list-view')).toBeInTheDocument();
+    window.history.replaceState(null, '', window.location.href);
+  });
+
+  it('keeps staff on the Master List when history points at Training Progress', () => {
+    window.history.replaceState({ __jamesDailyCallWorkspace: 'training-progress', __jamesDailyCallWorkspaceDepth: 1 }, '', window.location.href);
+    render(<OwnerDailyCallMonitoringUnifiedView currentUser={{ id: '2', email: 'agent@example.com', role: 'Sales Agent', user_type: '2' } as any} />);
+
+    expect(screen.getByTestId('master-list-view')).toBeInTheDocument();
+    expect(screen.queryByTestId('qa-progress-view')).not.toBeInTheDocument();
+    window.history.replaceState(null, '', window.location.href);
+  });
+
+  it('lets a Master User edit Q&A Training and move to Training Progress with Back/Forward', async () => {
+    const user = userEvent.setup();
+    getSalesReportDataMock.mockResolvedValue({ summary: { grandTotal: { total: 0 } } });
+    window.history.replaceState(null, '', window.location.href);
+    render(<OwnerDailyCallMonitoringUnifiedView currentUser={{ id: '1', role: 'Owner', user_type: '1' } as any} />);
+
+    await user.click(screen.getByRole('button', { name: 'Q&A Training' }));
+    expect(await screen.findByTestId('qa-training-view')).toHaveTextContent('editable');
+    await user.click(screen.getByRole('button', { name: 'Training Progress' }));
+    expect(await screen.findByTestId('qa-progress-view')).toBeInTheDocument();
+
+    window.history.back();
+    expect(await screen.findByTestId('qa-training-view')).toBeInTheDocument();
+    window.history.forward();
+    expect(await screen.findByTestId('qa-progress-view')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Master List' }));
     expect(await screen.findByTestId('master-list-view')).toBeInTheDocument();

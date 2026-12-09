@@ -10,6 +10,8 @@ import { getVipTierConfig } from '../services/vipTierSettingsService';
 import { DO_NOT_CONTACT_LABEL } from '../utils/dailyCallBlockedCustomer';
 import type { DetailTabId } from './DailyCallCustomerDetailExpansion';
 import type { DailyCallScript } from '../services/dailyCallScriptService';
+import type { DailyCallQaFolder } from '../services/dailyCallQaService';
+import DailyCallQaQuickAnswer from './DailyCallQaQuickAnswer';
 import { DAILY_CALL_SCRIPT_COLOR_LABELS, DAILY_CALL_SCRIPT_LIST_LABELS, DAILY_CALL_SCRIPT_SWATCHES } from '../utils/dailyCallScriptSlot';
 
 interface DailyCallCustomerDetailModalProps {
@@ -23,6 +25,8 @@ interface DailyCallCustomerDetailModalProps {
   viewOnlyDoNotContact?: boolean;
   /** The owner's call script for this customer's list and color, if one is set. */
   callScript?: DailyCallScript | null;
+  /** The owner's Q&A answers, searchable while on a call. */
+  qaFolders?: DailyCallQaFolder[];
 }
 
 const focusableSelector =
@@ -39,6 +43,7 @@ const DailyCallCustomerDetailModal: React.FC<DailyCallCustomerDetailModalProps> 
   initialActivityRef,
   viewOnlyDoNotContact = false,
   callScript = null,
+  qaFolders,
 }) => {
   const modalRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -167,6 +172,7 @@ const DailyCallCustomerDetailModal: React.FC<DailyCallCustomerDetailModalProps> 
               <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-900 dark:text-slate-100">{callScript.script.trim()}</p>
             </details>
           )}
+          {qaFolders && <DailyCallQaQuickAnswer key={customer.id} folders={qaFolders} />}
           <DailyCallCustomerDetailExpansion
             customer={customer}
             currentUser={currentUser}

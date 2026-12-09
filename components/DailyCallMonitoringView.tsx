@@ -1732,7 +1732,7 @@ const DailyCallMonitoringView: React.FC<DailyCallMonitoringViewProps> = ({ curre
       const vipSilverRows: MasterRow[] = [];
       const vipGoldRows: MasterRow[] = [];
       for (const row of rows) {
-        const tier = resolveVipDiscountLevel(row.lastMonthSales);
+        const tier = resolveVipDiscountLevel(row.currentMonthSales);
         if (tier === 'silver') vipSilverRows.push(row);
         if (tier === 'gold') vipGoldRows.push(row);
       }
@@ -2497,7 +2497,7 @@ const DailyCallMonitoringView: React.FC<DailyCallMonitoringViewProps> = ({ curre
                 {selectedVipSummary.rows.map((row) => (
                   <li key={row.contact.id} className="flex min-w-0 flex-col gap-1 py-3 first:pt-0 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                     <span className="min-w-0 break-words text-sm font-semibold text-slate-900 dark:text-white">{row.contact.company}</span>
-                    <span className="shrink-0 text-xs tabular-nums text-slate-600 dark:text-slate-300">Last month sales: {formatCurrency(row.lastMonthSales)}</span>
+                    <span className="shrink-0 text-xs tabular-nums text-slate-600 dark:text-slate-300">Current month sales: {formatCurrency(row.currentMonthSales)}</span>
                   </li>
                 ))}
               </ul>

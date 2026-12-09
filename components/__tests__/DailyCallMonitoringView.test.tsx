@@ -269,11 +269,11 @@ describe('DailyCallMonitoringView communication actions', () => {
     expect(blockedCard.getAllByText(/₱0/)).toHaveLength(2);
   });
 
-  it('shows ledger-based VIP counts for sales agents and opens a modal with only the matching customers', async () => {
+  it('shows current-month VIP counts for sales agents and opens a modal with only the matching customers', async () => {
     const purchaseDate = new Date().toISOString().slice(0, 10);
     const customers = [
-      { id: 'silver-customer', shopName: 'Silver Customer Shop', currentMonthSales: 0, lastMonthSales: 15000 },
-      { id: 'gold-customer', shopName: 'Gold Customer Shop', currentMonthSales: 0, lastMonthSales: 31800 },
+      { id: 'silver-customer', shopName: 'Silver Customer Shop', currentMonthSales: 15000, lastMonthSales: 31800 },
+      { id: 'gold-customer', shopName: 'Gold Customer Shop', currentMonthSales: 31800, lastMonthSales: 0 },
     ];
     fetchAgentSnapshotForDailyCallMock.mockResolvedValue({
       ...baseSnapshot,
@@ -307,7 +307,7 @@ describe('DailyCallMonitoringView communication actions', () => {
     const silverDialog = await screen.findByRole('dialog', { name: 'VIP Silver customers' });
     expect(within(silverDialog).getByText('Silver Customer Shop')).toBeInTheDocument();
     expect(within(silverDialog).queryByText('Gold Customer Shop')).not.toBeInTheDocument();
-    expect(within(silverDialog).getByText(/Last month sales: ₱15,000/)).toBeInTheDocument();
+    expect(within(silverDialog).getByText(/Current month sales: ₱15,000/)).toBeInTheDocument();
 
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'VIP Silver customers' })).not.toBeInTheDocument());
