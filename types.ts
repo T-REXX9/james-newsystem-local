@@ -889,6 +889,8 @@ export interface DailyCallMasterCustomerRow {
   listCategory?: 'priority' | 'recovery' | 'no_purchase';
   totalSales: number;
   currentMonthSales: number;
+  /** Current-month posted sales before VIP discounts (VIP Silver/Gold progress basis). */
+  currentMonthVipSpend?: number;
   lastMonthSales?: number;
   averageMonthlySales: number;
   averageMonthlySalesMonthCount: number;

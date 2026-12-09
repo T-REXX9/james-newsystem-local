@@ -1359,7 +1359,7 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
   };
 
   const getNextVip = (row: DailyCallMasterCustomerRow) => {
-    const current = resolveVipDiscountLevel(row.currentMonthSales || 0, vipConfig);
+    const current = resolveVipDiscountLevel(row.currentMonthVipSpend ?? row.currentMonthSales ?? 0, vipConfig);
     return current === 'regular' ? 'silver' : current === 'silver' ? 'gold' : 'top';
   };
 
@@ -1415,12 +1415,13 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
     .reduce((sum, category) => sum + category.potentialSales, 0);
 
   const amountToNextVip = (row: DailyCallMasterCustomerRow) => {
-    const current = resolveVipDiscountLevel(row.currentMonthSales || 0, vipConfig);
+    const vipSpend = row.currentMonthVipSpend ?? row.currentMonthSales ?? 0;
+    const current = resolveVipDiscountLevel(vipSpend, vipConfig);
     if (current === 'gold') return 0;
     const threshold = current === 'silver'
       ? vipConfig.unlimited_discount_threshold
       : vipConfig.one_time_discount_threshold;
-    return Math.max(0, threshold - (row.currentMonthSales || 0));
+    return Math.max(0, threshold - vipSpend);
   };
 
   const selectedCategory = categoryData.find((category) => category.id === activeCategoryId) || categoryData[0];

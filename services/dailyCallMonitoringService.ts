@@ -589,6 +589,7 @@ const mapDailyCallMasterCustomerRow = (row: any): DailyCallMasterCustomerRow => 
     }),
     totalSales: Number(row?.totalSales ?? row?.total_sales ?? 0),
     currentMonthSales: Number(row?.currentMonthSales ?? row?.current_month_sales ?? 0),
+    currentMonthVipSpend: Number(row?.currentMonthVipSpend ?? row?.current_month_vip_spend ?? row?.currentMonthSales ?? row?.current_month_sales ?? 0),
     lastMonthSales: Number(row?.lastMonthSales ?? row?.last_month_sales ?? 0),
     averageMonthlySales: Number(row?.averageMonthlySales ?? row?.average_monthly_sales ?? 0),
     averageMonthlySalesMonthCount: Number(row?.averageMonthlySalesMonthCount ?? row?.average_monthly_sales_month_count ?? 0),

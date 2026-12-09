@@ -476,7 +476,7 @@ const SalesOrderView: React.FC<SalesOrderViewProps> = ({ initialOrderId, initial
         if (cancelled) return;
         setPostedSales({
           ishinomotoSales: ledger.metrics.ishinomoto_sales,
-          currentMonthSales: ledger.metrics.monthly_sales,
+          currentMonthSales: ledger.metrics.monthly_vip_spend ?? ledger.metrics.monthly_sales,
         });
       })
       .catch(() => {

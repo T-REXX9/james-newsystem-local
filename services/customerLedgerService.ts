@@ -23,6 +23,8 @@ export type CustomerLedgerMetrics = {
   ishinomoto_sales: number;
   dealership_quota: number;
   monthly_sales: number;
+  /** Current-month posted sales before VIP discounts (VIP Silver/Gold progress basis). */
+  monthly_vip_spend?: number;
   ledger_monthly_sales?: number;
   last_month_sales: number;
   vip_one_time_discount_threshold: number;
@@ -300,6 +302,7 @@ export const customerLedgerService = {
         ishinomoto_sales: toNumber(data?.metrics?.ishinomoto_sales ?? data?.metrics?.dealership_sales),
         dealership_quota: toNumber(data?.metrics?.dealership_quota),
         monthly_sales: toNumber(data?.metrics?.monthly_sales),
+        monthly_vip_spend: toNumber(data?.metrics?.monthly_vip_spend ?? data?.metrics?.monthly_sales),
         ledger_monthly_sales: toNumber(data?.metrics?.ledger_monthly_sales ?? data?.metrics?.monthly_sales),
         last_month_sales: toNumber(data?.metrics?.last_month_sales),
         vip_one_time_discount_threshold: toNumber(data?.metrics?.vip_one_time_discount_threshold, 10000),

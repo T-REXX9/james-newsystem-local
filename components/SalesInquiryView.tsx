@@ -473,7 +473,7 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
         if (cancelled) return;
         setPostedSales({
           ishinomotoSales: ledger.metrics.ishinomoto_sales,
-          currentMonthSales: ledger.metrics.monthly_sales,
+          currentMonthSales: ledger.metrics.monthly_vip_spend ?? ledger.metrics.monthly_sales,
           lastMonthSales: ledger.metrics.last_month_sales,
           vipSilverDiscountRedeemedMonths: ledger.metrics.vip_silver_discount_redeemed_months || [],
           summaryRows: (ledger.summary_rows || []).map((row) => ({
@@ -518,7 +518,7 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
         if (selectedCustomerIdRef.current !== customerId) return;
         setPostedSales({
           ishinomotoSales: ledger.metrics.ishinomoto_sales,
-          currentMonthSales: ledger.metrics.monthly_sales,
+          currentMonthSales: ledger.metrics.monthly_vip_spend ?? ledger.metrics.monthly_sales,
           lastMonthSales: ledger.metrics.last_month_sales,
           vipSilverDiscountRedeemedMonths: ledger.metrics.vip_silver_discount_redeemed_months || [],
           summaryRows: (ledger.summary_rows || []).map((row) => ({
