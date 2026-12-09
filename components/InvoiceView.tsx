@@ -21,6 +21,7 @@ import {
 } from '../services/invoiceLocalApiService';
 import { getLocalAuthSession } from '../services/localAuthService';
 import { fetchContactById, fetchContacts } from '../services/customerDatabaseLocalApiService';
+import { isCustomerContact } from '../utils/customerClassification';
 import { isInvoiceAllowedForTransactionType, syncDocumentPolicyState } from '../services/salesOrderLocalApiService';
 import { Contact, Invoice, InvoiceStatus } from '../types';
 import { applyOptimisticUpdate } from '../utils/optimisticUpdates';
@@ -227,7 +228,8 @@ const InvoiceView: React.FC<InvoiceViewProps> = ({ initialInvoiceId, initialInvo
 
   const customerMap = useMemo(() => new Map(contacts.map(contact => [contact.id, contact])), [contacts]);
   const sortedContacts = useMemo(
-    () => [...contacts].sort((a, b) => String(a.company || '').localeCompare(String(b.company || ''), undefined, { sensitivity: 'base' })),
+    // The customer search filter lists customers only (case 182).
+    () => contacts.filter(isCustomerContact).sort((a, b) => String(a.company || '').localeCompare(String(b.company || ''), undefined, { sensitivity: 'base' })),
     [contacts]
   );
   const notifyInvoiceEvent = useCallback(async (

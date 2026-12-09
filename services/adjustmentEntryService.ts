@@ -201,7 +201,7 @@ export const adjustmentEntryService = {
     const ctx = getContext();
     const query = new URLSearchParams({
       main_id: String(ctx.mainId),
-      status: 'all',
+      status: 'customers', // prospects without sales history have no ledger (case 182)
       mode: 'picker',
       page: '1',
       per_page: search ? '50' : '0',

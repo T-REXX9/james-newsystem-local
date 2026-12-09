@@ -376,6 +376,8 @@ export interface Contact {
   status: CustomerStatus; // "status_filter"
   verification?: string;
   customerStatus?: number;
+  /** False for prospects without sales history; true for customers (case 182). */
+  isCustomer?: boolean;
   isHidden: boolean; // "hide_unhide"
   debtType: 'Good' | 'Bad';
   comment: string; // General comment

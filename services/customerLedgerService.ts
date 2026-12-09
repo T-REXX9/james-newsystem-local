@@ -242,7 +242,7 @@ export const customerLedgerService = {
     const trimmedSearch = search.trim();
     const query = new URLSearchParams({
       main_id: String(getMainId()),
-      status: 'all',
+      status: 'customers', // prospects without sales history have no ledger (case 182)
       search: trimmedSearch,
       page: '1',
       per_page: trimmedSearch === '' ? '0' : '50',

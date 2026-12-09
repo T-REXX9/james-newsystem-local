@@ -9,8 +9,26 @@ import SearchableSelect, { SearchableSelectOption } from './SearchableSelect';
 const searchOptions: SearchableSelectOption[] = [];
 const ignoreSearchSelection = () => {};
 
+export type CustomerListTab = 'customers' | 'prospects';
+
+const customerTabStatusOptions: Record<CustomerListTab, string[]> = {
+    customers: [CustomerStatus.ACTIVE, CustomerStatus.INACTIVE, CustomerStatus.BLACKLISTED],
+    prospects: [CustomerStatus.PROSPECTIVE, CustomerStatus.VERIFIED_PROSPECT, 'Rejected', CustomerStatus.BLACKLISTED],
+};
+
+const isRejectedProspect = (customer: Contact) => (customer.verification || '').trim().toLowerCase() === 'rejected';
+
+/**
+ * Rejecting a prospect also marks it Bad debt, so it would otherwise read as
+ * Blacklisted. Label it Rejected instead (case 182).
+ */
+const customerStatusLabel = (customer: Contact): string =>
+    isRejectedProspect(customer) && !customer.isCustomer ? 'Rejected' : customer.status;
+
 interface CustomerListSidebarProps {
     customers: Contact[];
+    /** Which list the parent shows (case 182); drives labels and status filters. */
+    listTab?: CustomerListTab;
     isLoading: boolean;
     selectedCustomerId: string | null;
     onSelectCustomer: (id: string) => void;
@@ -28,6 +46,7 @@ interface CustomerListSidebarProps {
 
 const CustomerListSidebar: React.FC<CustomerListSidebarProps> = ({
     customers,
+    listTab,
     isLoading,
     selectedCustomerId,
     onSelectCustomer,
@@ -44,7 +63,8 @@ const CustomerListSidebar: React.FC<CustomerListSidebarProps> = ({
 }) => {
     const [fullImage, setFullImage] = useState<{ src: string; alt: string } | null>(null);
 
-    const customerStatusOptions = Object.values(CustomerStatus);
+    const customerStatusOptions: string[] = listTab ? customerTabStatusOptions[listTab] : Object.values(CustomerStatus);
+    const listLabel = listTab === 'prospects' ? 'Prospects' : 'Customers';
 
     const query = useDeferredValue(searchQuery.trim().toLowerCase());
     const filtered = useMemo(() => {
@@ -55,7 +75,7 @@ const CustomerListSidebar: React.FC<CustomerListSidebarProps> = ({
             const contactMatch = c.contactPersons?.some(p => (p.name || '').toLowerCase().includes(query)) || false;
 
             const matchSearch = companyMatch || pastNameMatch || nameMatch || contactMatch;
-            const matchStatus = filterStatus === 'All' || c.status === filterStatus;
+            const matchStatus = filterStatus === 'All' || customerStatusLabel(c) === filterStatus;
             const matchVisibility = filterVisibility === 'All' ? true :
                 filterVisibility === 'Hidden' ? !!c.isHidden : !c.isHidden;
 
@@ -69,7 +89,7 @@ const CustomerListSidebar: React.FC<CustomerListSidebarProps> = ({
             {/* Header & Search */}
             <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-col gap-3">
                 <div className="flex items-center justify-between">
-                    <h2 className="font-bold text-slate-800 dark:text-white">Customers ({filtered.length})</h2>
+                    <h2 className="font-bold text-slate-800 dark:text-white">{listLabel} ({filtered.length})</h2>
                     {onCreateNew && <button
                         onClick={onCreateNew}
                         className="text-xs font-bold bg-brand-blue text-white px-3 py-1.5 rounded-lg hover:bg-blue-700 transition-colors"
@@ -85,8 +105,8 @@ const CustomerListSidebar: React.FC<CustomerListSidebarProps> = ({
                     onChange={ignoreSearchSelection}
                     inputValue={searchQuery}
                     onInputChange={onSearchChange}
-                    inputAriaLabel="Search customers"
-                    searchPlaceholder="Search customers..."
+                    inputAriaLabel={`Search ${listLabel.toLowerCase()}`}
+                    searchPlaceholder={`Search ${listLabel.toLowerCase()}...`}
                     searchInputClassName="!rounded-lg !border-slate-200 !bg-slate-50 dark:!border-slate-700 dark:!bg-slate-800"
                 />
 
@@ -134,10 +154,10 @@ const CustomerListSidebar: React.FC<CustomerListSidebarProps> = ({
             {/* List */}
             <div className="flex-1 overflow-y-auto custom-scrollbar p-2 space-y-1">
                 {isLoading && customers.length === 0 ? (
-                    <div role="status" className="p-8 text-center text-sm text-slate-500">Loading customers…</div>
+                    <div role="status" className="p-8 text-center text-sm text-slate-500">Loading {listLabel.toLowerCase()}…</div>
                 ) : filtered.length === 0 ? (
                     <div className="text-center p-8 text-slate-400 text-sm italic">
-                        No customers found matching your search.
+                        No {listLabel.toLowerCase()} found matching your search.
                     </div>
                 ) : (
                     filtered.map((customer) => {
@@ -187,10 +207,10 @@ const CustomerListSidebar: React.FC<CustomerListSidebarProps> = ({
                                                 <span className={`
                                             px-1.5 py-0.5 rounded-[4px] text-[10px] font-bold uppercase border
                                             ${customer.status === 'Active' ? 'bg-emerald-50 text-emerald-600 border-emerald-100 dark:bg-emerald-500/10 dark:border-emerald-500/20' :
-                                                        customer.status === 'Blacklisted' ? 'bg-rose-50 text-rose-600 border-rose-100 dark:bg-rose-500/10 dark:border-rose-500/20' :
+                                                        customer.status === 'Blacklisted' || customerStatusLabel(customer) === 'Rejected' ? 'bg-rose-50 text-rose-600 border-rose-100 dark:bg-rose-500/10 dark:border-rose-500/20' :
                                                             'bg-slate-100 text-slate-500 border-slate-200 dark:bg-slate-800 dark:border-slate-700'}
                                         `}>
-                                                    {customer.status}
+                                                    {customerStatusLabel(customer)}
                                                 </span>
                                                 {customer.priceGroup && (
                                                     <span className="px-1.5 py-0.5 rounded-[4px] text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700">

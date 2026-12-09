@@ -8,6 +8,7 @@ import { getAllInvoices } from '../services/invoiceLocalApiService';
 import { getAllOrderSlips } from '../services/orderSlipLocalApiService';
 import { Contact, Invoice, OrderSlip } from '../types';
 import { fetchContacts } from '../services/customerDatabaseLocalApiService';
+import { isCustomerContact } from '../utils/customerClassification';
 import { useDebounce } from '../hooks/useDebounce';
 import { canBackdatePosting, canPerformAction } from '../utils/actionPermissions';
 import { canMutateDocumentDateField, localTodayYmd, validateDocumentDateWrite } from '../utils/backdatedPosting';
@@ -217,6 +218,8 @@ const FreightChargesDebitView: React.FC<{ initialFreightRefNo?: string; initialC
 
   const [sourceDocs, setSourceDocs] = useState<SourceDocument[]>([]);
   const [contacts, setContacts] = useState<Contact[]>([]);
+  // Freight charges post to the customer ledger, so only customers are pickable (case 182).
+  const customerPickerContacts = useMemo(() => contacts.filter(isCustomerContact), [contacts]);
   const [selectedDoc, setSelectedDoc] = useState<SourceDocument | null>(null);
 
   const [isCreating, setIsCreating] = useState(initialCreate);
@@ -837,7 +840,7 @@ const FreightChargesDebitView: React.FC<{ initialFreightRefNo?: string; initialC
                     <td className={valueCellClass}>
                       {canEdit ? (
                         <CustomerAutocomplete
-                          contacts={contacts}
+                          contacts={customerPickerContacts}
                           selectedCustomer={form.customerId ? contacts.find((contact) => contact.id === form.customerId) || null : null}
                           onSelect={(customer) => setForm((prev) => ({ ...prev, customerId: customer.id }))}
                           placeholder="Select Customer"
@@ -978,7 +981,7 @@ const FreightChargesDebitView: React.FC<{ initialFreightRefNo?: string; initialC
               <div className="grid grid-cols-[25%_58.333%] items-center text-[13px]">
                 <span className="text-right font-semibold pr-[15px]">Customer</span>
                 <CustomerAutocomplete
-                  contacts={contacts}
+                  contacts={customerPickerContacts}
                   selectedCustomer={searchDraft.customer ? contacts.find((contact) => contact.company === searchDraft.customer) || null : null}
                   onSelect={(customer) => setSearchDraft((prev) => ({ ...prev, customer: customer.company }))}
                   placeholder="Search customer..."

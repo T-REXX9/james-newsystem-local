@@ -38,6 +38,8 @@ interface ApiContactPersonRow {
 
 interface ApiCustomerRow {
   is_starred?: boolean | number | string | null;
+  /** 1 = customer (not a prospect, or a prospect that already has ledger history). */
+  is_customer?: boolean | number | string | null;
   verification?: string | null;
   session_id?: string | number | null;
   lsessionid?: string | number | null;
@@ -233,15 +235,22 @@ const getUserContext = () => {
   };
 };
 
+const isApiCustomerRow = (row: ApiCustomerRow): boolean => {
+  const flag = row?.is_customer;
+  return flag === true || flag === 1 || flag === '1';
+};
+
 const mapApiStatusToUi = (row: ApiCustomerRow): CustomerStatus => {
   const debtType = String(row?.debt_type || '').trim().toLowerCase();
   const profileType = String(row?.profile_type || '').trim().toLowerCase();
   const verification = String(row?.verification || '').trim().toLowerCase();
   const status = toNumber(row?.status, 1);
+  // A prospect that already has sales is a customer (case 182).
+  const isProspect = (profileType === 'prospect' || status === 3) && !isApiCustomerRow(row);
 
   if (debtType === 'bad') return CustomerStatus.BLACKLISTED;
-  if ((profileType === 'prospect' || status === 3) && verification === 'verified') return CustomerStatus.VERIFIED_PROSPECT;
-  if (profileType === 'prospect' || status === 3) return CustomerStatus.PROSPECTIVE;
+  if (isProspect && verification === 'verified') return CustomerStatus.VERIFIED_PROSPECT;
+  if (isProspect) return CustomerStatus.PROSPECTIVE;
   if (status === 0) return CustomerStatus.INACTIVE;
   return CustomerStatus.ACTIVE;
 };
@@ -335,6 +344,7 @@ export const mapApiCustomerToContact = (row: ApiCustomerRow): LocalContact => {
     assignedAgentId: salesPersonId,
     prospectCreatorId: sanitizeLegacyString(row?.prospect_creator_id || ''),
     profileType: sanitizeLegacyString(row?.profile_type || ''),
+    ...(row?.is_customer == null ? {} : { isCustomer: isApiCustomerRow(row) }),
     verifiedInSystem: row?.verified_in_system === true || row?.verified_in_system === 1 || row?.verified_in_system === '1',
     referBy: sanitizeLegacyString(row?.refer_by || ''),
     address: sanitizeLegacyString(row?.address || ''),

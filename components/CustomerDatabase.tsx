@@ -1,13 +1,14 @@
 import React, { useState } from 'react';
 import { useRealtimeList } from '../hooks/useRealtimeList';
 import { fetchContacts, fetchContactById, bulkUpdateContacts, createContact, isPendingDuplicateProspectApproval, updateContact, deleteCustomer } from '../services/customerDatabaseLocalApiService';
+import { isCustomerContact } from '../utils/customerClassification';
 import { CUSTOMER_UPDATED_EVENT } from '../utils/customerWorkflowEvents';
-import { Contact } from '../types';
-import CustomerListSidebar from './CustomerListSidebar';
+import { Contact, CustomerStatus } from '../types';
+import CustomerListSidebar, { CustomerListTab } from './CustomerListSidebar';
 import CustomerDetailPanel from './CustomerDetailPanel';
 import BulkAssignAgentModal from './BulkAssignAgentModal';
 import BulkSetPriceGroupModal from './BulkSetPriceGroupModal';
-import { Users, UserPlus, EyeOff, Tag, CheckSquare, X, ClipboardList } from 'lucide-react';
+import { Users, UserPlus, UserSearch, EyeOff, Tag, CheckSquare, X, ClipboardList } from 'lucide-react';
 import AddContactModal from './AddContactModal';
 import { WRITABLE_PRICING_GROUP_OPTIONS } from '../constants/pricingGroups';
 import { parseSupabaseError } from '../utils/errorHandler';
@@ -34,6 +35,25 @@ const CustomerDatabase: React.FC<{ initialStatus?: string; initialContactId?: st
     const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
     const [searchQuery, setSearchQuery] = useState('');
     const [filterStatus, setFilterStatus] = useState<string>(initialStatus);
+    // Case 182: Customers and Prospects are separate lists. A prospect that
+    // already has sales is a customer.
+    const [listTab, setListTab] = useState<CustomerListTab>(
+        initialStatus === CustomerStatus.PROSPECTIVE || initialStatus === CustomerStatus.VERIFIED_PROSPECT ? 'prospects' : 'customers'
+    );
+    const tabCustomers = React.useMemo(
+        () => customers.filter((customer) => isCustomerContact(customer) === (listTab === 'customers')),
+        [customers, listTab]
+    );
+    const tabCounts = React.useMemo(() => {
+        const customerCount = customers.reduce((count, customer) => count + (isCustomerContact(customer) ? 1 : 0), 0);
+        return { customers: customerCount, prospects: customers.length - customerCount };
+    }, [customers]);
+    const handleListTabChange = (tab: CustomerListTab) => {
+        if (tab === listTab) return;
+        setListTab(tab);
+        setFilterStatus('All');
+        setSelectedIds(new Set());
+    };
     const [filterVisibility, setFilterVisibility] = useState<string>('Unhidden');
     const [viewMode, setViewMode] = useState<'customers' | 'approvals'>('customers');
 
@@ -70,8 +90,9 @@ const CustomerDatabase: React.FC<{ initialStatus?: string; initialContactId?: st
             setPendingContactResolution(false);
             return;
         }
-        const exists = customers.some((c) => c.id === initialContactId);
-        if (exists) {
+        const initialContact = customers.find((c) => c.id === initialContactId);
+        if (initialContact) {
+            setListTab(isCustomerContact(initialContact) ? 'customers' : 'prospects');
             setSelectedCustomerId(initialContactId);
             setPendingContactResolution(false);
         } else {
@@ -110,10 +131,10 @@ const CustomerDatabase: React.FC<{ initialStatus?: string; initialContactId?: st
   };
 
   const handleToggleAll = () => {
-    if (selectedIds.size === customers.length && customers.length > 0) {
+    if (selectedIds.size === tabCustomers.length && tabCustomers.length > 0) {
       setSelectedIds(new Set());
     } else {
-      setSelectedIds(new Set(customers.map(c => c.id)));
+      setSelectedIds(new Set(tabCustomers.map(c => c.id)));
     }
   };
 
@@ -374,7 +395,7 @@ const CustomerDatabase: React.FC<{ initialStatus?: string; initialContactId?: st
         meta={
           <div className="flex flex-wrap gap-2 text-xs">
             <span className="rounded-full bg-slate-100 px-2.5 py-1 font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-              {customers.length.toLocaleString()} customers
+              {tabCounts[listTab].toLocaleString()} {listTab === 'customers' ? 'customers' : 'prospects'}
             </span>
             <span className="rounded-full bg-blue-50 px-2.5 py-1 font-semibold text-blue-700 dark:bg-blue-900/20 dark:text-blue-300">
               {filterVisibility}
@@ -388,27 +409,39 @@ const CustomerDatabase: React.FC<{ initialStatus?: string; initialContactId?: st
         }
         actions={
           <div className="flex items-center gap-2">
-            {canViewApprovals && (
+            {(
               <div
                 role="tablist"
                 aria-label="Customer database view"
                 className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs font-semibold dark:border-slate-700 dark:bg-slate-900"
               >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={viewMode === 'customers'}
-                  onClick={() => setViewMode('customers')}
-                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 transition-colors ${
-                    viewMode === 'customers'
-                      ? 'bg-slate-900 text-white shadow-sm dark:bg-slate-700'
-                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
-                  }`}
-                >
-                  <Users className="h-3.5 w-3.5" />
-                  Customers
-                </button>
-                <button
+                {(['customers', 'prospects'] as const).map((tab) => {
+                  const active = viewMode === 'customers' && listTab === tab;
+                  return (
+                    <button
+                      key={tab}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => {
+                        setViewMode('customers');
+                        handleListTabChange(tab);
+                      }}
+                      className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue ${
+                        active
+                          ? 'bg-slate-900 text-white shadow-sm dark:bg-slate-700'
+                          : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                      }`}
+                    >
+                      {tab === 'customers' ? <Users className="h-3.5 w-3.5" /> : <UserSearch className="h-3.5 w-3.5" />}
+                      {tab === 'customers' ? 'Customers' : 'Prospects'}
+                      <span className={`font-mono tabular-nums ${active ? 'text-slate-300' : 'text-slate-400'}`}>
+                        {tabCounts[tab].toLocaleString()}
+                      </span>
+                    </button>
+                  );
+                })}
+                {canViewApprovals && <button
                   type="button"
                   role="tab"
                   aria-selected={viewMode === 'approvals'}
@@ -421,7 +454,7 @@ const CustomerDatabase: React.FC<{ initialStatus?: string; initialContactId?: st
                 >
                   <ClipboardList className="h-3.5 w-3.5" />
                   Customer Detail Update Requests
-                </button>
+                </button>}
               </div>
             )}
             {canAddCustomer && <button
@@ -464,7 +497,8 @@ const CustomerDatabase: React.FC<{ initialStatus?: string; initialContactId?: st
 
       {/* Left Sidebar */}
       <CustomerListSidebar
-        customers={customers}
+        customers={tabCustomers}
+        listTab={listTab}
         isLoading={isContactsLoading}
         selectedCustomerId={selectedCustomerId}
         onSelectCustomer={handleSelectCustomer}

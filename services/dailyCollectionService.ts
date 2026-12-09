@@ -310,7 +310,7 @@ export const dailyCollectionService = {
 
     const query = new URLSearchParams({
       main_id: String(API_MAIN_ID),
-      status: 'all',
+      status: 'customers', // prospects without sales history have no ledger (case 182)
       page: '1',
       per_page: trimmedSearch === '' ? '0' : '50',
       mode: 'picker',

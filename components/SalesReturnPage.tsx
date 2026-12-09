@@ -10,6 +10,7 @@ import {
 } from '../services/salesReturnLocalApiService';
 import { Contact } from '../types';
 import { fetchContacts, fetchPurchasedItems } from '../services/customerDatabaseLocalApiService';
+import { isCustomerContact } from '../utils/customerClassification';
 import CustomerAutocomplete from './CustomerAutocomplete';
 import CustomerStarIndicator from './CustomerStarIndicator';
 import { useDebounce } from '../hooks/useDebounce';
@@ -542,6 +543,8 @@ const CreateModal: React.FC<{
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [customers, setCustomers] = useState<Contact[]>([]);
+  // Only customers can have a sales return; prospects without sales are hidden (case 182).
+  const customerPickerContacts = useMemo(() => customers.filter(isCustomerContact), [customers]);
   const [sourceDocs, setSourceDocs] = useState<SourceDocument[]>([]);
   const [selectedCustomer, setSelectedCustomer] = useState<Contact | null>(null);
   const [selectedDoc, setSelectedDoc] = useState<SourceDocument | null>(null);
@@ -690,7 +693,7 @@ const CreateModal: React.FC<{
           <div className="block">
             <span className="text-slate-600 dark:text-slate-300 text-sm">Customer</span>
             <CustomerAutocomplete
-              contacts={customers}
+              contacts={customerPickerContacts}
               selectedCustomer={selectedCustomer}
               onSelect={(customer) => {
                 setSelectedCustomer(customer);
@@ -787,6 +790,7 @@ const SalesReturnPage: React.FC<SalesReturnPageProps> = ({ initialMonth, initial
   const [selected, setSelected] = useState<SalesReturnRecord | null>(null);
   const [items, setItems] = useState<SalesReturnItem[]>([]);
   const [detailCustomers, setDetailCustomers] = useState<Contact[]>([]);
+  const detailCustomerPickerContacts = useMemo(() => detailCustomers.filter(isCustomerContact), [detailCustomers]);
   const [dateDraft, setDateDraft] = useState(localTodayYmd());
   const [savingDate, setSavingDate] = useState(false);
   const [headerDraft, setHeaderDraft] = useState<Record<string, string>>({});
@@ -1291,7 +1295,7 @@ const SalesReturnPage: React.FC<SalesReturnPageProps> = ({ initialMonth, initial
                   <input aria-label="Tracking No." readOnly={!isPending || !canEdit} value={headerDraft.tracking_no || ''} onChange={(e) => updateHeaderDraft('tracking_no', e.target.value)} className="h-[34px] rounded-[3px] border border-[#ccc] bg-[#eee] px-3" />
 
                   <label className="text-right font-['Oswald'] text-[16px] text-[#263f52]">Customer:</label>
-                  {isPending && canEdit ? <CustomerAutocomplete contacts={detailCustomers} selectedCustomer={selectedDetailCustomer} onSelect={(customer) => updateHeaderDraft('customer_id', customer.id)} placeholder="Search customer..." inputClassName="border-[#ccc]" /> : <input readOnly value={selected.customer_name || ''} className="h-[34px] rounded-[3px] border border-[#ccc] bg-[#eee] px-3" />}
+                  {isPending && canEdit ? <CustomerAutocomplete contacts={detailCustomerPickerContacts} selectedCustomer={selectedDetailCustomer} onSelect={(customer) => updateHeaderDraft('customer_id', customer.id)} placeholder="Search customer..." inputClassName="border-[#ccc]" /> : <input readOnly value={selected.customer_name || ''} className="h-[34px] rounded-[3px] border border-[#ccc] bg-[#eee] px-3" />}
                   <label className="text-right font-['Oswald'] text-[16px] text-[#263f52]">Status:</label>
                   <span>{selected.lstatus || 'Pending'}</span>
                   <label className="text-right font-['Oswald'] text-[16px] text-[#263f52]">Remark:</label>
