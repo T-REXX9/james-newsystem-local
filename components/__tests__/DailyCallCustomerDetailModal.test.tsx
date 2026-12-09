@@ -46,6 +46,27 @@ const baseCustomer = {
 describe('DailyCallCustomerDetailModal', () => {
   afterEach(cleanup);
 
+  it('shows the owner call script for the customer list and color', () => {
+    render(
+      <DailyCallCustomerDetailModal
+        isOpen
+        customer={baseCustomer}
+        currentUser={null}
+        onClose={() => {}}
+        callScript={{ listKey: 'priority', colorKey: 'green', script: 'Good morning sir/madam!\nThank you po.', updatedAt: '', updatedByName: '' }}
+      />
+    );
+
+    const panel = screen.getByTestId('customer-detail-call-script');
+    expect(panel).toHaveTextContent('Priority List · Green (bought this month)');
+    expect(panel).toHaveTextContent('Good morning sir/madam!');
+  });
+
+  it('hides the call script panel when no script is set', () => {
+    render(<DailyCallCustomerDetailModal isOpen customer={baseCustomer} currentUser={null} onClose={() => {}} callScript={null} />);
+    expect(screen.queryByTestId('customer-detail-call-script')).not.toBeInTheDocument();
+  });
+
   it('renders at the document level so dashboard scaling cannot shrink the popup', () => {
     render(
       <DailyCallCustomerDetailModal

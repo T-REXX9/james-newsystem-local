@@ -1,5 +1,5 @@
 import React, { Component, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, Award, BarChart3, ClipboardList, Clock3, Package, Table2, Target, Wallet, X } from 'lucide-react';
+import { ArrowUp, Award, BarChart3, ClipboardList, Clock3, MessageSquareText, Package, Table2, Target, Wallet, X } from 'lucide-react';
 import { VERIFIED_PROSPECT_POTENTIAL } from '../utils/dailyCallPotentialSales';
 import { matchesDailyCallMonitorBucket } from '../utils/dailyCallListCategory';
 import DailyCallMasterListView from './DailyCallMasterListView';
@@ -9,6 +9,7 @@ import { getSalesReportData } from '../services/salesReportService';
 import { DailyCallMasterCustomerRow, SalesReportData, UserProfile } from '../types';
 import { isMasterUserAccount, isMasterUserType, isSalesStaffAccount } from '../constants';
 import ApprovalRequestsView from './ApprovalRequestsView';
+import DailyCallScriptView from './DailyCallScriptView';
 import { fetchDailyCallMonthlyTarget, saveDailyCallMonthlyTarget } from '../services/dailyCallTargetService';
 
 interface OwnerDailyCallMonitoringUnifiedViewProps {
@@ -28,6 +29,24 @@ interface LocalErrorBoundaryState {
 const fromDate = '2025-10-01';
 const DEFAULT_MONTHLY_TARGET = 3_000_000;
 const DAILY_CALL_WORKSPACE_HISTORY_KEY = '__jamesDailyCallWorkspace';
+const DAILY_CALL_WORKSPACE_DEPTH_HISTORY_KEY = '__jamesDailyCallWorkspaceDepth';
+
+type DailyCallWorkspace = 'customers' | 'approvals' | 'scripts';
+
+const historyStateRecord = (state: unknown): Record<string, unknown> => (
+  state && typeof state === 'object' ? state as Record<string, unknown> : {}
+);
+
+/** Workspace stored on a history entry, and how many workspace entries sit above the Master List. */
+const readWorkspaceHistory = (state: unknown): { workspace: DailyCallWorkspace; depth: number } => {
+  const record = historyStateRecord(state);
+  const value = record[DAILY_CALL_WORKSPACE_HISTORY_KEY];
+  const workspace: DailyCallWorkspace = value === 'approvals' || value === 'scripts' ? value : 'customers';
+  if (workspace === 'customers') return { workspace, depth: 0 };
+  const depth = Number(record[DAILY_CALL_WORKSPACE_DEPTH_HISTORY_KEY]);
+  // Entries saved before depth was tracked held a single Customer Approvals entry.
+  return { workspace, depth: Number.isInteger(depth) && depth > 0 ? depth : 1 };
+};
 
 const peso = new Intl.NumberFormat('en-PH', {
   style: 'currency',
@@ -208,12 +227,8 @@ class LocalErrorBoundary extends Component<LocalErrorBoundaryProps, LocalErrorBo
 }
 
 const OwnerDailyCallMonitoringUnifiedView: React.FC<OwnerDailyCallMonitoringUnifiedViewProps> = ({ currentUser, initialContactId, initialActivityRef }) => {
-  const [activeWorkspace, setActiveWorkspace] = useState<'customers' | 'approvals'>(() => {
-    const state = window.history.state as { [DAILY_CALL_WORKSPACE_HISTORY_KEY]?: string } | null;
-    return state?.[DAILY_CALL_WORKSPACE_HISTORY_KEY] === 'approvals' ? 'approvals' : 'customers';
-  });
-  const ownsApprovalsHistoryEntry = useRef(activeWorkspace === 'approvals');
   const canReviewCustomerRequests = isMasterUserAccount(currentUser);
+  const [activeWorkspace, setActiveWorkspace] = useState<DailyCallWorkspace>(() => readWorkspaceHistory(window.history.state).workspace);
   const canEditMonthlyTarget = isMasterUserType(currentUser);
   const showCompanySummary = !isSalesStaffAccount(currentUser);
   const [summary, setSummary] = useState({ current: 0, listSales: 0, unclassifiedSales: 0, totalPotential: 0 });
@@ -267,41 +282,33 @@ const OwnerDailyCallMonitoringUnifiedView: React.FC<OwnerDailyCallMonitoringUnif
     }
   };
 
-  const openApprovalsWorkspace = () => {
-    if (activeWorkspace === 'approvals') return;
-    const state = window.history.state && typeof window.history.state === 'object'
-      ? window.history.state as Record<string, unknown>
-      : {};
+  const openWorkspace = (workspace: Exclude<DailyCallWorkspace, 'customers'>) => {
+    if (activeWorkspace === workspace) return;
+    const state = historyStateRecord(window.history.state);
+    const { depth } = readWorkspaceHistory(state);
     window.history.pushState(
-      { ...state, [DAILY_CALL_WORKSPACE_HISTORY_KEY]: 'approvals' },
+      { ...state, [DAILY_CALL_WORKSPACE_HISTORY_KEY]: workspace, [DAILY_CALL_WORKSPACE_DEPTH_HISTORY_KEY]: depth + 1 },
       '',
       window.location.href,
     );
-    ownsApprovalsHistoryEntry.current = true;
-    setActiveWorkspace('approvals');
+    setActiveWorkspace(workspace);
   };
 
   const openMasterListWorkspace = () => {
     if (activeWorkspace === 'customers') return;
-    const state = window.history.state && typeof window.history.state === 'object'
-      ? window.history.state as Record<string, unknown>
-      : {};
-    if (ownsApprovalsHistoryEntry.current && state[DAILY_CALL_WORKSPACE_HISTORY_KEY] === 'approvals') {
-      window.history.back();
+    const { workspace, depth } = readWorkspaceHistory(window.history.state);
+    if (workspace !== 'customers' && depth > 0) {
+      // Consume only the workspace entries this view pushed; popstate restores the Master List.
+      window.history.go(-depth);
       return;
     }
-    ownsApprovalsHistoryEntry.current = false;
     setActiveWorkspace('customers');
   };
 
   useEffect(() => {
     const syncWorkspaceWithHistory = (event: PopStateEvent) => {
-      const state = event.state && typeof event.state === 'object'
-        ? event.state as Record<string, unknown>
-        : {};
-      const isApprovalEntry = state[DAILY_CALL_WORKSPACE_HISTORY_KEY] === 'approvals';
-      ownsApprovalsHistoryEntry.current = isApprovalEntry;
-      setActiveWorkspace(isApprovalEntry && canReviewCustomerRequests ? 'approvals' : 'customers');
+      const { workspace } = readWorkspaceHistory(event.state);
+      setActiveWorkspace(workspace === 'approvals' && !canReviewCustomerRequests ? 'customers' : workspace);
     };
     window.addEventListener('popstate', syncWorkspaceWithHistory);
     return () => window.removeEventListener('popstate', syncWorkspaceWithHistory);
@@ -415,13 +422,23 @@ const OwnerDailyCallMonitoringUnifiedView: React.FC<OwnerDailyCallMonitoringUnif
                         id="daily-call-approvals-tab"
                         type="button"
                         aria-pressed={activeWorkspace === 'approvals'}
-                        onClick={openApprovalsWorkspace}
+                        onClick={() => openWorkspace('approvals')}
                         className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${activeWorkspace === 'approvals' ? 'bg-amber-600 text-white' : 'border border-amber-200 bg-white text-amber-800 hover:bg-amber-50 dark:border-amber-800 dark:bg-slate-900 dark:text-amber-300'}`}
                       >
                         <ClipboardList className="h-4 w-4" />
                         Customer Approvals
                       </button>
                     )}
+                    <button
+                      id="daily-call-scripts-tab"
+                      type="button"
+                      aria-pressed={activeWorkspace === 'scripts'}
+                      onClick={() => openWorkspace('scripts')}
+                      className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${activeWorkspace === 'scripts' ? 'bg-blue-700 text-white' : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'}`}
+                    >
+                      <MessageSquareText className="h-4 w-4" />
+                      Call Script
+                    </button>
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center justify-end gap-3">
@@ -510,6 +527,10 @@ const OwnerDailyCallMonitoringUnifiedView: React.FC<OwnerDailyCallMonitoringUnif
             {activeWorkspace === 'approvals' && canReviewCustomerRequests ? (
               <section className="h-full min-h-0 overflow-y-auto rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
                 <ApprovalRequestsView currentUser={currentUser} />
+              </section>
+            ) : activeWorkspace === 'scripts' ? (
+              <section className="h-full min-h-0 overflow-y-auto rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
+                <DailyCallScriptView canEdit={isMasterUserType(currentUser)} />
               </section>
             ) : (
               <section className="h-full min-h-0 overflow-hidden">

@@ -24,6 +24,10 @@ vi.mock('../ApprovalRequestsView', () => ({
   default: () => <div data-testid="customer-approvals-view">Customer Approval Requests</div>,
 }));
 
+vi.mock('../DailyCallScriptView', () => ({
+  default: ({ canEdit }: { canEdit: boolean }) => <div data-testid="call-script-view">Call Script View {canEdit ? 'editable' : 'read-only'}</div>,
+}));
+
 vi.mock('../../services/dailyCallMonitoringService', () => ({
   fetchDailyCallMasterList: (...args: unknown[]) => fetchDailyCallMasterListMock(...args),
   fetchDailyCallSalesColorBreakdown: (...args: unknown[]) => fetchDailyCallSalesColorBreakdownMock(...args),
@@ -79,6 +83,39 @@ describe('OwnerDailyCallMonitoringUnifiedView', () => {
 
     expect(await screen.findByTestId('customer-approvals-view')).toBeInTheDocument();
     expect(screen.queryByTestId('master-list-view')).not.toBeInTheDocument();
+  });
+
+  it('lets sales agents open the call scripts read-only and return with browser Back', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState(null, '', window.location.href);
+    render(<OwnerDailyCallMonitoringUnifiedView currentUser={{ id: '2', email: 'agent@example.com', role: 'Sales Agent' }} />);
+
+    await user.click(screen.getByRole('button', { name: 'Call Script' }));
+    expect(await screen.findByTestId('call-script-view')).toHaveTextContent('read-only');
+    expect(screen.queryByTestId('master-list-view')).not.toBeInTheDocument();
+
+    window.history.back();
+    expect(await screen.findByTestId('master-list-view')).toBeInTheDocument();
+  });
+
+  it('returns from Call Script to the Master List after visiting Customer Approvals', async () => {
+    const user = userEvent.setup();
+    getSalesReportDataMock.mockResolvedValue({ summary: { grandTotal: { total: 0 } } });
+    window.history.replaceState(null, '', window.location.href);
+    render(<OwnerDailyCallMonitoringUnifiedView currentUser={{ id: '1', role: 'Owner', user_type: '1' } as any} />);
+
+    await user.click(screen.getByRole('button', { name: 'Customer Approvals' }));
+    await user.click(screen.getByRole('button', { name: 'Call Script' }));
+    expect(await screen.findByTestId('call-script-view')).toHaveTextContent('editable');
+
+    window.history.back();
+    expect(await screen.findByTestId('customer-approvals-view')).toBeInTheDocument();
+    window.history.forward();
+    expect(await screen.findByTestId('call-script-view')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Master List' }));
+    expect(await screen.findByTestId('master-list-view')).toBeInTheDocument();
+    expect(window.history.state?.__jamesDailyCallWorkspace).toBeUndefined();
   });
 
   it('does not render the removed owner workspace toolbar', () => {

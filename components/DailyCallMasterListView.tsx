@@ -47,6 +47,8 @@ import { getUserFacingErrorMessage } from '../services/localApiAuth';
 import AddContactModal from './AddContactModal';
 import ModuleRecordAction from './ModuleRecordAction';
 import DailyCallCustomerDetailModal from './DailyCallCustomerDetailModal';
+import { DailyCallScript, dailyCallScriptSlotKey, fetchDailyCallScripts } from '../services/dailyCallScriptService';
+import { resolveDailyCallScriptSlot } from '../utils/dailyCallScriptSlot';
 import DailyCallSalesColorBreakdown from './DailyCallSalesColorBreakdown';
 import CustomerSalesReportChat from './CustomerSalesReportChat';
 import SearchableSelect from './SearchableSelect';
@@ -514,6 +516,7 @@ interface DailyCallMasterListViewProps {
 const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ currentUser, initialContactId, initialActivityRef }) => {
   const { addToast } = useToast();
   const { notes: listNotes, saveNote: saveListNote } = useDailyCallListNotes();
+  const [callScripts, setCallScripts] = useState<Record<string, DailyCallScript>>({});
   const bookmarkAgentId = isSalesStaffAccount(currentUser) ? currentUser?.id : undefined;
   const [bookmark, setBookmark] = useState<{ agentId: string; contactId: string | null }>();
   const [savingBookmark, setSavingBookmark] = useState(false);
@@ -979,6 +982,23 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
   }, [linkedDetailKey]);
   const activeLinkedCustomer = linkedDetailKey !== dismissedLinkedDetail ? linkedCustomer : undefined;
   const linkedDetailCustomer = useMemo(() => activeLinkedCustomer && masterRowFallback(activeLinkedCustomer), [activeLinkedCustomer]);
+  const detailMasterRow = activeLinkedCustomer || selectedMasterRow;
+  const detailMasterRowId = detailMasterRow?.id;
+
+  useEffect(() => {
+    if (!detailMasterRowId) return;
+    let isMounted = true;
+    // Reload on each open so staff see the owner's latest script without a page refresh.
+    fetchDailyCallScripts()
+      .then((loaded) => { if (isMounted) setCallScripts(loaded); })
+      .catch(() => { /* Scripts are supplementary; the customer detail still works without them. */ });
+    return () => { isMounted = false; };
+  }, [detailMasterRowId]);
+
+  const detailCallScript = useMemo(() => {
+    const slot = detailMasterRow ? resolveDailyCallScriptSlot(detailMasterRow) : null;
+    return slot ? callScripts[dailyCallScriptSlotKey(slot.listKey, slot.colorKey)] ?? null : null;
+  }, [callScripts, detailMasterRow]);
 
   useEffect(() => {
     rowsRef.current = rows;
@@ -3129,6 +3149,7 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
         isOpen={Boolean(linkedDetailCustomer || selectedCustomer)}
         customer={linkedDetailCustomer || selectedCustomer}
         currentUser={currentUser || null}
+        callScript={detailCallScript}
         initialTab={activeLinkedCustomer ? 'sales-report' : detailInitialTab}
         initialActivityRef={activeLinkedCustomer ? initialActivityRef : undefined}
         viewOnlyDoNotContact={activeLinkedCustomer

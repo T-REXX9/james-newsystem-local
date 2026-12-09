@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ClipboardList, X } from 'lucide-react';
+import { ClipboardList, MessageSquareText, X } from 'lucide-react';
 import { DailyCallCustomerRow, UserProfile, VipTierConfig } from '../types';
 import DailyCallCustomerDetailExpansion from './DailyCallCustomerDetailExpansion';
 import CustomerStarIndicator from './CustomerStarIndicator';
@@ -9,6 +9,8 @@ import { DEFAULT_VIP_TIER_CONFIG } from '../utils/vipTierConfig';
 import { getVipTierConfig } from '../services/vipTierSettingsService';
 import { DO_NOT_CONTACT_LABEL } from '../utils/dailyCallBlockedCustomer';
 import type { DetailTabId } from './DailyCallCustomerDetailExpansion';
+import type { DailyCallScript } from '../services/dailyCallScriptService';
+import { DAILY_CALL_SCRIPT_COLOR_LABELS, DAILY_CALL_SCRIPT_LIST_LABELS, DAILY_CALL_SCRIPT_SWATCHES } from '../utils/dailyCallScriptSlot';
 
 interface DailyCallCustomerDetailModalProps {
   isOpen: boolean;
@@ -19,6 +21,8 @@ interface DailyCallCustomerDetailModalProps {
   initialTab?: DetailTabId;
   initialActivityRef?: string;
   viewOnlyDoNotContact?: boolean;
+  /** The owner's call script for this customer's list and color, if one is set. */
+  callScript?: DailyCallScript | null;
 }
 
 const focusableSelector =
@@ -34,6 +38,7 @@ const DailyCallCustomerDetailModal: React.FC<DailyCallCustomerDetailModalProps> 
   initialTab = 'overview',
   initialActivityRef,
   viewOnlyDoNotContact = false,
+  callScript = null,
 }) => {
   const modalRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -147,6 +152,20 @@ const DailyCallCustomerDetailModal: React.FC<DailyCallCustomerDetailModalProps> 
             <div className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-800">
               {DO_NOT_CONTACT_LABEL} — view only. Contact and sales inquiry actions are disabled.
             </div>
+          )}
+          {callScript?.script.trim() && (
+            <details open data-testid="customer-detail-call-script" className="mb-3 rounded-lg border border-blue-200 bg-blue-50/70 px-3 py-2 dark:border-blue-900 dark:bg-blue-950/40">
+              <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-1 rounded text-xs font-bold uppercase tracking-wide text-blue-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-100 [&::-webkit-details-marker]:hidden">
+                <MessageSquareText className="h-4 w-4 shrink-0" aria-hidden="true" />
+                Call script
+                <span className="inline-flex items-center gap-1.5 font-semibold normal-case tracking-normal text-blue-800 dark:text-blue-200">
+                  <span className={`h-3 w-3 shrink-0 rounded ${DAILY_CALL_SCRIPT_SWATCHES[callScript.colorKey]}`} aria-hidden="true" />
+                  {DAILY_CALL_SCRIPT_LIST_LABELS[callScript.listKey]}
+                  {callScript.colorKey !== 'all' && ` · ${DAILY_CALL_SCRIPT_COLOR_LABELS[callScript.colorKey].label} (${DAILY_CALL_SCRIPT_COLOR_LABELS[callScript.colorKey].note.toLowerCase()})`}
+                </span>
+              </summary>
+              <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-900 dark:text-slate-100">{callScript.script.trim()}</p>
+            </details>
           )}
           <DailyCallCustomerDetailExpansion
             customer={customer}
