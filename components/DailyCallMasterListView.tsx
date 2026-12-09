@@ -466,6 +466,45 @@ const trendDetails = (row: DailyCallMasterCustomerRow) => {
   return { Icon: ArrowDown, label: `${Math.round(Math.abs(trend))}% vs last 3 months`, className: 'text-rose-600' };
 };
 
+type RowActionTone = 'primary' | 'neutral' | 'success' | 'warning' | 'danger' | 'dangerActive';
+
+const ROW_ACTION_TONE_CLASSES: Record<RowActionTone, string> = {
+  primary: 'border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700 focus-visible:ring-emerald-500',
+  neutral: 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50 focus-visible:ring-blue-500',
+  success: 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 focus-visible:ring-emerald-500',
+  warning: 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 focus-visible:ring-amber-500',
+  danger: 'border-rose-200 bg-white text-rose-700 hover:bg-rose-50 focus-visible:ring-rose-500',
+  dangerActive: 'border-red-700 bg-red-700 text-white hover:bg-red-800 focus-visible:ring-red-500',
+};
+
+interface RowActionButtonProps {
+  label: string;
+  ariaLabel: string;
+  title: string;
+  icon: React.ReactNode;
+  tone: RowActionTone;
+  onClick: () => void;
+  disabled?: boolean;
+  busy?: boolean;
+  pressed?: boolean;
+}
+
+/** Labeled row action so each table action reads clearly without relying on hover titles. */
+const RowActionButton: React.FC<RowActionButtonProps> = ({ label, ariaLabel, title, icon, tone, onClick, disabled, busy, pressed }) => (
+  <button
+    type="button"
+    aria-label={ariaLabel}
+    aria-pressed={pressed}
+    title={title}
+    onClick={onClick}
+    disabled={disabled}
+    className={`inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded border px-1.5 text-[11px] font-semibold leading-none transition active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60 ${ROW_ACTION_TONE_CLASSES[tone]}`}
+  >
+    {busy ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" /> : icon}
+    <span>{label}</span>
+  </button>
+);
+
 interface DailyCallMasterListViewProps {
   currentUser?: UserProfile | null;
   initialContactId?: string;
@@ -522,6 +561,7 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
   const [doNotContactReasonOption, setDoNotContactReasonOption] = useState('');
   const [doNotContactCustomReason, setDoNotContactCustomReason] = useState('');
   const [overrideReason, setOverrideReason] = useState('');
+  const [pendingRemoveBlacklistRow, setPendingRemoveBlacklistRow] = useState<DailyCallMasterCustomerRow | null>(null);
   const [pendingDoNotCallRow, setPendingDoNotCallRow] = useState<DailyCallMasterCustomerRow | null>(null);
   const [doNotCallReason, setDoNotCallReason] = useState('');
   const [doNotCallReasonOption, setDoNotCallReasonOption] = useState('');
@@ -1239,6 +1279,64 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
       setLoadingCustomerId(null);
     }
   }, [addToast, currentUser, loadRows, loadingCustomerId]);
+
+  const handleConfirmRemoveBlacklist = useCallback(async () => {
+    const row = pendingRemoveBlacklistRow;
+    if (!row || loadingCustomerId) return;
+    // Reverse what blacklisting changed: Bad debt back to Good, and rejected or
+    // blocked prospects back to their prospect status. Regular customers only
+    // get their debt type restored so their profile type is not overwritten.
+    const updates: Partial<Contact> = isProspectRow(row)
+      ? { status: isVerifiedByWorkflow(row) ? CustomerStatus.VERIFIED_PROSPECT : CustomerStatus.PROSPECTIVE, debtType: 'Good' }
+      : { debtType: 'Good', ...(Number(row.customerStatus) === DO_NOT_CONTACT_CUSTOMER_STATUS ? { status: CustomerStatus.ACTIVE } : {}) };
+    const note = `Removed from ${DO_NOT_CONTACT_LABEL}`;
+
+    setLoadingCustomerId(row.id);
+    try {
+      if (!isMasterUserAccount(currentUser)) {
+        await requestCustomerUpdate(row.id, { ...updates, comment: note });
+        addToast({ type: 'success', title: 'Change request submitted', description: `Removing ${row.shopName} from ${DO_NOT_CONTACT_LABEL} is waiting for Master User approval.` });
+        setPendingRemoveBlacklistRow(null);
+        return;
+      }
+      await updateContact(row.id, updates, currentUser?.id);
+      try {
+        await createCustomerLogForDailyCall({ contact_id: row.id, entry_type: 'Status', topic: 'Status', status: 'Blacklist Removed', note });
+        await sendSalesReportMessage({
+          contactId: row.id,
+          body: note,
+          senderName: currentUser?.full_name || currentUser?.email || 'Staff',
+        });
+      } catch {
+        addToast({ type: 'warning', title: 'Customer updated; history entry missing', description: 'The blacklist was removed, but the change could not be added to Call Report.' });
+      }
+      setRows((prev) => prev.map((item) => item.id === row.id
+        ? {
+            ...item,
+            debtType: 'Good',
+            ...(updates.status ? { customerStatus: isProspectRow(row) ? 3 : 1 } : {}),
+            ...(isProspectRow(row) && !isVerifiedByWorkflow(row) ? { verification: 'Unverified' } : {}),
+          }
+        : item));
+      invalidateDailyCallMasterListCache();
+      setPendingRemoveBlacklistRow(null);
+      addToast({ type: 'success', title: 'Blacklist removed', description: `${row.shopName} can be contacted again.` });
+      await loadRows(false, true);
+    } catch (error) {
+      addToast({ type: 'error', title: 'Unable to remove blacklist', description: getUserFacingErrorMessage(error, 'Please try again.') });
+    } finally {
+      setLoadingCustomerId(null);
+    }
+  }, [addToast, currentUser, loadRows, loadingCustomerId, pendingRemoveBlacklistRow]);
+
+  useEffect(() => {
+    if (!pendingRemoveBlacklistRow) return undefined;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !loadingCustomerId) setPendingRemoveBlacklistRow(null);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [loadingCustomerId, pendingRemoveBlacklistRow]);
 
   useEffect(() => {
     // Sales totals must not be rendered from an in-memory list from a
@@ -2340,6 +2438,15 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
                   {!showingUnverifiedSubmissions && visibleRows.map((row, index) => {
                     const rowBlocked = isBlockedDailyCallMasterRow(row);
                     const viewOnlyRow = activeCategory.id === 'blocked' || rowBlocked || Boolean(row.dataIntegrityException);
+                    const rowBusy = loadingCustomerId === row.id;
+                    const canToggleDoNotCall = isMasterUserType(currentUser) && !row.dataIntegrityException;
+                    const canEditProspect = activeCategory.id === 'unverified' && canDirectlyEditUnverifiedProspect(currentUser, row)
+                      && isProspectRow(row) && !isVerifiedByWorkflow(row) && !viewOnlyRow;
+                    const canVerifyProspect = activeCategory.id === 'unverified' && showMasterActions && isProspectRow(row) && !isVerifiedByWorkflow(row);
+                    const canUndoOverride = !viewOnlyRow && canEditCustomerDatabase && isMasterUserType(currentUser)
+                      && activeCategory.id === 'recovery' && Boolean(row.isOverridden);
+                    const canBlacklist = !viewOnlyRow && canEditCustomerDatabase;
+                    const canRemoveBlacklist = rowBlocked && !row.dataIntegrityException && canEditCustomerDatabase;
                     const isBookmarked = row.id === bookmarkedContactId;
                     const highlight = purchaseHighlight(row);
                     const vip = vipDetails(row, vipConfig);
@@ -2516,119 +2623,113 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
                           {isVerifiedByWorkflow(row) ? (row.verifiedBy || 'Verification recorded') : '—'}
                         </td>
                         <td className="w-[240px] px-2 py-2.5">
-                          <div className="flex w-full flex-wrap items-center justify-center gap-1.5">
-                            {isMasterUserType(currentUser) && !row.dataIntegrityException && (
-                              <button
-                                type="button"
-                                aria-label={`${row.doNotContact ? 'Remove' : 'Mark'} ${row.shopName} Do Not Call`}
-                                aria-pressed={Boolean(row.doNotContact)}
-                                title={row.doNotContact ? 'Remove Do Not Call mark' : 'Mark Do Not Call'}
-                                onClick={() => void handleToggleDoNotCall(row)}
-                                disabled={savingDoNotCallId === row.id}
-                                className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-1 disabled:cursor-wait disabled:opacity-60 ${row.doNotContact ? 'border-red-600 bg-red-700 text-white hover:bg-red-800' : 'border-red-300 bg-red-50 text-red-700 hover:bg-red-100'}`}
-                              >
-                                {savingDoNotCallId === row.id ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <PersonOffIcon className="h-4 w-4" aria-hidden="true" />}
-                              </button>
-                            )}
-                            <div className="contents">
-                              {activeCategory.id === 'unverified' && canDirectlyEditUnverifiedProspect(currentUser, row)
-                                && isProspectRow(row)
-                                && !isVerifiedByWorkflow(row)
-                                && !viewOnlyRow && (
-                                <button
-                                type="button"
-                                aria-label={`Edit ${row.shopName}`}
-                                title={`Edit ${row.shopName}`}
-                                onClick={() => void handleEditUnverifiedProspect(row)}
-                                disabled={loadingCustomerId === row.id || loadingProspectEdit}
-                                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-blue-200 text-blue-600 transition hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 disabled:opacity-60"
-                              >
-                                {loadingProspectEdit ? <Loader2 className="h-4 w-4 animate-spin" /> : <EditIcon className="h-4 w-4" aria-hidden="true" />}
-                              </button>
-                              )}
-                              {activeCategory.id === 'unverified' && showMasterActions && isProspectRow(row)
-                                && !isVerifiedByWorkflow(row) && (
-                                <><button
-                                type="button"
-                                aria-label={`Verify prospect for ${row.shopName}`}
-                                title={`Verify ${row.shopName} prospect`}
-                                onClick={() => void handleVerifyExistingProspect(row)}
-                                disabled={loadingCustomerId === row.id}
-                                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-emerald-300 bg-emerald-50 text-emerald-800 transition hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-1 disabled:cursor-wait disabled:opacity-60"
-                              >
-                                {loadingCustomerId === row.id
-                                  ? <Loader2 className="h-4 w-4 animate-spin" />
-                                  : <VerifiedUserIcon className="h-4 w-4" aria-hidden="true" />}
-                              </button>
-                              </>
-                              )}
+                          <div className="flex w-full flex-col items-center gap-1">
+                            <div className="flex flex-wrap items-center justify-center gap-1" role="group" aria-label={`Main actions for ${row.shopName}`}>
                               {viewOnlyRow ? (
-                                <button
-                                type="button"
-                                aria-label={`View ${row.shopName}`}
-                                title={`View-only record for ${row.shopName}`}
-                                onClick={() => openCustomerDetails(row, 'overview')}
-                                disabled={loadingCustomerId === row.id}
-                                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-red-200 text-red-600 transition hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-1 disabled:opacity-60"
-                              >
-                                <VisibilityIcon className="h-4 w-4" aria-hidden="true" />
-                              </button>
-                              ) : canEditCustomerDatabase ? (
-                                <>
-                                {isMasterUserType(currentUser) && activeCategory.id === 'recovery' && row.isOverridden ? (
-                                  <button
-                                    type="button"
-                                    aria-label={`Remove Recovery List override for ${row.shopName}`}
-                                    title={`Remove override for ${row.shopName}`}
-                                    onClick={() => void handleRemovePriorityListOverride(row)}
-                                    disabled={loadingCustomerId === row.id}
-                                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-amber-300 bg-amber-50 text-amber-800 transition hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-1 disabled:opacity-60"
-                                  >
-                                    {loadingCustomerId === row.id ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <RefreshCw className="h-4 w-4" aria-hidden="true" />}
-                                  </button>
-                                ) : null}
-                                <button
-                                  type="button"
-                                  aria-label={`Blacklist or reject ${row.shopName}`}
-                                  title={activeCategory.id === 'priority' && isMasterUserType(currentUser)
-                                    ? `Blacklist / Reject or Override to Recovery List: ${row.shopName}`
-                                    : `Blacklist / Reject ${row.shopName}`}
-                                  onClick={() => {
-                                    setPendingDoNotContactAction('blacklist');
-                                    setDoNotContactReasonOption('');
-                                    setDoNotContactCustomReason('');
-                                    setOverrideReason('');
-                                    setPendingDoNotContactRow(row);
-                                  }}
-                                  disabled={loadingCustomerId === row.id}
-                                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-rose-200 text-rose-600 transition hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-1 disabled:opacity-60"
-                                >
-                                  <BlockIcon className="h-4 w-4" aria-hidden="true" />
-                                </button>
-                                <button
-                                  type="button"
-                                  aria-label={`Call ${row.shopName}`}
-                                  title={`Open call details for ${row.shopName}`}
+                                <RowActionButton
+                                  label="View"
+                                  ariaLabel={`View ${row.shopName}`}
+                                  title={`View-only record for ${row.shopName}`}
+                                  icon={<VisibilityIcon className="!h-3 !w-3" aria-hidden="true" />}
+                                  tone="neutral"
                                   onClick={() => openCustomerDetails(row, 'overview')}
-                                  disabled={loadingCustomerId === row.id}
-                                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-emerald-200 text-emerald-600 transition hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-1 disabled:opacity-60"
-                                >
-                                  <CallIcon className="h-4 w-4" aria-hidden="true" />
-                                </button>
-                                </>
+                                  disabled={rowBusy}
+                                />
                               ) : (
-                                <button
-                                type="button"
-                                aria-label={`Call ${row.shopName}`}
-                                title={`Open call details for ${row.shopName}`}
-                                onClick={() => openCustomerDetails(row, 'overview')}
-                                disabled={loadingCustomerId === row.id}
-                                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-emerald-200 text-emerald-600 transition hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-1 disabled:opacity-60"
-                              >
-                                <CallIcon className="h-4 w-4" aria-hidden="true" />
-                              </button>
+                                <RowActionButton
+                                  label="Call"
+                                  ariaLabel={`Call ${row.shopName}`}
+                                  title={`Open call details for ${row.shopName}`}
+                                  icon={<CallIcon className="!h-3 !w-3" aria-hidden="true" />}
+                                  tone="primary"
+                                  onClick={() => openCustomerDetails(row, 'overview')}
+                                  disabled={rowBusy}
+                                />
+                              )}
+                              {canEditProspect && (
+                                <RowActionButton
+                                  label="Edit"
+                                  ariaLabel={`Edit ${row.shopName}`}
+                                  title={`Edit ${row.shopName}`}
+                                  icon={<EditIcon className="!h-3 !w-3" aria-hidden="true" />}
+                                  tone="neutral"
+                                  onClick={() => void handleEditUnverifiedProspect(row)}
+                                  disabled={rowBusy || loadingProspectEdit}
+                                  busy={loadingProspectEdit}
+                                />
+                              )}
+                              {canVerifyProspect && (
+                                <RowActionButton
+                                  label="Verify"
+                                  ariaLabel={`Verify prospect for ${row.shopName}`}
+                                  title={`Verify ${row.shopName} prospect`}
+                                  icon={<VerifiedUserIcon className="!h-3 !w-3" aria-hidden="true" />}
+                                  tone="success"
+                                  onClick={() => void handleVerifyExistingProspect(row)}
+                                  disabled={rowBusy}
+                                  busy={rowBusy}
+                                />
+                              )}
+                              {canUndoOverride && (
+                                <RowActionButton
+                                  label="Undo override"
+                                  ariaLabel={`Remove Recovery List override for ${row.shopName}`}
+                                  title={`Remove override for ${row.shopName}`}
+                                  icon={<RefreshCw className="h-3 w-3" aria-hidden="true" />}
+                                  tone="warning"
+                                  onClick={() => void handleRemovePriorityListOverride(row)}
+                                  disabled={rowBusy}
+                                  busy={rowBusy}
+                                />
                               )}
                             </div>
+                            {(canToggleDoNotCall || canBlacklist || canRemoveBlacklist) && (
+                              <div className="flex flex-wrap items-center justify-center gap-1" role="group" aria-label={`Contact restrictions for ${row.shopName}`}>
+                                {canRemoveBlacklist && (
+                                  <RowActionButton
+                                    label="Remove blacklist"
+                                    ariaLabel={`Remove ${row.shopName} from ${DO_NOT_CONTACT_LABEL}`}
+                                    title={`Remove ${row.shopName} from ${DO_NOT_CONTACT_LABEL} so it can be contacted again`}
+                                    icon={<UserRoundCheck className="h-3 w-3" aria-hidden="true" />}
+                                    tone="success"
+                                    onClick={() => setPendingRemoveBlacklistRow(row)}
+                                    disabled={rowBusy}
+                                  />
+                                )}
+                                {canToggleDoNotCall && (
+                                  <RowActionButton
+                                    label={row.doNotContact ? 'Undo Do Not Call' : 'Do Not Call'}
+                                    ariaLabel={`${row.doNotContact ? 'Remove' : 'Mark'} ${row.shopName} Do Not Call`}
+                                    title={row.doNotContact ? 'Remove Do Not Call mark' : 'Mark Do Not Call (stays in its list)'}
+                                    icon={<PersonOffIcon className="!h-3 !w-3" aria-hidden="true" />}
+                                    tone={row.doNotContact ? 'dangerActive' : 'danger'}
+                                    pressed={Boolean(row.doNotContact)}
+                                    onClick={() => void handleToggleDoNotCall(row)}
+                                    disabled={savingDoNotCallId === row.id}
+                                    busy={savingDoNotCallId === row.id}
+                                  />
+                                )}
+                                {canBlacklist && (
+                                  <RowActionButton
+                                    label="Blacklist"
+                                    ariaLabel={`Blacklist or reject ${row.shopName}`}
+                                    title={activeCategory.id === 'priority' && isMasterUserType(currentUser)
+                                      ? `Blacklist / Reject or Override to Recovery List: ${row.shopName}`
+                                      : `Blacklist / Reject ${row.shopName}`}
+                                    icon={<BlockIcon className="!h-3 !w-3" aria-hidden="true" />}
+                                    tone="danger"
+                                    onClick={() => {
+                                      setPendingDoNotContactAction('blacklist');
+                                      setDoNotContactReasonOption('');
+                                      setDoNotContactCustomReason('');
+                                      setOverrideReason('');
+                                      setPendingDoNotContactRow(row);
+                                    }}
+                                    disabled={rowBusy}
+                                  />
+                                )}
+                              </div>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -2777,6 +2878,49 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
               >
                 {loadingCustomerId === pendingDoNotContactRow.id && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 {pendingDoNotContactAction === 'override' ? 'Move to Recovery List' : 'Mark Do Not Contact'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {pendingRemoveBlacklistRow && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 px-4 py-6"
+          role="presentation"
+          onMouseDown={(event) => { if (event.target === event.currentTarget && !loadingCustomerId) setPendingRemoveBlacklistRow(null); }}
+        >
+          <div role="dialog" aria-modal="true" aria-labelledby="remove-blacklist-title" className="w-full max-w-md rounded-lg border border-slate-200 bg-white p-5 shadow-2xl">
+            <div className="flex items-start gap-3">
+              <div className="mt-0.5 rounded-full bg-emerald-50 p-2 text-emerald-700">
+                <UserRoundCheck className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <h2 id="remove-blacklist-title" className="text-base font-bold text-slate-950">Remove from {DO_NOT_CONTACT_LABEL}?</h2>
+                <p className="mt-2 break-words text-sm leading-6 text-slate-600">
+                  <span className="font-semibold text-slate-900">{pendingRemoveBlacklistRow.shopName}</span> will go back to its normal list and can be contacted again.
+                  {!isMasterUserAccount(currentUser) && ' This change needs Master User approval.'}
+                </p>
+              </div>
+            </div>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingRemoveBlacklistRow(null)}
+                disabled={loadingCustomerId === pendingRemoveBlacklistRow.id}
+                className="rounded-md border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-60"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                autoFocus
+                onClick={() => void handleConfirmRemoveBlacklist()}
+                disabled={loadingCustomerId === pendingRemoveBlacklistRow.id}
+                className="inline-flex items-center rounded-md bg-emerald-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 disabled:opacity-60"
+              >
+                {loadingCustomerId === pendingRemoveBlacklistRow.id && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
+                {isMasterUserAccount(currentUser) ? 'Remove blacklist' : 'Request removal'}
               </button>
             </div>
           </div>

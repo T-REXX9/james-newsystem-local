@@ -1785,6 +1785,41 @@ describe('DailyCallMasterListView', () => {
     expect(screen.queryByRole('button', { name: 'Blacklist or reject Blocked Shop' })).not.toBeInTheDocument();
   });
 
+  it('lets a master user quickly remove a customer from the blacklist', async () => {
+    vi.mocked(fetchDailyCallMasterList).mockResolvedValue({
+      meta: { fromDate: '2025-10-01', toDate: '2026-06-15', count: 1 },
+      items: [{
+        id: 'blocked-1',
+        shopName: 'Blocked Shop',
+        province: 'Manila',
+        city: 'Manila',
+        contactNumber: '0911',
+        assignedTo: 'Unassigned',
+        profileType: 'Old',
+        debtType: 'Bad',
+        lastPurchaseDate: 'May 1, 2026',
+        lastPurchaseDateRaw: '2026-05-01',
+        purchaseCount: 1,
+        currentMonthSales: 0,
+        daysSinceLastPurchase: 30,
+        monthsSinceLastPurchase: 1,
+        purchaseAgeGroup: 'two_weeks_to_one_month' as const,
+      }],
+    } as any);
+    vi.mocked(updateContact).mockResolvedValue({} as any);
+    const user = userEvent.setup();
+
+    render(<DailyCallMasterListView currentUser={masterUser} />);
+
+    await user.click(await screen.findByRole('button', { name: /Blacklisted\/Rejected \(1\)/i }));
+    await user.click(await screen.findByRole('button', { name: 'Remove Blocked Shop from Blacklisted/Rejected' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Remove from Blacklisted/Rejected?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Remove blacklist' }));
+
+    await waitFor(() => expect(updateContact).toHaveBeenCalledWith('blocked-1', { debtType: 'Good' }, masterUser.id));
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ type: 'success', title: 'Blacklist removed' }));
+  });
+
   it('does not show master do-not-contact controls when the master view is rendered without a master user', async () => {
     vi.mocked(fetchDailyCallMasterList).mockResolvedValue({
       meta: { fromDate: '2025-10-01', toDate: '2026-06-15', count: 1 },
