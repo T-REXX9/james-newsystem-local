@@ -85,17 +85,20 @@ describe('OwnerDailyCallMonitoringUnifiedView', () => {
     expect(screen.queryByTestId('master-list-view')).not.toBeInTheDocument();
   });
 
-  it('lets sales agents open the call scripts read-only and return with browser Back', async () => {
-    const user = userEvent.setup();
+  it('hides the Call Script tab from staff accounts', () => {
+    render(<OwnerDailyCallMonitoringUnifiedView currentUser={{ id: '2', email: 'agent@example.com', role: 'Sales Agent', user_type: '2' } as any} />);
+
+    expect(screen.queryByRole('button', { name: 'Call Script' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('master-list-view')).toBeInTheDocument();
+  });
+
+  it('keeps staff on the Master List when history points at the Call Script tab', () => {
+    window.history.replaceState({ __jamesDailyCallWorkspace: 'scripts', __jamesDailyCallWorkspaceDepth: 1 }, '', window.location.href);
+    render(<OwnerDailyCallMonitoringUnifiedView currentUser={{ id: '2', email: 'agent@example.com', role: 'Sales Agent', user_type: '2' } as any} />);
+
+    expect(screen.getByTestId('master-list-view')).toBeInTheDocument();
+    expect(screen.queryByTestId('call-script-view')).not.toBeInTheDocument();
     window.history.replaceState(null, '', window.location.href);
-    render(<OwnerDailyCallMonitoringUnifiedView currentUser={{ id: '2', email: 'agent@example.com', role: 'Sales Agent' }} />);
-
-    await user.click(screen.getByRole('button', { name: 'Call Script' }));
-    expect(await screen.findByTestId('call-script-view')).toHaveTextContent('read-only');
-    expect(screen.queryByTestId('master-list-view')).not.toBeInTheDocument();
-
-    window.history.back();
-    expect(await screen.findByTestId('master-list-view')).toBeInTheDocument();
   });
 
   it('returns from Call Script to the Master List after visiting Customer Approvals', async () => {

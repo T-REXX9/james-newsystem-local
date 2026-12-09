@@ -230,6 +230,8 @@ const OwnerDailyCallMonitoringUnifiedView: React.FC<OwnerDailyCallMonitoringUnif
   const canReviewCustomerRequests = isMasterUserAccount(currentUser);
   const [activeWorkspace, setActiveWorkspace] = useState<DailyCallWorkspace>(() => readWorkspaceHistory(window.history.state).workspace);
   const canEditMonthlyTarget = isMasterUserType(currentUser);
+  // Staff read scripts in the Customer Detail popup; only master users manage them here.
+  const canManageCallScripts = isMasterUserType(currentUser);
   const showCompanySummary = !isSalesStaffAccount(currentUser);
   const [summary, setSummary] = useState({ current: 0, listSales: 0, unclassifiedSales: 0, totalPotential: 0 });
   const [salesReport, setSalesReport] = useState<SalesReportData | null>(null);
@@ -308,11 +310,14 @@ const OwnerDailyCallMonitoringUnifiedView: React.FC<OwnerDailyCallMonitoringUnif
   useEffect(() => {
     const syncWorkspaceWithHistory = (event: PopStateEvent) => {
       const { workspace } = readWorkspaceHistory(event.state);
-      setActiveWorkspace(workspace === 'approvals' && !canReviewCustomerRequests ? 'customers' : workspace);
+      const isAllowed = workspace === 'approvals' ? canReviewCustomerRequests
+        : workspace === 'scripts' ? canManageCallScripts
+          : true;
+      setActiveWorkspace(isAllowed ? workspace : 'customers');
     };
     window.addEventListener('popstate', syncWorkspaceWithHistory);
     return () => window.removeEventListener('popstate', syncWorkspaceWithHistory);
-  }, [canReviewCustomerRequests]);
+  }, [canManageCallScripts, canReviewCustomerRequests]);
 
   useEffect(() => {
     if (!showCompanySummary) return;
@@ -429,16 +434,18 @@ const OwnerDailyCallMonitoringUnifiedView: React.FC<OwnerDailyCallMonitoringUnif
                         Customer Approvals
                       </button>
                     )}
-                    <button
-                      id="daily-call-scripts-tab"
-                      type="button"
-                      aria-pressed={activeWorkspace === 'scripts'}
-                      onClick={() => openWorkspace('scripts')}
-                      className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${activeWorkspace === 'scripts' ? 'bg-blue-700 text-white' : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'}`}
-                    >
-                      <MessageSquareText className="h-4 w-4" />
-                      Call Script
-                    </button>
+                    {canManageCallScripts && (
+                      <button
+                        id="daily-call-scripts-tab"
+                        type="button"
+                        aria-pressed={activeWorkspace === 'scripts'}
+                        onClick={() => openWorkspace('scripts')}
+                        className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${activeWorkspace === 'scripts' ? 'bg-blue-700 text-white' : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'}`}
+                      >
+                        <MessageSquareText className="h-4 w-4" />
+                        Call Script
+                      </button>
+                    )}
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center justify-end gap-3">
@@ -528,9 +535,9 @@ const OwnerDailyCallMonitoringUnifiedView: React.FC<OwnerDailyCallMonitoringUnif
               <section className="h-full min-h-0 overflow-y-auto rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
                 <ApprovalRequestsView currentUser={currentUser} />
               </section>
-            ) : activeWorkspace === 'scripts' ? (
+            ) : activeWorkspace === 'scripts' && canManageCallScripts ? (
               <section className="h-full min-h-0 overflow-y-auto rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
-                <DailyCallScriptView canEdit={isMasterUserType(currentUser)} />
+                <DailyCallScriptView canEdit />
               </section>
             ) : (
               <section className="h-full min-h-0 overflow-hidden">
