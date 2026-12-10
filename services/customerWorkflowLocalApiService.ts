@@ -18,6 +18,7 @@ export interface CustomerRequest {
   kind: 'customer_update' | 'discount' | 'duplicate_prospect';
   payload: Record<string, unknown>;
   status: 'pending' | 'approved' | 'rejected';
+  submitted_by?: string | number;
   submitted_by_name: string;
   submitted_at: string;
   reviewed_at: string | null;
@@ -93,6 +94,22 @@ const aggregateAllCustomerRequests = async (): Promise<CustomerRequest[]> => {
     });
   }
   return all;
+};
+export interface DuplicateProspectMatch {
+  sessionId: string;
+  company: string;
+  matchedFields: string[];
+}
+
+/** Existing customers a pending duplicate-prospect request may duplicate (Master User only). */
+export const fetchDuplicateProspectMatches = async (requestId: string): Promise<DuplicateProspectMatch[]> => {
+  requireSession();
+  const rows = await requestLocalApi<Record<string, unknown>[]>(`/customer-workflows/requests/${encodeURIComponent(requestId)}/duplicate-matches`);
+  return (Array.isArray(rows) ? rows : []).map((row) => ({
+    sessionId: String(row?.session_id ?? ''),
+    company: String(row?.company ?? ''),
+    matchedFields: Array.isArray(row?.matched_fields) ? row.matched_fields.map(String) : [],
+  })).filter((row) => row.sessionId);
 };
 export const createDiscountRequest = (request: { contact_id: string; discount_percentage: number; reason: string }) => {
   requireSession();

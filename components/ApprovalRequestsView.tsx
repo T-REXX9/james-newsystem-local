@@ -1,18 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     ClipboardList, RefreshCw, Search, CheckCircle2, XCircle, Clock3,
-    Building2, Tag, FileText, User, Loader2,
+    Building2, Tag, FileText, User, ChevronRight,
 } from 'lucide-react';
 import {
     CustomerRequest, fetchAllCustomerRequests, reviewCustomerRequest,
 } from '../services/customerWorkflowLocalApiService';
 import { Contact, DailyCallCustomerRow, UserProfile } from '../types';
 import { isMasterUserAccount } from '../constants';
-import { fetchContacts } from '../services/customerDatabaseLocalApiService';
+import { fetchContacts, fetchSalesAgents } from '../services/customerDatabaseLocalApiService';
 import { fetchCustomersForDailyCall } from '../services/dailyCallMonitoringService';
 import { toast } from 'sonner';
 import { formatDateTime } from '../utils/formatUtils';
 import DailyCallCustomerDetailModal from './DailyCallCustomerDetailModal';
+import { buildRequestDetails, type RequestDetailRow } from './approvalRequestDetails';
+import ApprovalRequestReviewModal from './ApprovalRequestReviewModal';
 import { isBlockedDailyCallCustomerRow } from '../utils/dailyCallBlockedCustomer';
 
 import { shouldSuppressAuthError } from '../services/localApiAuth';
@@ -32,23 +34,24 @@ const formatDate = (value?: string | null) => {
 };
 
 const APPROVAL_CUSTOMER_DETAIL_HISTORY_KEY = '__jamesApprovalCustomerDetail';
+const APPROVAL_REVIEW_HISTORY_KEY = '__jamesApprovalReview';
 
-const summarizePayload = (row: CustomerRequest): string => {
-    if (row.kind === 'discount') {
-        const pct = row.payload?.discount_percentage;
-        const reason = row.payload?.reason ? String(row.payload.reason) : '';
-        return `${typeof pct === 'number' ? pct : ''}% discount${reason ? ` — ${reason.slice(0, 80)}${reason.length > 80 ? '…' : ''}` : ''}`;
-    }
-    const entries = Object.entries(row.payload || {}).filter(([key]) => key !== 'notes');
-    if (!entries.length) {
-        const notes = row.payload?.notes;
-        return notes ? String(notes).slice(0, 120) : 'Customer update';
-    }
-    return entries
-        .slice(0, 3)
-        .map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : String(v ?? '')}`)
-        .join(' · ')
-        .slice(0, 160);
+interface ApprovalHistoryState {
+    [APPROVAL_CUSTOMER_DETAIL_HISTORY_KEY]?: { contactId?: string; requestId?: string };
+    [APPROVAL_REVIEW_HISTORY_KEY]?: { requestId?: string };
+    [key: string]: unknown;
+}
+
+const readHistoryState = (): ApprovalHistoryState => (
+    window.history.state && typeof window.history.state === 'object' ? window.history.state as ApprovalHistoryState : {}
+);
+
+/** One-line "what is this about" for a request card; the review modal has the full picture. */
+const cardSummary = (row: CustomerRequest, details: RequestDetailRow[]): string => {
+    const asked = details.filter((detail) => !detail.highlight);
+    if (row.kind === 'duplicate_prospect') return 'New prospect that resembles existing customers. Review to see the matches and match %.';
+    if (row.kind === 'discount') return asked.length ? `Requests ${asked.map((detail) => detail.value).join(' · ')}` : 'Discount request';
+    return asked.length ? `Changes: ${asked.map((detail) => detail.label).join(', ')}` : 'Customer update';
 };
 
 interface ApprovalRequestsViewProps {
@@ -69,6 +72,7 @@ export default function ApprovalRequestsView({
 
     const [rows, setRows] = useState<CustomerRequest[]>([]);
     const [contacts, setContacts] = useState<Map<string, Contact>>(new Map());
+    const [staffNames, setStaffNames] = useState<Map<string, string>>(new Map());
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
@@ -78,83 +82,119 @@ export default function ApprovalRequestsView({
     const [busyId, setBusyId] = useState('');
     const [selectedCustomer, setSelectedCustomer] = useState<DailyCallCustomerRow | null>(null);
     const [selectedApprovalRequest, setSelectedApprovalRequest] = useState<CustomerRequest | null>(null);
-    const dailyCallCustomersRef = useRef<DailyCallCustomerRow[] | null>(null);
-    const [loadingContactId, setLoadingContactId] = useState('');
+    const [reviewRequestId, setReviewRequestId] = useState('');
+    const [reviewCustomerRow, setReviewCustomerRow] = useState<DailyCallCustomerRow | null>(null);
+    const [loadingReviewCustomerRow, setLoadingReviewCustomerRow] = useState(false);
+    const dailyCallCustomersRef = useRef<Promise<DailyCallCustomerRow[]> | null>(null);
     const [notes, setNotes] = useState<Record<string, string>>({});
     const [refreshTick, setRefreshTick] = useState(0);
     const initialRequestHandled = useRef(false);
-    const ownsModalHistoryEntry = useRef(false);
 
-    const openCustomerDetails = useCallback(async (contactId: string, request: CustomerRequest) => {
-        setLoadingContactId(contactId);
+    // Sales and balance figures come from the Daily Call customer list; load it once, on demand.
+    const loadDailyCallCustomers = useCallback(() => {
+        if (!dailyCallCustomersRef.current) {
+            dailyCallCustomersRef.current = fetchCustomersForDailyCall({}).catch((err) => {
+                dailyCallCustomersRef.current = null;
+                throw err;
+            });
+        }
+        return dailyCallCustomersRef.current;
+    }, []);
+
+    const findDailyCallCustomer = useCallback(async (contactId: string) => (
+        (await loadDailyCallCustomers()).find((row) => String(row.id) === contactId) || null
+    ), [loadDailyCallCustomers]);
+
+    const loadReviewCustomerRow = useCallback((request: CustomerRequest) => {
+        setReviewCustomerRow(null);
+        if (request.kind === 'duplicate_prospect') return;
+        setLoadingReviewCustomerRow(true);
+        findDailyCallCustomer(String(request.contact_id))
+            .then((row) => setReviewCustomerRow(row))
+            .catch(() => setReviewCustomerRow(null))
+            .finally(() => setLoadingReviewCustomerRow(false));
+    }, [findDailyCallCustomer]);
+
+    const openReview = useCallback((request: CustomerRequest) => {
+        const historyState = readHistoryState();
+        if (historyState[APPROVAL_REVIEW_HISTORY_KEY]?.requestId !== String(request.id)) {
+            window.history.pushState(
+                { ...historyState, [APPROVAL_REVIEW_HISTORY_KEY]: { requestId: String(request.id) } },
+                '',
+                window.location.href,
+            );
+        }
+        setReviewRequestId(String(request.id));
+        loadReviewCustomerRow(request);
+    }, [loadReviewCustomerRow]);
+
+    const openCustomerDetails = useCallback(async (request: CustomerRequest) => {
         try {
-            if (!dailyCallCustomersRef.current) {
-                dailyCallCustomersRef.current = await fetchCustomersForDailyCall({});
-            }
-            const customer = dailyCallCustomersRef.current.find((row) => String(row.id) === contactId);
+            const customer = await findDailyCallCustomer(String(request.contact_id));
             if (!customer) {
                 toast.error('Customer details are unavailable.');
                 return;
             }
-            const historyState = window.history.state && typeof window.history.state === 'object'
-                ? window.history.state as Record<string, unknown>
-                : {};
-            if (!ownsModalHistoryEntry.current) {
+            const historyState = readHistoryState();
+            if (!historyState[APPROVAL_CUSTOMER_DETAIL_HISTORY_KEY]) {
                 window.history.pushState(
-                    { ...historyState, [APPROVAL_CUSTOMER_DETAIL_HISTORY_KEY]: { contactId, requestId: request.id } },
+                    { ...historyState, [APPROVAL_CUSTOMER_DETAIL_HISTORY_KEY]: { contactId: String(request.contact_id), requestId: String(request.id) } },
                     '',
                     window.location.href,
                 );
-                ownsModalHistoryEntry.current = true;
             }
             setSelectedCustomer(customer);
             setSelectedApprovalRequest(request);
         } catch (err) {
             toast.error(err instanceof Error ? err.message : 'Customer details are unavailable.');
-        } finally {
-            setLoadingContactId('');
         }
-    }, []);
+    }, [findDailyCallCustomer]);
 
-    const closeCustomerDetails = useCallback(() => {
-        if (ownsModalHistoryEntry.current) {
-            window.history.back();
-        } else {
-            setSelectedCustomer(null);
-            setSelectedApprovalRequest(null);
+    /** Closes the top `layers` modals, consuming only history entries this view pushed. */
+    const closeModals = useCallback((layers: 'profile' | 'all') => {
+        const historyState = readHistoryState();
+        const owned = (historyState[APPROVAL_CUSTOMER_DETAIL_HISTORY_KEY] ? 1 : 0)
+            + (layers === 'all' && historyState[APPROVAL_REVIEW_HISTORY_KEY] ? 1 : 0);
+        if (owned > 0) {
+            window.history.go(-owned);
+            return;
         }
+        setSelectedCustomer(null);
+        setSelectedApprovalRequest(null);
+        if (layers === 'all') setReviewRequestId('');
     }, []);
+    const closeCustomerDetails = useCallback(() => closeModals('profile'), [closeModals]);
+    const closeReview = useCallback(() => closeModals('all'), [closeModals]);
 
     useEffect(() => {
-        const syncCustomerModalWithHistory = (event: PopStateEvent) => {
+        const syncModalsWithHistory = (event: PopStateEvent) => {
             const historyState = event.state && typeof event.state === 'object'
-                ? event.state as Record<string, unknown>
+                ? event.state as ApprovalHistoryState
                 : {};
-            const detail = historyState[APPROVAL_CUSTOMER_DETAIL_HISTORY_KEY] as { contactId?: string } | undefined;
+            const reviewId = historyState[APPROVAL_REVIEW_HISTORY_KEY]?.requestId || '';
+            setReviewRequestId(reviewId);
+            const detail = historyState[APPROVAL_CUSTOMER_DETAIL_HISTORY_KEY];
             if (!detail?.contactId) {
-                ownsModalHistoryEntry.current = false;
                 setSelectedCustomer(null);
                 setSelectedApprovalRequest(null);
                 return;
             }
-            ownsModalHistoryEntry.current = true;
-            const customer = dailyCallCustomersRef.current?.find((row) => String(row.id) === detail.contactId);
-            if (customer) setSelectedCustomer(customer);
             const request = rows.find((row) => String(row.id) === String(detail.requestId));
             if (request) setSelectedApprovalRequest(request);
+            void findDailyCallCustomer(detail.contactId).then((customer) => { if (customer) setSelectedCustomer(customer); }).catch(() => undefined);
         };
-        window.addEventListener('popstate', syncCustomerModalWithHistory);
-        return () => window.removeEventListener('popstate', syncCustomerModalWithHistory);
-    }, [rows]);
+        window.addEventListener('popstate', syncModalsWithHistory);
+        return () => window.removeEventListener('popstate', syncModalsWithHistory);
+    }, [rows, findDailyCallCustomer]);
 
     useEffect(() => {
         if (!initialRequestId || initialRequestHandled.current) return;
         const request = rows.find((row) => String(row.id) === String(initialRequestId));
         if (request) {
             initialRequestHandled.current = true;
-            void openCustomerDetails(String(request.contact_id), request);
+            openReview(request);
         }
-    }, [initialRequestId, openCustomerDetails, rows]);
+    }, [initialRequestId, openReview, rows]);
 
     useEffect(() => {
         if (!visible) return;
@@ -183,6 +223,25 @@ export default function ApprovalRequestsView({
         return () => { active = false; };
     }, [visible, refreshTick]);
 
+    useEffect(() => {
+        if (!visible) return;
+        let active = true;
+        // Best-effort: agents with no customers yet can only be named from the staff list.
+        Promise.resolve()
+            .then(() => fetchSalesAgents())
+            .then((staff) => {
+                if (!active || !Array.isArray(staff)) return;
+                const map = new Map<string, string>();
+                staff.forEach((user) => {
+                    const name = String(user?.full_name || '').trim();
+                    if (user?.id && name) map.set(String(user.id), name);
+                });
+                setStaffNames(map);
+            })
+            .catch(() => { /* Fall back to names resolved from customer records. */ });
+        return () => { active = false; };
+    }, [visible]);
+
     const refresh = async () => {
         setRefreshing(true);
         try {
@@ -210,6 +269,23 @@ export default function ApprovalRequestsView({
         rejected: rows.filter((r) => r.status === 'rejected').length,
     }), [rows]);
 
+    // Requests store the agent's account ID; resolve it to the name customers already show.
+    const agentNames = useMemo(() => {
+        const map = new Map<string, string>(staffNames);
+        contacts.forEach((c) => {
+            const id = String(c.assignedAgentId || '').trim();
+            const name = String(c.salesman || c.assignedAgent || '').trim();
+            if (id && name && !map.has(id)) map.set(id, name);
+        });
+        return map;
+    }, [contacts, staffNames]);
+
+    const detailsById = useMemo(() => {
+        const map = new Map<string, RequestDetailRow[]>();
+        rows.forEach((r) => map.set(String(r.id), buildRequestDetails(r, contacts.get(String(r.contact_id)), agentNames)));
+        return map;
+    }, [rows, contacts, agentNames]);
+
     const filteredRows = useMemo(() => {
         const term = search.trim().toLowerCase();
         return rows
@@ -222,12 +298,12 @@ export default function ApprovalRequestsView({
                     contact?.name,
                     r.submitted_by_name,
                     r.kind,
-                    summarizePayload(r),
+                    ...(detailsById.get(String(r.id)) || []).map((d) => d.value),
                 ].filter(Boolean).join(' ').toLowerCase();
                 return haystack.includes(term);
             })
             .sort((a, b) => (b.submitted_at || '').localeCompare(a.submitted_at || ''));
-    }, [rows, statusFilter, search, contacts]);
+    }, [rows, statusFilter, search, contacts, detailsById]);
 
     const review = async (row: CustomerRequest, decision: 'approved' | 'rejected') => {
         if (!canApprove || reviewingRef.current || row.status !== 'pending') return;
@@ -243,8 +319,8 @@ export default function ApprovalRequestsView({
             toast.success(`Request ${decision === 'approved' ? 'approved' : 'rejected'}`);
             setRows(current => current.map(item => item.id === row.id ? { ...item, status: decision } : item));
             setRefreshTick((n) => n + 1);
-            if (String(selectedApprovalRequest?.id) === String(row.id)) {
-                closeCustomerDetails();
+            if (String(reviewRequestId) === String(row.id) || String(selectedApprovalRequest?.id) === String(row.id)) {
+                closeReview();
             }
         } catch (err) {
       if (shouldSuppressAuthError(err)) return;
@@ -282,6 +358,12 @@ export default function ApprovalRequestsView({
             </button>
         </>
     ) : null;
+
+    const reviewRequest = reviewRequestId ? rows.find((row) => String(row.id) === reviewRequestId) || null : null;
+    const requestCustomerLabel = (row: CustomerRequest) => {
+        const contact = contacts.get(String(row.contact_id));
+        return contact?.company || contact?.name || String(row.payload?.company || (row.kind === 'duplicate_prospect' ? 'Duplicate prospect' : `Customer #${row.contact_id}`));
+    };
 
     if (!visible) {
         return (
@@ -386,8 +468,7 @@ export default function ApprovalRequestsView({
                         const isDiscount = row.kind === 'discount';
                         const isDuplicateProspect = row.kind === 'duplicate_prospect';
                         const KindIcon = isDiscount ? Tag : FileText;
-                        const contact = contacts.get(String(row.contact_id));
-                        const customerLabel = contact?.company || contact?.name || String(row.payload?.company || (isDuplicateProspect ? 'Duplicate prospect' : `Customer #${row.contact_id}`));
+                        const customerLabel = requestCustomerLabel(row);
                         return (
                             <article
                                 key={row.id}
@@ -395,8 +476,8 @@ export default function ApprovalRequestsView({
                             >
                                 <button
                                     type="button"
-                                    aria-label={`View customer details for ${customerLabel}`}
-                                    onClick={() => void openCustomerDetails(String(row.contact_id), row)}
+                                    aria-label={`Review request for ${customerLabel}`}
+                                    onClick={() => openReview(row)}
                                     className="flex w-full flex-wrap items-start gap-3 p-4 text-left transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 dark:hover:bg-slate-800/60"
                                 >
                                     <div className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${status.bg}`}>
@@ -428,15 +509,22 @@ export default function ApprovalRequestsView({
                                             <span>{formatDate(row.submitted_at)}</span>
                                         </div>
 
-                                        <p className="mt-1.5 line-clamp-2 text-xs text-slate-600 dark:text-slate-300">
-                                            {summarizePayload(row)}
-                                        </p>
                                     </div>
 
-                                    {loadingContactId === String(row.contact_id)
-                                        ? <Loader2 className="h-4 w-4 shrink-0 animate-spin text-slate-400" />
-                                        : <Building2 className="h-4 w-4 shrink-0 text-slate-400" />}
+                                    <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 dark:border-blue-800 dark:bg-blue-900/20 dark:text-blue-300">
+                                        Review details
+                                        <ChevronRight className="h-3.5 w-3.5" />
+                                    </span>
                                 </button>
+
+                                <div className="space-y-1 border-t border-slate-100 px-4 py-2.5 text-sm dark:border-slate-800">
+                                    {(detailsById.get(String(row.id)) || []).filter((detail) => detail.highlight).map((detail) => (
+                                        <p key={detail.key} className="break-words text-amber-900 dark:text-amber-200">
+                                            <span className="font-semibold">{detail.label}: </span>{detail.value}
+                                        </p>
+                                    ))}
+                                    <p className="break-words text-slate-600 dark:text-slate-300">{cardSummary(row, detailsById.get(String(row.id)) || [])}</p>
+                                </div>
 
                                 {row.review_note && (
                                     <p className="border-t border-slate-100 px-4 py-2 text-xs text-slate-600 dark:border-slate-800 dark:text-slate-300">
@@ -478,6 +566,50 @@ export default function ApprovalRequestsView({
                         );
                     })}
                 </div>
+            )}
+            {reviewRequest && !selectedCustomer && (
+                <ApprovalRequestReviewModal
+                    request={reviewRequest}
+                    customerLabel={requestCustomerLabel(reviewRequest)}
+                    details={detailsById.get(String(reviewRequest.id)) || []}
+                    contact={contacts.get(String(reviewRequest.contact_id))}
+                    customerRow={reviewCustomerRow}
+                    loadingCustomerRow={loadingReviewCustomerRow}
+                    onClose={closeReview}
+                    onViewProfile={reviewRequest.kind === 'duplicate_prospect' ? undefined : () => void openCustomerDetails(reviewRequest)}
+                    renderActions={canApprove && reviewRequest.status === 'pending' ? (ready) => (
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                            <input
+                                maxLength={2000}
+                                aria-label="Review note"
+                                value={notes[String(reviewRequest.id)] || ''}
+                                onChange={(e) => setNotes((prev) => ({ ...prev, [String(reviewRequest.id)]: e.target.value }))}
+                                placeholder="Add a review note (optional)…"
+                                className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                            />
+                            <div className="flex shrink-0 gap-2">
+                                <button
+                                    type="button"
+                                    disabled={!ready || busyId === String(reviewRequest.id)}
+                                    onClick={() => void review(reviewRequest, 'approved')}
+                                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-emerald-700 disabled:opacity-50"
+                                >
+                                    <CheckCircle2 className="h-4 w-4" />
+                                    Approve
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={!ready || busyId === String(reviewRequest.id)}
+                                    onClick={() => void review(reviewRequest, 'rejected')}
+                                    className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-4 py-2 text-sm font-semibold text-rose-600 transition-colors hover:bg-rose-50 disabled:opacity-50 dark:border-rose-800 dark:bg-slate-900 dark:text-rose-300 dark:hover:bg-rose-900/20"
+                                >
+                                    <XCircle className="h-4 w-4" />
+                                    Reject
+                                </button>
+                            </div>
+                        </div>
+                    ) : undefined}
+                />
             )}
             <DailyCallCustomerDetailModal
                 isOpen={Boolean(selectedCustomer)}

@@ -1,17 +1,17 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ApprovalRequestsView from '../ApprovalRequestsView';
-import { fetchContacts } from '../../services/customerDatabaseLocalApiService';
+import { fetchContactById, fetchContacts, mapApiCustomerToContact } from '../../services/customerDatabaseLocalApiService';
 import CustomerHistoryTab from '../CustomerHistoryTab';
 import CustomerRequestsTab from '../CustomerRequestsTab';
-import { fetchAllCustomerRequests, fetchCustomerInquiries, fetchCustomerReturns, fetchCustomerRequests, reviewCustomerRequest, CustomerRequest } from '../../services/customerWorkflowLocalApiService';
+import { fetchAllCustomerRequests, fetchDuplicateProspectMatches, fetchCustomerInquiries, fetchCustomerReturns, fetchCustomerRequests, reviewCustomerRequest, CustomerRequest } from '../../services/customerWorkflowLocalApiService';
 import { fetchCustomersForDailyCall } from '../../services/dailyCallMonitoringService';
 import { CustomerStatus, type UserProfile } from '../../types';
 import { WORKFLOW_NAVIGATE_EVENT } from '../../utils/workflowNavigate';
-vi.mock('../../services/customerWorkflowLocalApiService', () => ({ fetchAllCustomerRequests: vi.fn(), fetchCustomerInquiries: vi.fn(), fetchCustomerReturns: vi.fn(), fetchCustomerRequests: vi.fn(), reviewCustomerRequest: vi.fn() }));
-vi.mock('../../services/customerDatabaseLocalApiService', () => ({ fetchContacts: vi.fn() }));
+vi.mock('../../services/customerWorkflowLocalApiService', () => ({ fetchAllCustomerRequests: vi.fn(), fetchCustomerInquiries: vi.fn(), fetchCustomerReturns: vi.fn(), fetchCustomerRequests: vi.fn(), reviewCustomerRequest: vi.fn(), fetchDuplicateProspectMatches: vi.fn() }));
+vi.mock('../../services/customerDatabaseLocalApiService', () => ({ fetchContacts: vi.fn(), fetchSalesAgents: vi.fn(), fetchContactById: vi.fn(), mapApiCustomerToContact: vi.fn() }));
 vi.mock('../../services/dailyCallMonitoringService', () => ({ fetchCustomersForDailyCall: vi.fn() }));
 vi.mock('../DailyCallCustomerDetailModal', () => ({
   default: ({ isOpen, footerActions }: { isOpen: boolean; footerActions?: React.ReactNode }) => isOpen ? <div role="dialog">{footerActions}</div> : null,
@@ -37,9 +37,10 @@ describe('customer workflow screens', () => {
     render(view === 'profile' ? <CustomerRequestsTab contactId="c1" currentUser={owner} /> : <ApprovalRequestsView currentUser={owner} />);
     const detailsButton = view === 'profile'
       ? await screen.findByRole('button', { name: 'Details' })
-      : await screen.findByRole('button', { name: /View customer details/ });
+      : await screen.findByRole('button', { name: /Review request for/ });
     fireEvent.click(detailsButton);
-    const approve = await screen.findByRole('button', { name: 'Approve' });
+    const scope = view === 'profile' ? screen : within(await screen.findByRole('dialog'));
+    const approve = await scope.findByRole('button', { name: 'Approve' });
     fireEvent.click(approve);
     fireEvent.click(approve);
     fireEvent.click(screen.getAllByRole('button', { name: 'Reject' })[0]);
@@ -49,6 +50,42 @@ describe('customer workflow screens', () => {
     fail(new Error('Request is already reviewed'));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument());
     expect(fetchRequests).toHaveBeenCalledTimes(2);
+  });
+  it('opens a customer update review showing current and requested values with the reason', async () => {
+    const user = userEvent.setup();
+    vi.mocked(fetchAllCustomerRequests).mockResolvedValue([
+      { ...pending, payload: { credit_limit: 50000, notes: 'Customer asked for higher limit' } },
+    ]);
+    vi.mocked(fetchContacts).mockResolvedValue([{ id: 'c1', company: 'Acme', creditLimit: 10000, contactPersons: [] } as never]);
+    vi.mocked(fetchCustomersForDailyCall).mockResolvedValue([]);
+    render(<ApprovalRequestsView currentUser={owner} />);
+    expect(await screen.findByText('Changes: Credit limit')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Review request for Acme' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('What will change')).toBeInTheDocument();
+    expect(within(dialog).getAllByText('10,000').length).toBeGreaterThanOrEqual(1);
+    expect(within(dialog).getByText('50,000')).toBeInTheDocument();
+    expect(within(dialog).getByText('Customer asked for higher limit')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Approve' })).toBeEnabled();
+  });
+  it('shows which existing customer a duplicate prospect matches and the match percentage', async () => {
+    const user = userEvent.setup();
+    const duplicate: CustomerRequest = { ...pending, id: 'r2', contact_id: 'pending-prospect-r2', kind: 'duplicate_prospect', payload: { company: 'Gideon Calibration Services', mobile: '0917 123 4567', address: 'Cebu City', duplicate_override_reason: 'Different branch', status: 3 } };
+    vi.mocked(fetchAllCustomerRequests).mockResolvedValue([duplicate]);
+    vi.mocked(fetchContacts).mockResolvedValue([]);
+    const person = (company: string, mobile: string, address: string) => ({ id: company, company, mobile, phone: '', address, city: '', province: '', tin: '', contactPersons: [] }) as never;
+    vi.mocked(mapApiCustomerToContact).mockReturnValue(person('Gideon Calibration Services', '0917 123 4567', 'Cebu City'));
+    vi.mocked(fetchDuplicateProspectMatches).mockResolvedValue([{ sessionId: 's1', company: 'GIDEON CALIBRATION SERVICES', matchedFields: ['company_exact', 'phone'] }]);
+    vi.mocked(fetchContactById).mockResolvedValue(person('GIDEON CALIBRATION SERVICES', '+63 917 123 4567', 'Cebu City'));
+    render(<ApprovalRequestsView currentUser={owner} />);
+    expect(await screen.findByText('Different branch')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Review request for Gideon Calibration Services' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText('100%')).toBeInTheDocument();
+    expect(within(dialog).getByText('Very likely the same customer')).toBeInTheDocument();
+    expect(within(dialog).getByText('Customer B · GIDEON CALIBRATION SERVICES')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Approve' })).toBeEnabled();
+    expect(fetchDuplicateProspectMatches).toHaveBeenCalledWith('r2');
   });
   it('distinguishes a failed history request from an empty database and supports retry', async () => {
     const user = userEvent.setup();

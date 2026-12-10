@@ -408,12 +408,12 @@ const CustomerDatabase: React.FC<{ initialStatus?: string; initialContactId?: st
           </div>
         }
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {(
               <div
                 role="tablist"
                 aria-label="Customer database view"
-                className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs font-semibold dark:border-slate-700 dark:bg-slate-900"
+                className="inline-flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1 text-sm font-semibold dark:border-slate-700 dark:bg-slate-900"
               >
                 {(['customers', 'prospects'] as const).map((tab) => {
                   const active = viewMode === 'customers' && listTab === tab;
@@ -427,13 +427,13 @@ const CustomerDatabase: React.FC<{ initialStatus?: string; initialContactId?: st
                         setViewMode('customers');
                         handleListTabChange(tab);
                       }}
-                      className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue ${
+                      className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue ${
                         active
                           ? 'bg-slate-900 text-white shadow-sm dark:bg-slate-700'
                           : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
                       }`}
                     >
-                      {tab === 'customers' ? <Users className="h-3.5 w-3.5" /> : <UserSearch className="h-3.5 w-3.5" />}
+                      {tab === 'customers' ? <Users className="h-4 w-4" /> : <UserSearch className="h-4 w-4" />}
                       {tab === 'customers' ? 'Customers' : 'Prospects'}
                       <span className={`font-mono tabular-nums ${active ? 'text-slate-300' : 'text-slate-400'}`}>
                         {tabCounts[tab].toLocaleString()}
@@ -446,13 +446,13 @@ const CustomerDatabase: React.FC<{ initialStatus?: string; initialContactId?: st
                   role="tab"
                   aria-selected={viewMode === 'approvals'}
                   onClick={() => setViewMode('approvals')}
-                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 transition-colors ${
+                  className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue ${
                     viewMode === 'approvals'
                       ? 'bg-blue-600 text-white shadow-sm'
                       : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
                   }`}
                 >
-                  <ClipboardList className="h-3.5 w-3.5" />
+                  <ClipboardList className="h-4 w-4" />
                   Customer Detail Update Requests
                 </button>}
               </div>

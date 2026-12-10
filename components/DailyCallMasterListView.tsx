@@ -1,4 +1,5 @@
 import { CUSTOMER_UPDATED_EVENT } from '../utils/customerWorkflowEvents';
+import DuplicateMatchComparison, { duplicateMatchLabel } from './DuplicateMatchComparison';
 import React, { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -389,65 +390,8 @@ const masterRowFallback = (row: DailyCallMasterCustomerRow): DailyCallCustomerRo
   dailyActivity: [],
 });
 
-/** Plain words for why a submitted prospect looks like an existing customer. */
-const DUPLICATE_MATCH_LABELS: Record<string, string> = {
-  company_exact: 'Same name',
-  company_similar: 'Similar name',
-  phone: 'Same phone',
-  address: 'Same address',
-  contact_person: 'Same contact person',
-  tin: 'Same TIN',
-};
-const duplicateMatchLabel = (field: string): string => DUPLICATE_MATCH_LABELS[field] || field.replace(/_/g, ' ');
 /** Lists where management can review duplicate submissions. */
 const DUPLICATE_SUBMISSION_CATEGORIES = new Set<string>(['unverified', 'priority', 'recovery']);
-
-const duplicateComparisonFields: Array<[string, (contact: Contact) => unknown]> = [
-  ['Company name', contact => contact.company],
-  ['Previous company name', contact => contact.pastName],
-  ['Customer since', contact => contact.customerSince],
-  ['Team', contact => contact.team],
-  ['Sales assignment', contact => contact.salesman || contact.assignedAgent],
-  ['Referred by', contact => contact.referBy],
-  ['Contact persons', contact => contact.contactPersons?.map(person => [person.name, person.position, person.telephone, person.mobile, person.email].filter(Boolean).join(' · ')).join('\n')],
-  ['Email', contact => contact.email],
-  ['Phone', contact => [contact.phone, contact.mobile].filter(Boolean).join(' · ')],
-  ['Address', contact => [contact.address, contact.city, contact.province].filter(Boolean).join(', ')],
-  ['Area', contact => contact.area],
-  ['Delivery addresses', contact => [contact.deliveryAddress, ...(contact.deliveryAddresses || [])].filter(Boolean).join('\n')],
-  ['TIN', contact => contact.tin],
-  ['Business line', contact => contact.businessLine],
-  ['Payment terms', contact => contact.terms],
-  ['Transaction type', contact => contact.transactionType],
-  ['VAT type', contact => contact.vatType],
-  ['VAT percentage', contact => contact.vatPercentage],
-  ['Price group', contact => contact.priceGroup],
-  ['Price code', contact => contact.priceCode],
-  ['Discount code', contact => contact.discountCode],
-  ['Credit limit', contact => contact.creditLimit],
-  ['Dealership terms', contact => contact.dealershipTerms],
-  ['Dealership since', contact => contact.dealershipSince],
-  ['Dealership quota', contact => contact.dealershipQuota],
-  ['Preferred brand', contact => contact.preferredBrand],
-  ['Ishinomoto dealer since', contact => contact.ishinomotoDealerSince],
-  ['Ishinomoto signage since', contact => contact.ishinomotoSignageSince],
-  ['Signage since', contact => contact.signageSince],
-  ['Customer code', contact => contact.codeText],
-  ['Customer code date', contact => contact.codeDate],
-  ['Status', contact => contact.status],
-  ['Verification', contact => contact.verification],
-  ['Customer status', contact => contact.customerStatus],
-  ['Debt type', contact => contact.debtType],
-  ['Hidden from lists', contact => contact.isHidden ? 'Yes' : 'No'],
-  ['Customer note', contact => contact.comment],
-  ['Recorded comments', contact => contact.comments?.map(comment => comment.text).join('\n')],
-  ['Duplicate override reason', contact => contact.duplicateOverrideReason],
-];
-
-const comparisonText = (value: unknown): string => {
-  if (value === null || value === undefined || String(value).trim() === '') return '—';
-  return String(value);
-};
 
 const vipDetails = (row: DailyCallMasterCustomerRow, config: VipTierConfig) => {
   const level = resolveVipDiscountLevel(row.lastMonthSales || 0, config);
@@ -3476,49 +3420,14 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
             <div className="min-h-0 space-y-5 overflow-y-auto p-4 sm:p-5">
               {loadingDuplicateComparison ? (
                 <div className="flex items-center justify-center gap-2 rounded-lg border border-slate-200 p-8 text-sm text-slate-600"><Loader2 className="h-4 w-4 animate-spin" /> Loading submitted and matching customer records…</div>
-              ) : duplicateComparisonSubmitted ? selectedDuplicateSubmission.conflictingCustomers.map((conflict, index) => {
-                const customer = duplicateComparisonCustomers[index] || null;
-                if (!customer) return (
-                  <p key={conflict.sessionId || index} className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Customer profile {index + 1} could not be loaded. {duplicateComparisonError}</p>
-                );
-                const normalized = (value: string) => value.trim().toLocaleLowerCase().replace(/\s+/g, ' ');
-                return (
-                  <section key={conflict.sessionId || `${conflict.company}-${index}`} className="overflow-hidden rounded-lg border border-slate-200">
-                    <div className="grid min-w-[760px] grid-cols-[minmax(0,1fr)_minmax(0,1fr)] border-b border-slate-200 bg-slate-50 text-sm font-bold text-slate-800">
-                      <div className="border-r border-slate-200 px-3 py-3">Customer A · {duplicateComparisonSubmitted.company || 'Submitted prospect'}</div>
-                      <div className="px-3 py-3">Customer B · {customer.company || `Possible match ${index + 1}`}</div>
-                    </div>
-                    <div className="overflow-x-auto">
-                    <div className="min-w-[760px]">
-                      {duplicateComparisonFields.map(([label, getValue]) => {
-                        const submitted = comparisonText(getValue(duplicateComparisonSubmitted));
-                        const existing = comparisonText(getValue(customer));
-                        const submittedMissing = submitted === '—';
-                        const existingMissing = existing === '—';
-                        const matches = !submittedMissing && !existingMissing && normalized(submitted) === normalized(existing);
-                        const comparisonLabel = submittedMissing && existingMissing
-                          ? 'Missing on both'
-                          : submittedMissing || existingMissing
-                            ? 'Missing on one side'
-                            : matches ? 'Same' : 'Different';
-                        return (
-                          <React.Fragment key={label}>
-                            <div className="grid grid-cols-[150px_minmax(0,1fr)_minmax(0,1fr)] border-b border-slate-100 text-sm last:border-b-0">
-                              <div className="border-r border-slate-100 bg-slate-50 px-3 py-2.5 text-xs font-semibold text-slate-600">{label}</div>
-                              <div className={`border-r border-slate-100 px-3 py-2.5 break-words ${matches ? 'font-semibold text-emerald-800' : 'text-slate-900'}`}>{submitted}</div>
-                              <div className={`px-3 py-2.5 break-words ${matches ? 'font-semibold text-emerald-800' : 'text-slate-900'}`}>
-                                <span>{existing}</span>
-                                <span className={`ml-2 inline-flex rounded px-1.5 py-0.5 align-middle text-[10px] font-bold ${matches ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>{comparisonLabel}</span>
-                              </div>
-                            </div>
-                          </React.Fragment>
-                        );
-                      })}
-                    </div></div>
-                    <p className="border-t border-slate-100 bg-slate-50 px-3 py-2 text-xs text-slate-600">Matched on: {conflict.matchedFields?.length ? conflict.matchedFields.map(duplicateMatchLabel).join(', ') : 'duplicate review rules'}.</p>
-                  </section>
-                );
-              }) : duplicateComparisonError ? (
+              ) : duplicateComparisonSubmitted ? (
+                <DuplicateMatchComparison
+                  submitted={duplicateComparisonSubmitted}
+                  candidates={selectedDuplicateSubmission.conflictingCustomers}
+                  customers={duplicateComparisonCustomers}
+                  error={duplicateComparisonError}
+                />
+              ) : duplicateComparisonError ? (
                 <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">{duplicateComparisonError}</p>
               ) : (
                 <p className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Customer details are unavailable for comparison. You can still review this submission below.</p>
