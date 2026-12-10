@@ -17,6 +17,7 @@ export type PurchaseHistoryRow = {
   source_refno: string;
   source_no: string;
   ldate: string;
+  ltax_type: string;
   created_at: string;
   litemcode: string;
   lpartno: string;
@@ -119,6 +120,10 @@ const resolveDateRange = (
     return { dateFrom: toYmd(first), dateTo: toYmd(last) };
   }
 
+  if (dateType === 'all') {
+    return { dateFrom: '2013-06-01', dateTo: today };
+  }
+
   return { dateFrom: null, dateTo: null };
 };
 
@@ -200,6 +205,7 @@ export const purchaseHistoryReportService = {
           source_refno: String(row?.source_refno || ''),
           source_no: String(row?.source_no || ''),
           ldate: String(row?.ldate || ''),
+          ltax_type: String(row?.ltax_type || ''),
           created_at: String(row?.created_at || ''),
           litemcode: String(row?.litemcode || ''),
           lpartno: String(row?.lpartno || ''),

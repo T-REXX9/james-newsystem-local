@@ -13,7 +13,7 @@ describe('purchaseHistoryReportService', () => {
     vi.restoreAllMocks();
   });
 
-  it('does not impose date bounds when all history is requested', async () => {
+  it('uses the legacy all-history date range when all history is requested', async () => {
     const fetchMock = vi.spyOn(global, 'fetch').mockResolvedValue({
       ok: true,
       json: () => Promise.resolve({ ok: true, data: { items: [], pagination: { page: 1, per_page: 50, has_more: false } } }),
@@ -22,7 +22,7 @@ describe('purchaseHistoryReportService', () => {
     await purchaseHistoryReportService.getReport({ customerId: 'customer-1', dateType: 'all' });
 
     const url = new URL(String(fetchMock.mock.calls[0]?.[0]), 'http://localhost');
-    expect(url.searchParams.has('date_from')).toBe(false);
-    expect(url.searchParams.has('date_to')).toBe(false);
+    expect(url.searchParams.get('date_from')).toBe('2013-06-01');
+    expect(url.searchParams.has('date_to')).toBe(true);
   });
 });
