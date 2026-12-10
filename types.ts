@@ -1356,6 +1356,9 @@ export interface SalesInquiry {
   replaced_by_refno?: string;
   replacement_of_inquiry_no?: string;
   replaced_by_inquiry_no?: string;
+  /** Case 183: why the inquiry did not push through (see utils/salesInquiryNoSaleReason). */
+  no_sale_reason?: string;
+  no_sale_reason_note?: string;
 }
 
 export interface InquiryReportFilters {

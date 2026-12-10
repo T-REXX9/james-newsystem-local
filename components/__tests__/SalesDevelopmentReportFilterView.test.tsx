@@ -63,6 +63,31 @@ describe('Sales Development Report record actions', () => {
     })));
   });
 
+  it('shows why an inquiry did not push through and lets staff search by it (case 183)', async () => {
+    reportDataMock.mockResolvedValue([
+      {
+        id: 'item-1', inquiry_id: 'inq-ref-1', inquiry_no: 'INQ-1', customer_company: 'Acme', sales_person: 'Melson',
+        sales_date: '2026-10-02', part_no: 'PART-1', item_code: 'ITEM-1', description: 'Sample item', qty: 2,
+        unit_price: 50, amount: 100, remark: 'OnStock', no_sale_reason: 'others', no_sale_reason_note: 'Bought elsewhere',
+      },
+      {
+        id: 'item-2', inquiry_id: 'inq-ref-2', inquiry_no: 'INQ-2', customer_company: 'Beta', sales_person: 'Melson',
+        sales_date: '2026-10-03', part_no: 'PART-2', item_code: 'ITEM-2', description: 'Other item', qty: 1,
+        unit_price: 40, amount: 40, remark: 'OnStock', no_sale_reason: 'price_high', no_sale_reason_note: '',
+      },
+    ]);
+    render(
+      <SalesDevelopmentReportDataView dateFrom="2026-10-01" dateTo="2026-10-05" reportCategory="not_purchase" onBack={vi.fn()} />,
+    );
+
+    expect(await screen.findByText('Others: Bought elsewhere')).toBeInTheDocument();
+    expect(screen.getByText('Price too high')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByPlaceholderText(/Search inquiry/i), { target: { value: 'price too high' } });
+    await waitFor(() => expect(screen.queryByText('INQ-1')).not.toBeInTheDocument());
+    expect(screen.getByText('INQ-2')).toBeInTheDocument();
+  });
+
   it('renders inquiry details without a recursive date-formatting crash', () => {
     render(
       <InquiryDetailsModal

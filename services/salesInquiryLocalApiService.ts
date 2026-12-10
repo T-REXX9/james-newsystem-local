@@ -116,6 +116,8 @@ const mapApiInquiry = (row: any): SalesInquiry => {
     replaced_by_refno: String(row?.replaced_by_refno || ''),
     replacement_of_inquiry_no: String(row?.replacement_of_inquiry_no || ''),
     replaced_by_inquiry_no: String(row?.replaced_by_inquiry_no || ''),
+    no_sale_reason: String(row?.no_sale_reason || ''),
+    no_sale_reason_note: String(row?.no_sale_reason_note || ''),
   };
 };
 
@@ -233,6 +235,20 @@ export const recheckSalesInquiryVipDiscount = async (id: string): Promise<SalesI
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ main_id: context.mainId, user_id: context.userId }),
+    }
+  );
+  return mapApiInquiry(updated);
+};
+
+/** Case 183: save or clear (empty reason) why the inquiry did not push through. */
+export const setSalesInquiryNoSaleReason = async (id: string, reason: string, note: string): Promise<SalesInquiry> => {
+  const context = getUserContext();
+  const updated = await requestApi(
+    `${API_BASE_URL}/sales-inquiries/${encodeURIComponent(id)}/no-sale-reason`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ main_id: context.mainId, user_id: context.userId, reason, note }),
     }
   );
   return mapApiInquiry(updated);

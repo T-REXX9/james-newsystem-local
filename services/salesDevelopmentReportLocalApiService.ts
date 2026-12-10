@@ -68,6 +68,8 @@ export const getSalesDevelopmentReportDataLocal = async (
       unit_price: toNumber(row?.unit_price),
       amount: toNumber(row?.amount),
       remark: String(row?.remark || ''),
+      no_sale_reason: String(row?.no_sale_reason || ''),
+      no_sale_reason_note: String(row?.no_sale_reason_note || ''),
     }));
   } catch (err) {
     console.error('Error fetching sales development report data (local API):', err);

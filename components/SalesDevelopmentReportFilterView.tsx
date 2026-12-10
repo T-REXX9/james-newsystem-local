@@ -20,6 +20,7 @@ import InquiryDetailsModal from './InquiryDetailsModal';
 import DemandSummaryModal from './DemandSummaryModal';
 import { formatDate as formatDisplayDate } from '../utils/formatUtils';
 import ModuleRecordLink from './ModuleRecordLink';
+import { formatNoSaleReason } from '../utils/salesInquiryNoSaleReason';
 
 interface SalesDevelopmentReportDataViewProps {
   dateFrom: string;
@@ -42,6 +43,8 @@ type InquiryRow = {
   unit_price: number;
   amount: number;
   remark: string;
+  no_sale_reason: string;
+  no_sale_reason_note: string;
 };
 
 type DemandSummaryRow = {
@@ -169,6 +172,7 @@ const SalesDevelopmentReportDataView: React.FC<SalesDevelopmentReportDataViewPro
             item.part_no,
             item.item_code,
             item.description,
+            formatNoSaleReason(item.no_sale_reason, item.no_sale_reason_note),
           ]
             .join(' ')
             .toLowerCase()
@@ -383,13 +387,14 @@ const SalesDevelopmentReportDataView: React.FC<SalesDevelopmentReportDataViewPro
                 <th className="px-6 py-3 text-left text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">Item</th>
                 <th className="px-6 py-3 text-right text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">Qty</th>
                 <th className="px-6 py-3 text-right text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">Amount</th>
+                <th className="px-6 py-3 text-left text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">Reason</th>
                 <th className="px-6 py-3 text-center text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200/60 dark:divide-slate-700/60">
               {filteredInquiries.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-6 py-10 text-center text-slate-500 dark:text-slate-400">
+                  <td colSpan={9} className="px-6 py-10 text-center text-slate-500 dark:text-slate-400">
                     No inquiries matched the current search and filters.
                   </td>
                 </tr>
@@ -439,6 +444,9 @@ const SalesDevelopmentReportDataView: React.FC<SalesDevelopmentReportDataViewPro
                       <span className="inline-flex rounded-lg bg-emerald-50 px-2 py-1 text-xs font-bold text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">
                         {formatCurrency(inquiry.amount)}
                       </span>
+                    </td>
+                    <td className="min-w-[140px] max-w-[220px] px-4 sm:px-6 py-2 align-top text-sm text-slate-700 [overflow-wrap:anywhere] dark:text-slate-300">
+                      {formatNoSaleReason(inquiry.no_sale_reason, inquiry.no_sale_reason_note) || <span className="text-slate-400 dark:text-slate-500">—</span>}
                     </td>
                     <td className="px-4 sm:px-6 py-2 text-center align-top">
                       <ModuleRecordLink

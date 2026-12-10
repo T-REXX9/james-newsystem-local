@@ -50,6 +50,8 @@ import CustomerAutocomplete from './CustomerAutocomplete';
 import SearchableSelect from './SearchableSelect';
 import SalesInquiryPrintPreview from './SalesInquiryPrintPreview';
 import StatusBadge from './StatusBadge';
+import SalesInquiryNoSaleReasonField from './SalesInquiryNoSaleReasonField';
+import { formatNoSaleReason } from '../utils/salesInquiryNoSaleReason';
 import CallCustomerButton from './CallCustomerButton';
 import { useToast } from './ToastProvider';
 import ValidationSummary from './ValidationSummary';
@@ -494,6 +496,13 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
     };
   }, [selectedCustomer?.id, selectedInquiry?.id]);
 
+  // Only the list row changes; updating selectedInquiry would re-hydrate the form and mark it dirty.
+  const handleNoSaleReasonSaved = useCallback((inquiry: SalesInquiry) => {
+    setInquiries((previous) => previous.map((entry) => entry.id === inquiry.id
+      ? { ...entry, no_sale_reason: inquiry.no_sale_reason, no_sale_reason_note: inquiry.no_sale_reason_note }
+      : entry));
+  }, []);
+
   const handleRecheckVipDiscount = async () => {
     const customerId = selectedCustomer?.id;
     const inquiryId = selectedInquiry?.id;
@@ -788,8 +797,13 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
     }).slice().sort(sortByLatestInquiry);
   }, [customerMap, dateFilterApplied, filterDay, filterMonth, filterYear, inquiries, debouncedSearch, statusFilter]);
 
-  // Generate initial inquiry number and preload data
+  // Generate initial inquiry number and preload data. A list update (e.g. after a
+  // VIP recheck or a no-sale reason save) must not overwrite the open saved inquiry's
+  // number, or leaving the page sees a fake change and re-saves it.
+  const viewingSavedInquiryRef = useRef(false);
+  viewingSavedInquiryRef.current = Boolean(selectedInquiry && !isCreatingNew);
   useEffect(() => {
+    if (viewingSavedInquiryRef.current) return;
     const newInquiryNo = generateInquiryNumber();
     setInquiryNo(newInquiryNo);
     setReferenceNo(newInquiryNo);
@@ -2032,7 +2046,7 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
                         {inquiry.created_by_name?.trim() || '—'}
                         {preparedTime && <div className="text-[11px] text-[#666]">{preparedTime}</div>}
                       </td>
-                      <td className="border border-[#d7d7d7] px-2 py-[9px] [overflow-wrap:anywhere]">{inquiry.status}{inquiry.replacement_of_inquiry_no && <div className="text-[11px] text-[#666]" title={`Copied from ${inquiry.replacement_of_inquiry_no}`}>Copy of {inquiry.replacement_of_inquiry_no}</div>}{inquiry.replaced_by_inquiry_no && <div className="text-[11px] text-[#666]" title={`Copied as ${inquiry.replaced_by_inquiry_no}`}>Copied as {inquiry.replaced_by_inquiry_no}</div>}</td>
+                      <td className="border border-[#d7d7d7] px-2 py-[9px] [overflow-wrap:anywhere]">{inquiry.status}{formatNoSaleReason(inquiry.no_sale_reason, inquiry.no_sale_reason_note) && <div className="text-[11px] font-semibold text-[#b06b00]">Reason: {formatNoSaleReason(inquiry.no_sale_reason, inquiry.no_sale_reason_note)}</div>}{inquiry.replacement_of_inquiry_no && <div className="text-[11px] text-[#666]" title={`Copied from ${inquiry.replacement_of_inquiry_no}`}>Copy of {inquiry.replacement_of_inquiry_no}</div>}{inquiry.replaced_by_inquiry_no && <div className="text-[11px] text-[#666]" title={`Copied as ${inquiry.replaced_by_inquiry_no}`}>Copied as {inquiry.replaced_by_inquiry_no}</div>}</td>
                     </tr>;
                   })}
                 </tbody>
@@ -2111,6 +2125,7 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
                 <tr><td><div className="grid grid-cols-[140px_minmax(0,1fr)] items-center gap-y-2 xl:grid-cols-[17%_63%_10%_10%]"><label className={legacyLabelClass}>Remarks:</label><div className="pl-3"><SearchableSelect value={remarks} options={remarkTemplateOptions.map((option) => ({ value: option.name, label: option.name }))} onChange={setRemarks} placeholder="No Remark" searchPlaceholder="Search remarks..." disabled={isReadOnly} /></div><label className={legacyLabelClass}>Inquiry Type:</label><div className="pl-2"><select disabled={isReadOnly} value={showNewInquiryType ? 'AddNew' : inquiryType} onChange={(event) => { if (event.target.value === 'AddNew') { setShowNewInquiryType(true); setInquiryType('General'); } else { setInquiryType(event.target.value); setShowNewInquiryType(false); } }} className={legacyInputClass}><option value="General">Phone Call</option><option value="Bulk Order">Bulk Order</option><option value="AddNew">Add New Type</option></select></div></div></td></tr>
                 {showNewInquiryType && <tr><td><div className="ml-[17%] w-[40%] pl-3"><input type="text" disabled={isReadOnly} value={newInquiryType} onChange={(event) => setNewInquiryType(event.target.value)} placeholder="Input Inquiry Type" className={legacyInputClass} /></div></td></tr>}
                 <tr><td><div className="grid grid-cols-[140px_minmax(0,1fr)] items-center gap-y-2 xl:grid-cols-[15%_45%_10%_11%_19%]"><label className={legacyLabelClass}>Urgency/Type:</label><div className="pl-3"><select disabled={isReadOnly} value={urgency} onChange={(event) => setUrgency(event.target.value)} className={legacyInputClass}><option value="N/A">N/A</option><option value="Urgent">Urgent</option><option value="By Schedule">By Schedule</option></select></div><label className={legacyLabelClass}>Urgency/Date:</label><div className="pl-2"><input type="date" disabled={isReadOnly || urgency === 'N/A'} value={urgencyDate} onChange={(event) => setUrgencyDate(event.target.value)} className={legacyInputClass} /></div><div></div></div></td></tr>
+                {selectedInquiry && !isCreatingNew && !selectedInquiry.so_refno && <tr><td><SalesInquiryNoSaleReasonField key={selectedInquiry.id} inquiry={selectedInquiry} canEdit={canEdit} labelClassName={legacyLabelClass} inputClassName={legacyInputClass} onSaved={handleNoSaleReasonSaved} /></td></tr>}
               </tbody>
             </table>
 
