@@ -1318,9 +1318,8 @@ describe('DailyCallMasterListView', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Mark Do Not Call' }));
 
     expect(setDailyCallDoNotContactFlag).toHaveBeenCalledWith('priority-1', true, 'Not interested', 'Not interested');
-    expect(sendSalesReportMessage).toHaveBeenCalledWith(expect.objectContaining({
-      contactId: 'priority-1', body: 'Do Not Call\nReason: Not interested',
-    }));
+    // The API shows the reason from the flag; no separate Call Report message (case 132).
+    expect(sendSalesReportMessage).not.toHaveBeenCalled();
   });
 
   it('marks selected customers as Do Not Call in one request with a shared reason', async () => {
@@ -1799,9 +1798,8 @@ describe('DailyCallMasterListView', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Apply to 1 customers' }));
 
     expect(setDailyCallDoNotContactFlagsBulk).toHaveBeenCalledWith(['priority-1'], 'No longer operating', 'Other reasons');
-    expect(sendSalesReportMessage).toHaveBeenCalledWith(expect.objectContaining({
-      contactId: 'priority-1', body: 'Do Not Call\nReason: No longer operating',
-    }));
+    // The API shows the reason from the flag; no separate Call Report message (case 132).
+    expect(sendSalesReportMessage).not.toHaveBeenCalled();
     expect(updateContact).not.toHaveBeenCalled();
     expect(createCustomerLogForDailyCall).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Remove Priority Buyer Shop Do Not Call' })).toHaveAttribute('aria-pressed', 'true');

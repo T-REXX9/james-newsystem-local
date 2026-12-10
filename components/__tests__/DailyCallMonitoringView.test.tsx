@@ -562,9 +562,7 @@ describe('DailyCallMonitoringView communication actions', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Mark Do Not Call' }));
 
     expect(setDailyCallDoNotContactFlagMock).toHaveBeenCalledWith('contact-1', true, 'Customer requested no further contact', 'Other reasons');
-    expect(sendSalesReportMessageMock).toHaveBeenCalledWith(expect.objectContaining({
-      contactId: 'contact-1', body: 'Do Not Call\nReason: Customer requested no further contact',
-    }));
+    expect(sendSalesReportMessageMock).not.toHaveBeenCalled();
     expect(await screen.findByRole('button', { name: 'Remove Test Shop Do Not Call' })).toHaveAttribute('aria-pressed', 'true');
   });
 
@@ -590,10 +588,7 @@ describe('DailyCallMonitoringView communication actions', () => {
     await user.type(within(dialog).getByLabelText('Custom reason'), 'Shared bulk custom reason');
     await user.click(within(dialog).getByRole('button', { name: 'Apply to selected customers' }));
     await waitFor(() => expect(setDailyCallDoNotContactFlagsBulkMock).toHaveBeenCalledWith(contacts.map(contact => contact.id), 'Shared bulk custom reason', 'Other reasons'));
-    expect(sendSalesReportMessageMock).toHaveBeenCalledTimes(10);
-    expect(sendSalesReportMessageMock).toHaveBeenCalledWith(expect.objectContaining({
-      contactId: 'bulk-1', body: 'Do Not Call\nReason: Shared bulk custom reason',
-    }));
+    expect(sendSalesReportMessageMock).not.toHaveBeenCalled();
     expect(addToastMock).toHaveBeenCalledWith(expect.objectContaining({ type: 'success', title: 'Do Not Call applied' }));
   });
 
