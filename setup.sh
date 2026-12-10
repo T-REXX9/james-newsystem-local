@@ -1044,6 +1044,7 @@ deploy_production_files() {
     --exclude='/storage/automatic-backup-settings.json' \
     --exclude='/storage/automatic-backup-scheduler.json' \
     --exclude='/storage/automatic-backup.log' \
+    --exclude='/storage/customer-status-sync.log' \
     --exclude='/storage/google-drive-backup.json' \
     "$API_DIR/" "$PRODUCTION_API_DIR/"
   # Never copy a workstation's node_modules to production. Native/platform
@@ -1226,6 +1227,23 @@ EOF
   sudo systemctl enable --now cron >/dev/null 2>&1 || true
 }
 
+write_customer_status_sync_cron() {
+  local service_user cron_path php_bin
+  service_user="${SERVICE_USER:-www-data}"
+  cron_path="/etc/cron.d/james-customer-status-sync"
+  php_bin="$(command -v php || echo /usr/bin/php)"
+
+  # Hourly: Customer Status becomes Inactive after 3 months without an
+  # Invoice/Order Slip and Active again after the next purchase.
+  sudo tee "$cron_path" >/dev/null <<EOF
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+7 * * * * ${service_user} flock -n /tmp/james-customer-status-sync.lock ${php_bin} ${PRODUCTION_API_DIR}/scripts/run-customer-status-sync.php >> ${PRODUCTION_API_DIR}/storage/customer-status-sync.log 2>&1
+EOF
+  sudo chmod 0644 "$cron_path"
+  sudo systemctl enable --now cron >/dev/null 2>&1 || true
+}
+
 restart_production_services() {
   local php_fpm_service="$1"
 
@@ -1332,6 +1350,7 @@ run_production_mode() {
   write_production_systemd_units "$php_fpm_service"
   sudo nginx -t
   write_automatic_backup_cron
+  write_customer_status_sync_cron
 
   step "Printing production initialization command"
   print_production_init_commands "$php_fpm_service"
@@ -1383,6 +1402,7 @@ run_production_update_mode() {
   write_production_systemd_units "$php_fpm_service"
   sudo nginx -t
   write_automatic_backup_cron
+  write_customer_status_sync_cron
 
   step "Restarting and verifying production services"
   restart_production_services "$php_fpm_service"
