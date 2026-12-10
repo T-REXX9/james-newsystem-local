@@ -32,7 +32,7 @@ import VerifiedUserIcon from '@mui/icons-material/VerifiedUser';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import BlockIcon from '@mui/icons-material/Block';
 import CallIcon from '@mui/icons-material/Call';
-import { createCustomerLogForDailyCall, fetchCustomersForDailyCall, fetchDailyCallBookmark, fetchDailyCallMasterList, fetchIncidentReportUnreadSummary, fetchSalesReportUnreadSummary, getCachedDailyCallMasterList, invalidateDailyCallMasterListCache, markAllSalesReportConversationsRead, sendSalesReportMessage, setDailyCallBookmark, setDailyCallDoNotContactFlag, setDailyCallDoNotContactFlagsBulk } from '../services/dailyCallMonitoringService';
+import { createCustomerLogForDailyCall, fetchCustomersForDailyCall, fetchDailyCallBookmark, fetchDailyCallMasterList, fetchDailyCallOutstandingBalances, fetchIncidentReportUnreadSummary, fetchSalesReportUnreadSummary, getCachedDailyCallMasterList, invalidateDailyCallMasterListCache, markAllSalesReportConversationsRead, sendSalesReportMessage, setDailyCallBookmark, setDailyCallDoNotContactFlag, setDailyCallDoNotContactFlagsBulk } from '../services/dailyCallMonitoringService';
 import { bulkUpdateContacts, createContact, fetchContactById, fetchSalesAgents, getAssignmentHistory, isPendingDuplicateProspectApproval, mapApiCustomerToContact, setCustomerStarred, updateContact } from '../services/customerDatabaseLocalApiService';
 import { createDuplicateProspectRequest, fetchAllCustomerRequests, requestCustomerUpdate, reviewCustomerRequest } from '../services/customerWorkflowLocalApiService';
 import type { CustomerRequest } from '../services/customerWorkflowLocalApiService';
@@ -116,6 +116,13 @@ const peso = new Intl.NumberFormat('en-PH', {
   style: 'currency',
   currency: 'PHP',
   maximumFractionDigits: 0,
+});
+
+const pesoWithCents = new Intl.NumberFormat('en-PH', {
+  style: 'currency',
+  currency: 'PHP',
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
 });
 
 const compactPeso = new Intl.NumberFormat('en-PH', {
@@ -479,6 +486,8 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
   const [initialHistorySnapshot] = useState(readDailyCallMasterListHistorySnapshot);
   const initialCachedResult = useMemo(() => getCachedDailyCallMasterList({ fromDate }), []);
   const [rows, setRows] = useState<DailyCallMasterCustomerRow[]>(() => initialCachedResult?.items || []);
+  const [outstandingBalances, setOutstandingBalances] = useState<{ status: 'loading' | 'ready' | 'error'; values: Record<string, number> }>({ status: 'loading', values: {} });
+  const outstandingBalancesSequence = useRef(0);
   const [pendingDuplicateProspects, setPendingDuplicateProspects] = useState<PendingDuplicateProspect[]>(() => initialCachedResult?.pendingDuplicateProspects || []);
   const [selectedDuplicateSubmission, setSelectedDuplicateSubmission] = useState<PendingDuplicateProspect | null>(null);
   const [duplicateComparisonSubmitted, setDuplicateComparisonSubmitted] = useState<Contact | null>(null);
@@ -752,10 +761,25 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
     }
   }, []);
 
+  const loadOutstandingBalances = useCallback(async () => {
+    const sequence = ++outstandingBalancesSequence.current;
+    setOutstandingBalances((current) => current.status === 'ready' ? current : { status: 'loading', values: {} });
+    try {
+      const values = await fetchDailyCallOutstandingBalances();
+      if (sequence === outstandingBalancesSequence.current) setOutstandingBalances({ status: 'ready', values: values || {} });
+    } catch {
+      if (sequence === outstandingBalancesSequence.current) {
+        setOutstandingBalances((current) => current.status === 'ready' ? current : { status: 'error', values: {} });
+      }
+    }
+  }, []);
+
   const loadRows = useCallback(async (withLoading = true, forceRefresh = false) => {
     const sequence = ++loadSequence.current;
     void loadUnreadReports();
     void loadUnreadIncidents();
+    // Balances load beside the list so the slower ledger check never delays it.
+    if (forceRefresh || outstandingBalancesSequence.current === 0) void loadOutstandingBalances();
     if (withLoading && (forceRefresh || rowsRef.current.length === 0)) setLoading(true);
     setError(null);
     try {
@@ -770,7 +794,7 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
     } finally {
       if (sequence === loadSequence.current) setLoading(false);
     }
-  }, [loadUnreadIncidents, loadUnreadReports]);
+  }, [loadOutstandingBalances, loadUnreadIncidents, loadUnreadReports]);
 
   useEffect(() => {
     if (!bookmarkAgentId) return;
@@ -2453,7 +2477,7 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
               data-testid="daily-call-table-scroll"
               onScroll={handleTableScroll}
             >
-              <table className="min-w-[1450px] w-full table-fixed border-separate border-spacing-0 text-left text-sm">
+              <table className="min-w-[1590px] w-full table-fixed border-separate border-spacing-0 text-left text-sm">
                 <thead className="sticky top-0 z-20 bg-slate-50 text-xs text-slate-600 shadow-sm [&_th]:sticky [&_th]:top-0 [&_th]:z-20 [&_th]:border-b [&_th]:border-slate-200 [&_th]:bg-slate-50">
                   <tr>
                     {showMasterActions && !showingUnverifiedSubmissions && <th className="w-10 px-2 py-2.5 text-center" aria-label="Select customer" />}
@@ -2473,6 +2497,7 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
                       </span>
                     </th>
                     <th className="w-[120px] px-2 py-2.5">Last Purchase</th>
+                    <th className="w-[140px] px-2 py-2.5">Balance / Terms</th>
                     <th className="w-[130px] px-2 py-2.5">Agent</th>
                     <th className="w-[200px] px-2 py-2.5">Latest Call Report</th>
                     <th className="w-[140px] px-2 py-2.5">Source</th>
@@ -2504,6 +2529,7 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
                         <td className="px-2 py-2.5 text-slate-400">—</td>
                         <td className="px-2 py-2.5 text-center text-slate-400">—</td>
                         <td className="px-2 py-2.5 text-slate-400">—</td>
+                        <td className="px-2 py-2.5 text-slate-400">—</td>
                         <td className="break-words px-2 py-2.5 text-xs text-slate-500">{salesAgents.find((agent) => agent.id === pending.salesPersonId)?.full_name || '—'}</td>
                         <td className="px-2 py-2.5 text-slate-400">—</td>
                         <td className="break-words px-2 py-2.5 text-xs text-slate-500">{pending.referBy || '—'}</td>
@@ -2532,7 +2558,7 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
                         </td>
                       </tr>
                       <tr className="bg-amber-50">
-                        <td colSpan={11} className="border-b border-amber-200 px-3 pb-3">
+                        <td colSpan={12} className="border-b border-amber-200 px-3 pb-3">
                           <div className="space-y-2">
                             {pending.submittedByName && <div className="text-xs text-slate-500">Submitted by: {pending.submittedByName}</div>}
                             {pending.duplicateOverrideReason && (
@@ -2720,6 +2746,18 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
                           <p className="text-sm font-medium">{row.lastPurchaseDate}</p>
                           <p className="mt-0.5 text-[11px] text-slate-500">{ageLabel(row)}</p>
                         </td>
+                        <td className="px-2 py-2.5">
+                          {outstandingBalances.status === 'ready' ? (
+                            <p className={`text-sm font-bold tabular-nums ${(outstandingBalances.values[row.id] ?? 0) > 0 ? 'text-red-700' : 'text-slate-700'}`}>
+                              {pesoWithCents.format(outstandingBalances.values[row.id] ?? 0)}
+                            </p>
+                          ) : outstandingBalances.status === 'loading' ? (
+                            <p className="h-5 w-20 animate-pulse rounded bg-slate-100" aria-label="Loading balance" />
+                          ) : (
+                            <p className="text-sm text-slate-400" title="Balance could not be loaded. Refresh to try again.">—</p>
+                          )}
+                          <p className="mt-0.5 break-words text-[11px] text-slate-500">Terms: {row.terms || '—'}</p>
+                        </td>
                         <td className="break-words px-2 py-2.5 text-sm">
                           <DailyCallInlineAgentSelect
                             customerId={row.id}
@@ -2903,7 +2941,7 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
                   {((showingUnverifiedSubmissions && categoryDuplicateSubmissions.length === 0)
                     || (activeCategory.id === 'unverified' && !showingUnverifiedSubmissions && activeCategory.rows.length === 0)
                     || (activeCategory.id !== 'unverified' && activeCategory.rows.length === 0)) && (
-                    <tr><td colSpan={showMasterActions && !showingUnverifiedSubmissions ? 12 : 11} className="px-3 py-12 text-center text-xs text-slate-400">
+                    <tr><td colSpan={showMasterActions && !showingUnverifiedSubmissions ? 13 : 12} className="px-3 py-12 text-center text-xs text-slate-400">
                       {showingUnverifiedSubmissions ? 'No duplicate prospect submissions from sales agents awaiting review.' : 'No customers in this category.'}
                     </td></tr>
                   )}

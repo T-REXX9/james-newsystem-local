@@ -567,6 +567,7 @@ const mapDailyCallMasterCustomerRow = (row: any): DailyCallMasterCustomerRow => 
     duplicateMatchingFields: cleanNullableText(row?.duplicateMatchingFields ?? row?.duplicate_matching_fields),
     duplicateStatus: cleanNullableText(row?.duplicateStatus ?? row?.duplicate_status),
     priceGroup: cleanNullableText(row?.priceGroup ?? row?.price_group),
+    terms: cleanNullableText(row?.terms),
     firstPurchaseDate: cleanNullableText(row?.firstPurchaseDate ?? row?.first_purchase_date, '—'),
     firstPurchaseDateRaw: cleanNullableText(row?.firstPurchaseDateRaw ?? row?.first_purchase_date_raw),
     lastPurchaseDate: cleanNullableText(row?.lastPurchaseDate ?? row?.last_purchase_date, '—'),
@@ -737,6 +738,24 @@ export const fetchCustomersForDailyCall = async (
     console.error('Error fetching daily call customers via local API:', error);
     return [];
   }
+};
+
+/**
+ * Ledger balance per customer id, same basis as Customer Database. Loaded
+ * separately from the master list because the posting guard makes it slower.
+ */
+export const fetchDailyCallOutstandingBalances = async (): Promise<Record<string, number>> => {
+  const query = new URLSearchParams({ main_id: String(resolveMainId()) });
+  const payload = await requestJson(`${API_BASE_URL}/daily-call-monitoring/outstanding-balances?${query.toString()}`);
+  const raw = payload?.data?.balances;
+  const balances: Record<string, number> = {};
+  if (raw && typeof raw === 'object') {
+    for (const [customerId, value] of Object.entries(raw as Record<string, unknown>)) {
+      const amount = Number(value);
+      if (Number.isFinite(amount)) balances[customerId] = amount;
+    }
+  }
+  return balances;
 };
 
 export const fetchDailyCallMasterList = async (

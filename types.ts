@@ -880,6 +880,8 @@ export interface DailyCallMasterCustomerRow {
   latestSalesReportSource?: string;
   latestSalesReportAt?: string;
   priceGroup?: string;
+  /** Customer payment terms (tblpatient.lterms). */
+  terms?: string;
   firstPurchaseDate?: string;
   firstPurchaseDateRaw?: string;
   lastPurchaseDate: string;

@@ -6,7 +6,7 @@ import DailyCallMasterListView from '../DailyCallMasterListView';
 import { CustomerStarProvider } from '../CustomerStarIndicator';
 import { fetchCustomerIdentifiers } from '../../services/customerIdentifierService';
 import { fetchAllCustomerRequests, requestCustomerUpdate, reviewCustomerRequest } from '../../services/customerWorkflowLocalApiService';
-import { createCustomerLogForDailyCall, fetchCustomersForDailyCall, fetchDailyCallBookmark, fetchDailyCallMasterList, fetchDailyCallSalesColorBreakdown, fetchIncidentReportUnreadSummary, fetchSalesReportUnreadSummary, invalidateDailyCallMasterListCache, markAllSalesReportConversationsRead, sendSalesReportMessage, setDailyCallBookmark, setDailyCallDoNotContactFlag, setDailyCallDoNotContactFlagsBulk } from '../../services/dailyCallMonitoringService';
+import { createCustomerLogForDailyCall, fetchCustomersForDailyCall, fetchDailyCallBookmark, fetchDailyCallMasterList, fetchDailyCallOutstandingBalances, fetchDailyCallSalesColorBreakdown, fetchIncidentReportUnreadSummary, fetchSalesReportUnreadSummary, invalidateDailyCallMasterListCache, markAllSalesReportConversationsRead, sendSalesReportMessage, setDailyCallBookmark, setDailyCallDoNotContactFlag, setDailyCallDoNotContactFlagsBulk } from '../../services/dailyCallMonitoringService';
 import { bulkUpdateContacts, updateContact, fetchSalesAgents, fetchContactById, mapApiCustomerToContact, setCustomerStarred } from '../../services/customerDatabaseLocalApiService';
 import { getVipTierConfig } from '../../services/vipTierSettingsService';
 import type { UserProfile } from '../../types';
@@ -25,6 +25,7 @@ const addToast = vi.fn();
 
 vi.mock('../../services/dailyCallMonitoringService', () => ({
   fetchDailyCallMasterList: vi.fn(),
+  fetchDailyCallOutstandingBalances: vi.fn().mockResolvedValue({}),
   fetchDailyCallBookmark: vi.fn().mockResolvedValue(null),
   setDailyCallBookmark: vi.fn(),
   fetchDailyCallSalesColorBreakdown: vi.fn().mockResolvedValue(undefined),
@@ -163,10 +164,10 @@ describe('DailyCallMasterListView', () => {
       const row = screen.getByText('Pending Company').closest('tr')!;
       const cells = within(row).getAllByRole('cell');
       expect(cells).toHaveLength(screen.getAllByRole('columnheader').length);
-      expect(cells[6]).toHaveTextContent('Joan Jerusalem');
-      expect(cells[8]).toHaveTextContent('Google');
-      expect(within(cells[10]).getByRole('button', { name: 'Approve' })).toBeInTheDocument();
-      expect(within(cells[10]).getByRole('button', { name: 'Reject' })).toBeInTheDocument();
+      expect(cells[7]).toHaveTextContent('Joan Jerusalem');
+      expect(cells[9]).toHaveTextContent('Google');
+      expect(within(cells[11]).getByRole('button', { name: 'Approve' })).toBeInTheDocument();
+      expect(within(cells[11]).getByRole('button', { name: 'Reject' })).toBeInTheDocument();
       expect(screen.getByText('Submitted by: Submitting Staff')).toBeInTheDocument();
       for (const [company, contactId] of [['Existing Company', 'customer/1'], ['Existing Prospect', 'prospect-2']]) {
         const link = screen.getByRole('link', { name: `Open ${company} in customer database` });
@@ -378,6 +379,44 @@ describe('DailyCallMasterListView', () => {
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Unverified Prospects (1)' }));
     expect(await screen.findByText('Interested in fleet pricing after the call.')).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Latest Call Report' })).toBeInTheDocument();
+  });
+
+  it('shows each customer outstanding balance and terms for collection calls', async () => {
+    vi.mocked(fetchDailyCallMasterList).mockResolvedValue({
+      meta: { fromDate: '2025-10-01', toDate: '2026-09-10', count: 2 },
+      pendingDuplicateProspects: [],
+      items: [
+        {
+          id: 'owing', shopName: 'Owing Shop', province: 'Manila', city: 'Manila',
+          contactNumber: '0917', assignedTo: 'Sales Agent', terms: '30 Days',
+          lastPurchaseDate: 'Sep 1, 2026', lastPurchaseDateRaw: '2026-09-01', purchaseCount: 1,
+          totalSales: 0, currentMonthSales: 0, averageMonthlySales: 0, averageMonthlySalesMonthCount: 0,
+          recentThreeMonthSales: 0, previousThreeMonthSales: 0, salesTrendPercent: 0, daysSinceLastPurchase: 10,
+          monthsSinceLastPurchase: 0, purchaseAgeGroup: 'recent' as const, listCategory: 'priority' as const,
+        },
+        {
+          id: 'paid', shopName: 'Paid Shop', province: 'Manila', city: 'Manila',
+          contactNumber: '0918', assignedTo: 'Sales Agent',
+          lastPurchaseDate: 'Sep 2, 2026', lastPurchaseDateRaw: '2026-09-02', purchaseCount: 1,
+          totalSales: 0, currentMonthSales: 0, averageMonthlySales: 0, averageMonthlySalesMonthCount: 0,
+          recentThreeMonthSales: 0, previousThreeMonthSales: 0, salesTrendPercent: 0, daysSinceLastPurchase: 9,
+          monthsSinceLastPurchase: 0, purchaseAgeGroup: 'recent' as const, listCategory: 'priority' as const,
+        },
+      ],
+    });
+
+    vi.mocked(fetchDailyCallOutstandingBalances).mockResolvedValueOnce({ owing: 12345.5 });
+    render(<DailyCallMasterListView currentUser={masterUser} />);
+
+    const headers = await screen.findAllByRole('columnheader');
+    const balanceIndex = headers.findIndex((header) => header.textContent === 'Balance / Terms');
+    expect(balanceIndex).toBeGreaterThan(-1);
+    const owingCells = within((await screen.findByText('Owing Shop')).closest('tr')!).getAllByRole('cell');
+    await waitFor(() => expect(owingCells[balanceIndex]).toHaveTextContent('₱12,345.50'));
+    expect(owingCells[balanceIndex]).toHaveTextContent('Terms: 30 Days');
+    const paidCells = within(screen.getByText('Paid Shop').closest('tr')!).getAllByRole('cell');
+    expect(paidCells[balanceIndex]).toHaveTextContent('₱0.00');
+    expect(paidCells[balanceIndex]).toHaveTextContent('Terms: —');
   });
 
   it('restores, moves and clears a sales agent’s personal calling stop', async () => {
@@ -823,7 +862,7 @@ describe('DailyCallMasterListView', () => {
     const tableScroll = screen.getByTestId('daily-call-table-scroll');
     expect(screen.getByTestId('master-list-scroll-region')).toHaveClass('overflow-auto');
     expect(tableScroll).not.toHaveClass('overflow-auto');
-    expect(tableScroll.querySelector('table')).toHaveClass('min-w-[1450px]', 'table-fixed');
+    expect(tableScroll.querySelector('table')).toHaveClass('min-w-[1590px]', 'table-fixed');
     const tableHeader = tableScroll.querySelector('thead');
     expect(tableHeader).toHaveClass('sticky', 'top-0');
     expect(screen.getAllByText('Apostol Ella').length).toBeGreaterThan(0);
