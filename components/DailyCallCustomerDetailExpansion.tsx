@@ -130,6 +130,7 @@ const DailyCallCustomerDetailExpansion: React.FC<DailyCallCustomerDetailExpansio
   const [doNotContactReason, setDoNotContactReason] = useState('');
   const [yearlySalesEntries, setYearlySalesEntries] = useState<CustomerYearlySalesEntry[]>([]);
   const [ledgerError, setLedgerError] = useState('');
+  const [yearlySalesLoading, setYearlySalesLoading] = useState(true);
   const [recordImage, setRecordImage] = useState('');
   const [recordImagePosition, setRecordImagePosition] = useState('50,50');
   const [recordImageFailed, setRecordImageFailed] = useState(false);
@@ -171,6 +172,7 @@ const DailyCallCustomerDetailExpansion: React.FC<DailyCallCustomerDetailExpansio
     let disposed = false;
     setYearlySalesEntries([]);
     setLedgerError('');
+    setYearlySalesLoading(true);
     void customerLedgerService
       .getLedger(customer.id, { reportType: 'yearly', dateType: 'all' })
       .then((ledger) => {
@@ -181,6 +183,9 @@ const DailyCallCustomerDetailExpansion: React.FC<DailyCallCustomerDetailExpansio
         if (disposed) return;
         setYearlySalesEntries([]);
         setLedgerError(error instanceof Error ? error.message : 'Failed to load customer ledger sales.');
+      })
+      .finally(() => {
+        if (!disposed) setYearlySalesLoading(false);
       });
     return () => { disposed = true; };
   }, [customer.id]);
@@ -248,7 +253,7 @@ const DailyCallCustomerDetailExpansion: React.FC<DailyCallCustomerDetailExpansio
           Do Not Contact reason: <span className="font-normal">{doNotContactReason}</span>
         </div>
       )}
-      <CustomerYearlySales entries={yearlySalesEntries} error={ledgerError} compact />
+      <CustomerYearlySales entries={yearlySalesEntries} error={ledgerError} loading={yearlySalesLoading} compact />
       <div className="grid gap-3 xl:grid-cols-2">
         <div className="space-y-3">
           <PanelCard title="Call Report" icon={MessageSquare} tone="text-violet-700" action="Open chat" onAction={() => setActiveTab('sales-report')}>
