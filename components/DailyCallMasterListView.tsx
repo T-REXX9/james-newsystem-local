@@ -12,6 +12,8 @@ import {
   Eye,
   Info,
   Loader2,
+  Mail,
+  MailOpen,
   Phone,
   Pencil,
   RefreshCw,
@@ -28,7 +30,7 @@ import VerifiedUserIcon from '@mui/icons-material/VerifiedUser';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import BlockIcon from '@mui/icons-material/Block';
 import CallIcon from '@mui/icons-material/Call';
-import { createCustomerLogForDailyCall, fetchCustomersForDailyCall, fetchDailyCallBookmark, fetchDailyCallMasterList, getCachedDailyCallMasterList, invalidateDailyCallMasterListCache, sendSalesReportMessage, setDailyCallBookmark, setDailyCallDoNotContactFlag, setDailyCallDoNotContactFlagsBulk } from '../services/dailyCallMonitoringService';
+import { createCustomerLogForDailyCall, fetchCustomersForDailyCall, fetchDailyCallBookmark, fetchDailyCallMasterList, fetchSalesReportUnreadSummary, getCachedDailyCallMasterList, invalidateDailyCallMasterListCache, markAllSalesReportConversationsRead, sendSalesReportMessage, setDailyCallBookmark, setDailyCallDoNotContactFlag, setDailyCallDoNotContactFlagsBulk } from '../services/dailyCallMonitoringService';
 import { bulkUpdateContacts, createContact, fetchContactById, fetchSalesAgents, getAssignmentHistory, isPendingDuplicateProspectApproval, mapApiCustomerToContact, setCustomerStarred, updateContact } from '../services/customerDatabaseLocalApiService';
 import { createDuplicateProspectRequest, fetchAllCustomerRequests, requestCustomerUpdate, reviewCustomerRequest } from '../services/customerWorkflowLocalApiService';
 import type { CustomerRequest } from '../services/customerWorkflowLocalApiService';
@@ -52,6 +54,7 @@ import { resolveDailyCallScriptSlot } from '../utils/dailyCallScriptSlot';
 import { DailyCallQaFolder, fetchDailyCallQaPlaybook } from '../services/dailyCallQaService';
 import DailyCallSalesColorBreakdown from './DailyCallSalesColorBreakdown';
 import CustomerSalesReportChat from './CustomerSalesReportChat';
+import ConfirmModal from './ConfirmModal';
 import SearchableSelect from './SearchableSelect';
 import DailyCallInlineAgentSelect, { formatAssignmentDateLabel } from './DailyCallInlineAgentSelect';
 import { useToast } from './ToastProvider';
@@ -135,6 +138,7 @@ type DailyCallMasterListHistorySnapshot = {
   nextVipFilter?: string;
   lastPurchaseFilter?: string;
   colorFilter?: string;
+  unreadReportsOnly?: boolean;
   masterListScrollTop?: number;
   tableScrollTop?: number;
 };
@@ -607,6 +611,9 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
   const [loadingTeams, setLoadingTeams] = useState(true);
   const [assigningCustomerId, setAssigningCustomerId] = useState<string | null>(null);
   const [replyModalRow, setReplyModalRow] = useState<DailyCallMasterCustomerRow | null>(null);
+  const [unreadReportsByContact, setUnreadReportsByContact] = useState<Record<string, number>>({});
+  const [showUnreadReportsOnly, setShowUnreadReportsOnly] = useState(Boolean(initialHistorySnapshot?.unreadReportsOnly));
+  const [confirmMarkAllRead, setConfirmMarkAllRead] = useState(false);
 
   const closeVipSummary = useCallback(() => {
     const historyState = window.history.state && typeof window.history.state === 'object'
@@ -701,6 +708,7 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
   const duplicateComparisonSequence = useRef(0);
   const filterResetKey = JSON.stringify([
     activeCategoryId,
+    showUnreadReportsOnly,
     colorFilter,
     currentVipFilter,
     lastPurchaseFilter,
@@ -727,22 +735,59 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
         nextVipFilter,
         lastPurchaseFilter,
         colorFilter,
+        unreadReportsOnly: showUnreadReportsOnly,
         masterListScrollTop: masterListScrollRef.current?.scrollTop || 0,
         tableScrollTop: tableScrollRef.current?.scrollTop || 0,
       } satisfies DailyCallMasterListHistorySnapshot,
     }, '', window.location.href);
-  }, [activeCategoryId, colorFilter, currentVipFilter, lastPurchaseFilter, nextVipFilter, search, unverifiedListTab, visibleLimit]);
+  }, [activeCategoryId, colorFilter, currentVipFilter, lastPurchaseFilter, nextVipFilter, search, showUnreadReportsOnly, unverifiedListTab, visibleLimit]);
 
   const handleSelectCategory = useCallback((categoryId: CategoryId) => {
     setActiveCategoryId(categoryId);
+    setShowUnreadReportsOnly(false);
     setUnverifiedListTab('customers');
     setVisibleLimit(INITIAL_VISIBLE_ROWS);
     setSelectedUnverifiedIds(new Set());
     setSelectedDoNotCallIds(new Set());
   }, []);
 
+  const unreadReportsSequence = useRef(0);
+  const loadUnreadReports = useCallback(async () => {
+    const sequence = ++unreadReportsSequence.current;
+    try {
+      const counts = await fetchSalesReportUnreadSummary();
+      if (sequence === unreadReportsSequence.current) setUnreadReportsByContact(counts);
+    } catch {
+      // Unread badges are a convenience; keep the last known counts on failure.
+    }
+  }, []);
+
+  const markContactReportsRead = useCallback((contactId: string) => {
+    unreadReportsSequence.current += 1;
+    setUnreadReportsByContact((current) => {
+      if (!current[contactId]) return current;
+      const next = { ...current };
+      delete next[contactId];
+      return next;
+    });
+  }, []);
+
+  const handleMarkAllReportsRead = useCallback(async () => {
+    try {
+      await markAllSalesReportConversationsRead();
+      unreadReportsSequence.current += 1;
+      setUnreadReportsByContact({});
+      addToast({ type: 'success', title: 'All Call Reports marked as read' });
+      void loadUnreadReports();
+    } catch (error) {
+      addToast({ type: 'error', title: 'Could not mark Call Reports as read', description: getUserFacingErrorMessage(error, 'Please try again.') });
+      throw error;
+    }
+  }, [addToast, loadUnreadReports]);
+
   const loadRows = useCallback(async (withLoading = true, forceRefresh = false) => {
     const sequence = ++loadSequence.current;
+    void loadUnreadReports();
     if (withLoading && (forceRefresh || rowsRef.current.length === 0)) setLoading(true);
     setError(null);
     try {
@@ -757,7 +802,7 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
     } finally {
       if (sequence === loadSequence.current) setLoading(false);
     }
-  }, []);
+  }, [loadUnreadReports]);
 
   useEffect(() => {
     if (!bookmarkAgentId) return;
@@ -1552,9 +1597,16 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
 
   const selectedCategory = categoryData.find((category) => category.id === activeCategoryId) || categoryData[0];
   const hasActiveSearch = Object.values(search).some((value) => value.trim().length > 0);
-  const activeCategory = hasActiveSearch && isMasterUserAccount(currentUser)
-    ? categoryData.find((category) => category.id === 'all') || selectedCategory
-    : selectedCategory;
+  const allCategory = categoryData.find((category) => category.id === 'all');
+  const unreadReportRows = useMemo(() => (allCategory?.rows || [])
+    .filter((row) => (unreadReportsByContact[row.id] || 0) > 0)
+    .sort((left, right) => String(right.latestSalesReportAt || '').localeCompare(String(left.latestSalesReportAt || ''))), [allCategory, unreadReportsByContact]);
+  const unreadReportCustomerCount = unreadReportRows.length;
+  const activeCategory = showUnreadReportsOnly && allCategory
+    ? { ...allCategory, label: 'Unread Call Reports', note: 'Newest first', state: 'Unread', rows: unreadReportRows }
+    : hasActiveSearch && isMasterUserAccount(currentUser)
+      ? allCategory || selectedCategory
+      : selectedCategory;
   const actionableCategoryRows = activeCategory.rows.filter((row) => !row.dataIntegrityException);
   const showsDuplicateSubmissions = DUPLICATE_SUBMISSION_CATEGORIES.has(activeCategory.id);
   // Unverified shows every submission; Priority and Recovery show the ones
@@ -2107,7 +2159,7 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
         <strong className="block text-xs font-bold uppercase text-slate-500">Quick Go To:</strong>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           {categoryData.map((category) => {
-            const isActive = category.id === activeCategory.id;
+            const isActive = !showUnreadReportsOnly && category.id === activeCategory.id;
             return (
               <button
                 key={category.id}
@@ -2128,6 +2180,29 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
               </button>
             );
           })}
+          <button
+            type="button"
+            aria-pressed={showUnreadReportsOnly}
+            aria-label={`Unread Call Reports (${unreadReportCustomerCount})`}
+            title="Show customers with unread Call Reports"
+            onClick={() => {
+              setShowUnreadReportsOnly((current) => !current);
+              setVisibleLimit(INITIAL_VISIBLE_ROWS);
+            }}
+            className={`inline-flex h-10 items-center gap-2 rounded-lg border px-4 text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+              showUnreadReportsOnly
+                ? 'border-blue-300 bg-blue-50 text-blue-800 shadow-sm ring-2 ring-blue-100'
+                : unreadReportCustomerCount > 0
+                  ? 'border-blue-200 bg-white text-blue-800 hover:bg-blue-50'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+            }`}
+          >
+            <Mail className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Unread Call Reports</span>
+            <span className={`rounded-full px-2.5 py-0.5 text-xs text-white ${unreadReportCustomerCount > 0 ? 'bg-blue-600' : 'bg-slate-500'}`}>
+              {unreadReportCustomerCount}
+            </span>
+          </button>
         </div>
       </nav>
 
@@ -2162,7 +2237,17 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
               </h3>
             <div className="flex flex-wrap items-center justify-end gap-3">
               <span className="flex items-center gap-2 text-sm"><i className={`h-3 w-3 rounded-full ${activeCategory.dot}`} />{activeCategory.state}</span>
-                {showMasterActions && !showingUnverifiedSubmissions && (
+                {showUnreadReportsOnly && (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmMarkAllRead(true)}
+                    disabled={Object.keys(unreadReportsByContact).length === 0}
+                    className="inline-flex items-center gap-2 rounded-lg border border-blue-200 bg-white px-3 py-1.5 text-sm font-bold text-blue-800 hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <MailOpen className="h-4 w-4" aria-hidden="true" /> Mark all read
+                  </button>
+                )}
+                {showMasterActions && !showingUnverifiedSubmissions && !showUnreadReportsOnly && (
                   <div className="flex items-center gap-2">
                     <select
                       aria-label={`Assign sales agent to ${activeCategory.label}`}
@@ -2476,13 +2561,14 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
                     const canBlacklist = !viewOnlyRow && canEditCustomerDatabase;
                     const canRemoveBlacklist = rowBlocked && !row.dataIntegrityException && canEditCustomerDatabase;
                     const isBookmarked = row.id === bookmarkedContactId;
+                    const unreadReportCount = unreadReportsByContact[row.id] || 0;
                     const highlight = purchaseHighlight(row);
                     const vip = vipDetails(row, vipConfig);
                     const trend = trendDetails(row);
                     const VipIcon = vip.Icon;
                     const TrendIcon = trend.Icon;
                     return (
-                      <tr key={row.id} title={highlight.label} className={`border-t border-slate-100 align-top transition-colors ${highlight.row}`}>
+                      <tr key={row.id} title={highlight.label} data-unread-call-report={unreadReportCount > 0 || undefined} className={`border-t border-slate-100 align-top transition-colors ${highlight.row} ${unreadReportCount > 0 ? 'shadow-[inset_4px_0_0_#2563eb]' : ''}`}>
                         {showMasterActions && !showingUnverifiedSubmissions && <td className="px-2 py-2.5 text-center">
                           <input
                             type="checkbox"
@@ -2607,19 +2693,25 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
                           {row.assignedAgentTeam && <p className="mt-1 text-[10px] font-bold text-indigo-700">Agent team: {row.assignedAgentTeam}</p>}
                         </td>
                         <td className="max-w-[200px] break-words px-2 py-2.5 text-sm">
-                          {row.latestSalesReportMessage ? (
+                          {row.latestSalesReportMessage || unreadReportCount > 0 ? (
                             <>
+                              {unreadReportCount > 0 && (
+                                <span className="mb-1 inline-flex items-center gap-1 rounded-full bg-blue-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                                  <i className="h-1.5 w-1.5 rounded-full bg-white" aria-hidden="true" />
+                                  {unreadReportCount > 99 ? '99+' : unreadReportCount} unread
+                                </span>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => setReplyModalRow(row)}
-                                aria-label={`Reply to latest Call Report for ${row.shopName}`}
-                                className="block w-full whitespace-pre-wrap text-left text-slate-700 underline-offset-2 transition hover:text-blue-700 hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                                aria-label={`${unreadReportCount > 0 ? `${unreadReportCount} unread. ` : ''}Reply to latest Call Report for ${row.shopName}`}
+                                className={`block w-full whitespace-pre-wrap text-left underline-offset-2 transition hover:text-blue-700 hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${unreadReportCount > 0 ? 'font-bold text-slate-950' : 'text-slate-700'}`}
                                 title="Reply to latest Call Report"
                               >
-                                {row.latestSalesReportMessage}
+                                {row.latestSalesReportMessage || 'Open Call Report'}
                               </button>
                               {formatSalesReportTimestamp(row.latestSalesReportAt) && (
-                                <p className="mt-1 text-[10px] font-medium text-slate-400">
+                                <p className={`mt-1 text-[10px] ${unreadReportCount > 0 ? 'font-bold text-blue-700' : 'font-medium text-slate-400'}`}>
                                   {formatSalesReportTimestamp(row.latestSalesReportAt)}
                                 </p>
                               )}
@@ -3182,6 +3274,7 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
           setSelectedCustomer(null);
           setSelectedMasterRow(null);
           setDetailViewOnly(false);
+          void loadUnreadReports();
         }}
       />
       <AddContactModal
@@ -3287,6 +3380,15 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
         </div>,
         document.body
       )}
+      <ConfirmModal
+        isOpen={confirmMarkAllRead}
+        onClose={() => setConfirmMarkAllRead(false)}
+        onConfirm={handleMarkAllReportsRead}
+        title="Mark all Call Reports as read?"
+        message={`This clears all ${unreadReportCustomerCount} unread Call Reports for your account only. Other users keep their own unread counts.`}
+        confirmLabel="Mark all read"
+        variant="info"
+      />
       {replyModalRow && createPortal(
         <div
           className="fixed inset-0 z-[2100] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
@@ -3318,7 +3420,10 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
                 contactId={replyModalRow.id}
                 currentUser={currentUser || null}
                 viewOnly={isBlockedDailyCallMasterRow(replyModalRow) || Boolean(replyModalRow.dataIntegrityException)}
-                onConversationRead={() => void loadRows(false, true)}
+                onConversationRead={(contactId) => {
+                  markContactReportsRead(contactId);
+                  void loadRows(false, true);
+                }}
                 autoScroll={false}
                 animateMessages={false}
               />

@@ -1225,6 +1225,34 @@ export const fetchSalesReportUnreadCounts = async (
   return result;
 };
 
+/** Every unread Call Report count for the signed-in viewer (contact id => count). */
+export const fetchSalesReportUnreadSummary = async (): Promise<Record<string, number>> => {
+  const params = new URLSearchParams({ main_id: String(resolveMainId()) });
+  const payload = await requestJson(
+    `${API_BASE_URL}/daily-call-monitoring/sales-report-unread-summary?${params.toString()}`
+  );
+  const counts = payload?.data?.counts || payload?.counts || {};
+  const result: Record<string, number> = {};
+  Object.entries(counts).forEach(([contactId, value]) => {
+    const count = Number(value) || 0;
+    if (count > 0) result[String(contactId)] = count;
+  });
+  return result;
+};
+
+/** Mark every unread Call Report the signed-in viewer can see as read. */
+export const markAllSalesReportConversationsRead = async (): Promise<number> => {
+  const payload = await requestJson(
+    `${API_BASE_URL}/daily-call-monitoring/sales-report-conversations/read-all`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ main_id: resolveMainId() }),
+    }
+  );
+  return Number(payload?.data?.marked ?? payload?.marked ?? 0) || 0;
+};
+
 export const fetchSalesReportDirectoryState = async (
   contactIds: string[]
 ): Promise<{ unreadByContact: Record<string, number>; reportedContactIds: Set<string> }> => {
