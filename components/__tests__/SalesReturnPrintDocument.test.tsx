@@ -9,7 +9,7 @@ const record: SalesReturnRecord = {
   customer_id: 'customer-1', sales_person: '', tracking_no: '', ship_via: '', lremark: 'Return remark',
   salesman: 'Sales Agent', lnote: '', lcomplaintnote: '', ltransaction_refno: '', ldiscount_amt: 0,
   ltax_type: 'Inclusive', internal_remarks: 'Return remark', total_qty: 2, total_amount: 250,
-  incident_report_id: '', incident_report_number: '',
+  incident_report_id: '', incident_report_number: '', remarks_editable: false,
 };
 const items: SalesReturnItem[] = [{
   id: 1, created_at: '', item_code: 'ITEM-1', part_no: 'PART-1', brand: 'Brand', location: 'A1',

@@ -152,3 +152,38 @@ it('lists pending incident reports up front and fills the form when one is picke
     customer_id: 'cust-1', invoice_refno: 'inv-1', incident_report_id: 'ir-1',
   }));
 });
+
+it.each([
+  { description: 'on the day it was created', editable: true },
+  { description: 'after the day it was created', editable: false },
+])('case 190: a posted return\'s remarks are correctable only $description', async ({ editable }) => {
+  const user = userEvent.setup();
+  const posted = mapSalesReturnRecord({
+    lrefno: 'posted-ref', lcredit_no: 'CM-POSTED', lstatus: 'Posted', lremark: 'Wrong remark', remarks_editable: editable,
+  });
+  vi.mocked(fetchContacts).mockResolvedValue([]);
+  vi.spyOn(salesReturnService, 'list').mockResolvedValue({
+    items: [posted],
+    meta: { page: 1, per_page: 50, total: 1, total_pages: 1 },
+  });
+  vi.spyOn(salesReturnService, 'incidentReports').mockResolvedValue([]);
+  vi.spyOn(salesReturnService, 'show').mockResolvedValue(posted);
+  vi.spyOn(salesReturnService, 'items').mockResolvedValue([]);
+  const updateMessage = vi.spyOn(salesReturnService, 'updateMessage').mockResolvedValue({ ...posted, lremark: 'Fixed remark' });
+
+  render(<SalesReturnPage initialMonth="02" initialYear="2026" initialSalesReturnRefNo="posted-ref" />);
+  const remark = await screen.findByRole('textbox', { name: 'Remark' });
+  await screen.findByDisplayValue('Wrong remark');
+
+  if (!editable) {
+    expect(remark).toHaveAttribute('readonly');
+    expect(screen.queryByRole('button', { name: 'Save Remarks' })).not.toBeInTheDocument();
+    return;
+  }
+
+  expect(remark).not.toHaveAttribute('readonly');
+  await user.clear(remark);
+  await user.type(remark, 'Fixed remark');
+  await user.click(screen.getByRole('button', { name: 'Save Remarks' }));
+  expect(updateMessage).toHaveBeenCalledWith('posted-ref', { remark: 'Fixed remark', note: '', complaint_note: '' });
+});

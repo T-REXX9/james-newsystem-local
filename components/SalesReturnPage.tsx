@@ -1094,6 +1094,8 @@ const SalesReturnPage: React.FC<SalesReturnPageProps> = ({ initialMonth, initial
 
   const isPending = selected?.lstatus?.toLowerCase() === 'pending' || selected?.lstatus === '';
   const isPosted = selected?.lstatus?.toLowerCase() === 'posted';
+  // Case 190: Remark / Comment / Customer Complaint are correctable only on the creation day, posted or not.
+  const canEditMessage = canEdit && Boolean(selected?.remarks_editable);
   const isNoReference = Boolean(selected && (!selected.linvoice_refno || selected.ltype === 'No Reference'));
   const canMutateDocDate = canMutateDocumentDateField({
     canEdit,
@@ -1134,6 +1136,24 @@ const SalesReturnPage: React.FC<SalesReturnPageProps> = ({ initialMonth, initial
     } catch (err: any) {
       if (shouldSuppressAuthError(err)) return;
       setError(err?.message || 'Failed to update sales return');
+    } finally { setSavingHeader(false); }
+  };
+
+  const saveMessage = async () => {
+    if (!selected || !canEditMessage) return;
+    setSavingHeader(true);
+    setError('');
+    try {
+      const updated = await salesReturnService.updateMessage(selected.lrefno, {
+        remark: headerDraft.remark || '',
+        note: headerDraft.note || '',
+        complaint_note: headerDraft.complaint_note || '',
+      });
+      setSelected(updated);
+      setRows((prev) => prev.map((row) => row.lrefno === updated.lrefno ? updated : row));
+    } catch (err: any) {
+      if (shouldSuppressAuthError(err)) return;
+      setError(err?.message || 'Failed to update remarks');
     } finally { setSavingHeader(false); }
   };
 
@@ -1557,10 +1577,10 @@ const SalesReturnPage: React.FC<SalesReturnPageProps> = ({ initialMonth, initial
                   <label className="text-right font-['Oswald'] text-[16px] text-[#263f52]">Status:</label>
                   <span>{selected.lstatus || 'Pending'}</span>
                   <label className="text-right font-['Oswald'] text-[16px] text-[#263f52]">Remark:</label>
-                  <input aria-label="Remark" readOnly={!isPending || !canEdit} value={headerDraft.remark || ''} onChange={(e) => updateHeaderDraft('remark', e.target.value)} className="h-[34px] rounded-[3px] border border-[#ccc] bg-[#eee] px-3" />
+                  <input aria-label="Remark" readOnly={!canEditMessage} value={headerDraft.remark || ''} onChange={(e) => updateHeaderDraft('remark', e.target.value)} className="h-[34px] rounded-[3px] border border-[#ccc] bg-[#eee] px-3" />
                   <label className="text-right">Discount:</label><input aria-label="Discount Amount" type="number" min="0" step="0.01" readOnly={!isPending || !canEdit} value={headerDraft.discount_amt || '0'} onChange={(e) => updateHeaderDraft('discount_amt', e.target.value)} className="h-[34px] rounded border px-3" />
-                  <label className="text-right">Comment / Instruction:</label><input aria-label="Comment / Instruction" readOnly={!isPending || !canEdit} value={headerDraft.note || ''} onChange={(e) => updateHeaderDraft('note', e.target.value)} className="h-[34px] rounded border px-3" />
-                  <label className="text-right">Customer Complaint:</label><input aria-label="Customer Complaint" readOnly={!isPending || !canEdit} value={headerDraft.complaint_note || ''} onChange={(e) => updateHeaderDraft('complaint_note', e.target.value)} className="h-[34px] rounded border px-3" />
+                  <label className="text-right">Comment / Instruction:</label><input aria-label="Comment / Instruction" readOnly={!canEditMessage} value={headerDraft.note || ''} onChange={(e) => updateHeaderDraft('note', e.target.value)} className="h-[34px] rounded border px-3" />
+                  <label className="text-right">Customer Complaint:</label><input aria-label="Customer Complaint" readOnly={!canEditMessage} value={headerDraft.complaint_note || ''} onChange={(e) => updateHeaderDraft('complaint_note', e.target.value)} className="h-[34px] rounded border px-3" />
                   <label className="text-right font-['Oswald'] text-[16px] text-[#263f52]">Incident Report #:</label>
                   <div className="col-span-5 max-w-[560px]">
                     {isPending && canEdit ? (
@@ -1580,6 +1600,7 @@ const SalesReturnPage: React.FC<SalesReturnPageProps> = ({ initialMonth, initial
                 </div>
 
                 {isPending && canEdit && <div className="mt-4 flex justify-end"><button type="button" onClick={() => void saveHeader()} disabled={savingHeader} className="rounded bg-[#5d82a2] px-4 py-2 text-white disabled:opacity-50">{savingHeader ? 'Saving...' : 'Save Changes'}</button></div>}
+                {!isPending && canEditMessage && <div className="mt-4 flex justify-end"><button type="button" onClick={() => void saveMessage()} disabled={savingHeader} className="rounded bg-[#5d82a2] px-4 py-2 text-white disabled:opacity-50">{savingHeader ? 'Saving...' : 'Save Remarks'}</button></div>}
 
                 {isPending && canEdit && (
                   <div className="mt-5">

@@ -33,6 +33,8 @@ export interface SalesReturnRecord {
   total_amount: number;
   incident_report_id: string;
   incident_report_number: string;
+  /** Case 190: Remark / Comment / Customer Complaint can still be corrected today. */
+  remarks_editable: boolean;
 }
 
 /** Case 189: an incident report the customer can still use for a sales return. */
@@ -189,6 +191,7 @@ export const mapSalesReturnRecord = (row: any): SalesReturnRecord => ({
   total_amount: toNumber(row?.total_amount),
   incident_report_id: String(row?.incident_report_id || ''),
   incident_report_number: String(row?.incident_report_number || ''),
+  remarks_editable: row?.remarks_editable === true,
 });
 
 const mapIncidentReport = (row: any): SalesReturnIncidentReport => ({
@@ -333,6 +336,19 @@ export const salesReturnService = {
   async update(refno: string, payload: Record<string, unknown>): Promise<SalesReturnRecord> {
     const data = await mutateApi<any>(
       `${API_BASE_URL}/sales-returns/${encodeURIComponent(refno)}`,
+      'PATCH',
+      { ...payload, main_id: getMainId() }
+    );
+    return mapSalesReturnRecord(data);
+  },
+
+  /** Case 190: same-day correction of the message fields, even after posting. */
+  async updateMessage(
+    refno: string,
+    payload: { remark: string; note: string; complaint_note: string }
+  ): Promise<SalesReturnRecord> {
+    const data = await mutateApi<any>(
+      `${API_BASE_URL}/sales-returns/${encodeURIComponent(refno)}/message`,
       'PATCH',
       { ...payload, main_id: getMainId() }
     );
