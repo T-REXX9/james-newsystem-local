@@ -98,6 +98,38 @@ export const createDailyCallIncidentReport = async (input: CreateIncidentReportI
   return payload.data as IncidentReport;
 };
 
+/** Same-day correction of an incident report's message. The API rejects it after the filing day or once reviewed. */
+export const updateDailyCallIncidentReportMessage = async (
+  reportId: string,
+  input: { description: string; notes?: string }
+): Promise<IncidentReport> => {
+  const session = getLocalAuthSession();
+  if (!session?.token) {
+    throw new Error('Your session has expired. Please sign in again before editing this incident report.');
+  }
+
+  const response = await fetch(`${API_BASE_URL}/daily-call-monitoring/incident-reports/${encodeURIComponent(reportId)}/message`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${session.token}`,
+    },
+    body: JSON.stringify({
+      main_id: resolveMainId(),
+      description: input.description,
+      notes: input.notes ?? '',
+    }),
+  });
+  if (!response.ok) {
+    throw new Error(await parseApiErrorMessage(response));
+  }
+  const payload = await response.json();
+  if (!payload?.ok || !payload?.data?.id) {
+    throw new Error(payload?.error || 'The incident report message could not be saved.');
+  }
+  return payload.data as IncidentReport;
+};
+
 export const reviewDailyCallIncidentReport = async (
   reportId: string,
   input: {

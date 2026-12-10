@@ -6,10 +6,17 @@ import IncidentReportTab from '../IncidentReportTab';
 
 const fetchReportsMock = vi.fn();
 const reviewReportMock = vi.fn();
+const updateMessageMock = vi.fn();
+const canPerformActionMock = vi.fn(() => true);
 
 vi.mock('../../services/dailyCallCustomerDetailService', () => ({
   fetchDailyCallIncidentReports: (...args: unknown[]) => fetchReportsMock(...args),
   reviewDailyCallIncidentReport: (...args: unknown[]) => reviewReportMock(...args),
+  updateDailyCallIncidentReportMessage: (...args: unknown[]) => updateMessageMock(...args),
+}));
+
+vi.mock('../../utils/actionPermissions', () => ({
+  canPerformAction: () => canPerformActionMock(),
 }));
 
 vi.mock('../CreateIncidentReportModal', () => ({ default: () => null }));
@@ -44,6 +51,7 @@ describe('IncidentReportTab approval workflow', () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+    canPerformActionMock.mockReturnValue(true);
   });
 
   it('lets the Master User approve a factory return and shows trace counts', async () => {
@@ -180,5 +188,54 @@ describe('IncidentReportTab approval workflow', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Only the Master User can approve or reject incident returns');
     expect(screen.getByRole('button', { name: 'Approve Sales Return' })).toBeInTheDocument();
+  });
+
+  it('shows the order ref # beside the incident report #', async () => {
+    fetchReportsMock.mockResolvedValueOnce([{
+      ...pendingReport,
+      related_transactions: [
+        { transaction_type: 'order_slip', transaction_id: 'dr-1', transaction_number: 'DR-5001', transaction_date: '2026-08-30' },
+        { transaction_type: 'invoice', transaction_id: 'inv-1', transaction_number: 'INV-7002', transaction_date: '2026-08-30' },
+      ],
+    }]);
+
+    render(<IncidentReportTab contactId="customer-1" currentUser={{ id: 'staff-1', role: 'Sales Agent' } as any} />);
+
+    expect(await screen.findByText('Order Ref #:')).toBeInTheDocument();
+    expect(screen.getByText('DR-5001, INV-7002')).toBeInTheDocument();
+  });
+
+  it('lets staff correct the message on the filing day only', async () => {
+    fetchReportsMock.mockResolvedValueOnce([
+      { ...pendingReport, message_editable: true },
+      { ...pendingReport, id: 'incident-2', ir_number: 'IR-2602', description: 'Yesterday report.', message_editable: false },
+    ]);
+    updateMessageMock.mockResolvedValueOnce({ ...pendingReport, description: 'Corrected message.', message_editable: true });
+    const user = userEvent.setup();
+
+    render(<IncidentReportTab contactId="customer-1" currentUser={{ id: 'staff-1', role: 'Sales Agent' } as any} />);
+
+    expect(await screen.findAllByRole('button', { name: /Edit/ })).toHaveLength(1);
+    expect(screen.getAllByText('Awaiting Master User approval.')).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: 'Approve Sales Return' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Edit/ }));
+    const description = screen.getByRole('textbox', { name: 'Description for incident IR-2601' });
+    await user.clear(description);
+    await user.type(description, 'Corrected message.');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(updateMessageMock).toHaveBeenCalledWith('incident-1', { description: 'Corrected message.', notes: '' }));
+    expect(await screen.findByText('Corrected message.')).toBeInTheDocument();
+  });
+
+  it('hides Edit when the user cannot add incident reports', async () => {
+    canPerformActionMock.mockReturnValue(false);
+    fetchReportsMock.mockResolvedValueOnce([{ ...pendingReport, message_editable: true }]);
+
+    render(<IncidentReportTab contactId="customer-1" currentUser={{ id: 'staff-1', role: 'Sales Agent' } as any} />);
+
+    expect(await screen.findByText('PN-100')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Edit/ })).not.toBeInTheDocument();
   });
 });

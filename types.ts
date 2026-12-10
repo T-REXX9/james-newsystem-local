@@ -1055,6 +1055,8 @@ export interface IncidentReport {
   approval_date?: string;
   decision_note?: string;
   notes?: string;
+  /** True while the report is pending and was filed today (same-day message correction). */
+  message_editable?: boolean;
   product_id?: string;
   item_code?: string;
   part_no?: string;
