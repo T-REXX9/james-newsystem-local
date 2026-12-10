@@ -17,6 +17,7 @@ const INVENTORY_SCAN_THROTTLE_KEY = 'notification_inventory_scan_started_at';
 const INVENTORY_SCAN_DEFER_MS = 5000;
 
 interface NotificationContextValue {
+  userId: string;
   notifications: Notification[];
   unreadCount: number;
   isLoading: boolean;
@@ -442,6 +443,7 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({ user
   }, [invalidateInFlightRefreshes]);
 
   const value: NotificationContextValue = {
+    userId,
     notifications,
     unreadCount,
     isLoading,

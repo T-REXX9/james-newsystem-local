@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
   Bell,
   BellDot,
@@ -11,6 +11,15 @@ import {
 import { useNotifications } from './NotificationProvider';
 import { Notification, NotificationCategory } from '../types';
 import { formatDate as formatSystemDate } from '../utils/formatUtils';
+import { notificationJobTypeLabel } from '../utils/notificationJobTypes';
+import {
+  fetchNotificationJobTypes,
+  fetchNotifications as fetchNotificationsApi,
+  markAllAsRead as markAllAsReadApi,
+  NotificationJobTypeSummary,
+} from '../services/notificationLocalApiService';
+
+const JOB_TYPE_LIST_LIMIT = 100;
 
 const NOTIFICATION_TABS: Array<{
   id: NotificationCategory;
@@ -59,9 +68,24 @@ const notificationPayload = (entityType: string, recordId: string): Record<strin
 };
 
 const NotificationCenter: React.FC = () => {
-  const { notifications, unreadCount, markAsRead, markManyAsRead, deleteNotification } = useNotifications();
+  const {
+    userId,
+    notifications,
+    unreadCount,
+    markAsRead,
+    markManyAsRead,
+    deleteNotification,
+    refreshNotifications,
+  } = useNotifications();
   const [isOpen, setIsOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<NotificationCategory>('notification');
+  // Case 70: narrow the bell to one job type (Sales Inquiry, Daily Collection Entry, ...).
+  const [jobType, setJobType] = useState<string | null>(null);
+  const [jobTypeSummary, setJobTypeSummary] = useState<NotificationJobTypeSummary[]>([]);
+  const [jobTypeNotifications, setJobTypeNotifications] = useState<Notification[]>([]);
+  const [isJobTypeLoading, setIsJobTypeLoading] = useState(false);
+  const summaryRequestId = useRef(0);
+  const jobTypeRequestId = useRef(0);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const lastNotificationClick = useRef<{ id: string; at: number } | null>(null);
   const lastOpenedNotification = useRef<{ id: string; at: number } | null>(null);
@@ -89,6 +113,42 @@ const NotificationCenter: React.FC = () => {
   }, [isOpen]);
 
   useEffect(() => () => clearPendingRead(), []);
+
+  // Reload per-type counts whenever the panel is open and the provider refreshes.
+  useEffect(() => {
+    if (!isOpen) return;
+    const requestId = ++summaryRequestId.current;
+    const controller = new AbortController();
+    void fetchNotificationJobTypes(userId, undefined, { signal: controller.signal }).then((rows) => {
+      if (requestId === summaryRequestId.current) setJobTypeSummary(rows);
+    });
+    return () => controller.abort();
+  }, [isOpen, notifications, userId]);
+
+  const loadJobTypeNotifications = useCallback(async (selectedJobType: string, category: NotificationCategory, signal?: AbortSignal) => {
+    const requestId = ++jobTypeRequestId.current;
+    setIsJobTypeLoading(true);
+    const rows = await fetchNotificationsApi(userId, JOB_TYPE_LIST_LIMIT, undefined, { signal }, {
+      jobType: selectedJobType,
+      category,
+    });
+    if (requestId !== jobTypeRequestId.current) return;
+    setJobTypeNotifications(rows);
+    setIsJobTypeLoading(false);
+  }, [userId]);
+
+  // The provider only holds the newest notifications, so a job type is loaded from the server.
+  useEffect(() => {
+    if (!isOpen || !jobType) {
+      jobTypeRequestId.current += 1;
+      setJobTypeNotifications([]);
+      setIsJobTypeLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    void loadJobTypeNotifications(jobType, activeTab, controller.signal);
+    return () => controller.abort();
+  }, [isOpen, jobType, activeTab, notifications, loadJobTypeNotifications]);
 
   const getTypeIcon = (type: Notification['type']) => {
     switch (type) {
@@ -213,13 +273,36 @@ const NotificationCenter: React.FC = () => {
   );
 
   const activeTabConfig = NOTIFICATION_TABS.find((tab) => tab.id === activeTab) || NOTIFICATION_TABS[0];
-  const activeNotifications = notificationsByTab[activeTab];
+  const activeJobTypes = jobTypeSummary.filter((row) => row.category === activeTab);
+  const selectedJobTypeSummary = jobType ? activeJobTypes.find((row) => row.job_type === jobType) : undefined;
+  const activeNotifications = jobType ? jobTypeNotifications : notificationsByTab[activeTab];
   const unreadNotifications = activeNotifications.filter((notification) => !notification.is_read);
   const readNotifications = activeNotifications.filter((notification) => notification.is_read);
+  const hasUnreadInView = unreadNotifications.length > 0 || (selectedJobTypeSummary?.unread ?? 0) > 0;
 
   const handleMarkTabAsRead = async () => {
+    if (jobType) {
+      // Covers every unread of this job type, not only the loaded page.
+      if (await markAllAsReadApi(userId, { jobType, category: activeTab })) {
+        await refreshNotifications();
+      }
+      return;
+    }
     await markManyAsRead(unreadNotifications);
   };
+
+  const handleTabChange = (tabId: NotificationCategory) => {
+    setActiveTab(tabId);
+    setJobType(null);
+  };
+
+  const renderJobTypeTag = (notification: Notification) => (
+    jobType ? null : (
+      <span className="block text-[11px] font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400 truncate">
+        {notificationJobTypeLabel(notification.metadata?.entity_type)}
+      </span>
+    )
+  );
 
   return (
     <div className="relative" ref={dropdownRef}>
@@ -243,13 +326,15 @@ const NotificationCenter: React.FC = () => {
 
       {/* Dropdown Panel */}
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-96 bg-white dark:bg-slate-900 rounded-lg shadow-xl border border-slate-200 dark:border-slate-700 z-50 flex flex-col max-h-96">
+        <div className="fixed inset-x-2 top-16 sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-2 sm:w-[28rem] bg-white dark:bg-slate-900 rounded-lg shadow-xl border border-slate-200 dark:border-slate-700 z-50 flex flex-col max-h-[min(36rem,80vh)]">
           {/* Header */}
           <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 dark:border-slate-700">
             <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-              {activeTabConfig.label}
+              {jobType
+                ? `${activeTabConfig.label} · ${notificationJobTypeLabel(jobType)}`
+                : activeTabConfig.label}
             </h3>
-            {unreadNotifications.length > 0 && (
+            {hasUnreadInView && (
               <button
                 onClick={handleMarkTabAsRead}
                 className="text-xs px-2 py-1 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded transition-colors font-medium"
@@ -268,7 +353,7 @@ const NotificationCenter: React.FC = () => {
               return (
                 <button
                   key={tab.id}
-                  onClick={() => setActiveTab(tab.id)}
+                  onClick={() => handleTabChange(tab.id)}
                   className={`flex items-center justify-between rounded-md border px-3 py-2 text-sm transition-colors ${
                     isActive
                       ? 'border-blue-500 bg-blue-50 text-blue-700 dark:border-blue-400 dark:bg-blue-900/30 dark:text-blue-200'
@@ -285,9 +370,52 @@ const NotificationCenter: React.FC = () => {
             })}
           </div>
 
+          {activeJobTypes.length > 1 && (
+            <div
+              role="group"
+              aria-label="Filter by job type"
+              className="flex flex-wrap gap-1.5 px-4 py-2 border-b border-slate-200 dark:border-slate-700"
+            >
+              {[{ key: null as string | null, label: 'All', unread: 0 }, ...activeJobTypes.map((row) => ({
+                key: row.job_type as string | null,
+                label: notificationJobTypeLabel(row.job_type),
+                unread: row.unread,
+              }))].map((chip) => {
+                const isSelected = chip.key === jobType;
+                return (
+                  <button
+                    key={chip.key ?? 'all'}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => setJobType(chip.key)}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                      isSelected
+                        ? 'border-blue-500 bg-blue-600 text-white dark:border-blue-400'
+                        : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <span>{chip.label}</span>
+                    {chip.unread > 0 && (
+                      <span
+                        className={`rounded-full px-1.5 text-[11px] font-semibold leading-4 ${
+                          isSelected ? 'bg-white/25 text-white' : 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-200'
+                        }`}
+                        aria-label={`${chip.unread} unread`}
+                      >
+                        {chip.unread > 99 ? '99+' : chip.unread}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           {/* Notifications List */}
-          <div className="overflow-y-auto flex-1">
-            {activeNotifications.length === 0 ? (
+          <div className="overflow-y-auto flex-1" aria-busy={isJobTypeLoading}>
+            {isJobTypeLoading && activeNotifications.length === 0 ? (
+              <div className="px-4 py-8 text-center text-sm text-slate-500 dark:text-slate-400">Loading…</div>
+            ) : activeNotifications.length === 0 ? (
               <div className="px-4 py-8 text-center">
                 <Bell className="w-8 h-8 mx-auto mb-2 text-slate-300 dark:text-slate-700" />
                 <p className="text-sm text-slate-500 dark:text-slate-400">
@@ -322,6 +450,7 @@ const NotificationCenter: React.FC = () => {
                             {getTypeIcon(notification.type)}
                           </div>
                           <div className="flex-1 min-w-0">
+                            {renderJobTypeTag(notification)}
                             <div className="flex items-start justify-between">
                               <h4 className="text-sm font-semibold text-slate-900 dark:text-white truncate">
                                 {notification.title}
@@ -377,6 +506,7 @@ const NotificationCenter: React.FC = () => {
                             {getTypeIcon(notification.type)}
                           </div>
                           <div className="flex-1 min-w-0">
+                            {renderJobTypeTag(notification)}
                             <div className="flex items-start justify-between">
                               <h4 className="text-sm font-semibold text-slate-700 dark:text-slate-400 truncate">
                                 {notification.title}

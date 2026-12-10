@@ -1,6 +1,7 @@
 import {
   CreateNotificationInput,
   Notification,
+  NotificationCategory,
   NotificationType,
   StandardNotificationPayload,
   UserProfile,
@@ -51,6 +52,20 @@ export interface NotifyWorkflowEventInput {
 
 export interface NotificationRequestOptions {
   signal?: AbortSignal;
+}
+
+/** Narrow the bell list to one tab and/or one job type (case 70). */
+export interface NotificationListFilter {
+  jobType?: string;
+  category?: NotificationCategory;
+}
+
+export interface NotificationJobTypeSummary {
+  category: NotificationCategory;
+  job_type: string;
+  total: number;
+  unread: number;
+  latest_at: string;
 }
 
 export interface NotificationApiAvailability {
@@ -151,7 +166,8 @@ export async function fetchNotifications(
   userId?: string,
   limit = 50,
   maxAgeDays = DEFAULT_NOTIFICATION_MAX_AGE_DAYS,
-  options?: NotificationRequestOptions
+  options?: NotificationRequestOptions,
+  filter?: NotificationListFilter
 ): Promise<Notification[]> {
   try {
     const effectiveUserId = getEffectiveUserId(userId);
@@ -160,6 +176,8 @@ export async function fetchNotifications(
       limit: String(limit),
       max_age_days: String(maxAgeDays),
     });
+    if (filter?.jobType) params.set('job_type', filter.jobType);
+    if (filter?.category) params.set('category', filter.category);
 
     const response = await fetch(`${API_BASE_URL}/notifications?${params.toString()}`, {
       headers: getAuthHeaders(),
@@ -181,6 +199,43 @@ export async function fetchNotifications(
     markNotificationApiTransportFailure(error);
     if (!isAuthSessionEndedError(error)) {
       console.error('Error fetching notifications:', error);
+    }
+    return [];
+  }
+}
+
+export async function fetchNotificationJobTypes(
+  userId?: string,
+  maxAgeDays = DEFAULT_NOTIFICATION_MAX_AGE_DAYS,
+  options?: NotificationRequestOptions
+): Promise<NotificationJobTypeSummary[]> {
+  try {
+    const effectiveUserId = getEffectiveUserId(userId);
+    const params = new URLSearchParams({
+      user_id: effectiveUserId,
+      max_age_days: String(maxAgeDays),
+    });
+
+    const response = await fetch(`${API_BASE_URL}/notifications/job-types?${params.toString()}`, {
+      headers: getAuthHeaders(),
+      signal: options?.signal,
+    });
+    markNotificationApiReachable();
+
+    if (!response.ok) {
+      throw new Error(await parseApiErrorMessage(response));
+    }
+
+    const result = await response.json();
+    const rows = extractApiData<NotificationJobTypeSummary[]>(result);
+    return Array.isArray(rows) ? rows : [];
+  } catch (error) {
+    if ((error as Error)?.name === 'AbortError') {
+      return [];
+    }
+    markNotificationApiTransportFailure(error);
+    if (!isAuthSessionEndedError(error)) {
+      console.error('Error fetching notification job types:', error);
     }
     return [];
   }
@@ -303,7 +358,7 @@ export async function markNotificationsAsReadByEntityKey(
   }
 }
 
-export async function markAllAsRead(userId?: string): Promise<boolean> {
+export async function markAllAsRead(userId?: string, filter?: NotificationListFilter): Promise<boolean> {
   try {
     const effectiveUserId = getEffectiveUserId(userId);
     const response = await fetch(`${API_BASE_URL}/notifications/mark-all-read`, {
@@ -311,6 +366,8 @@ export async function markAllAsRead(userId?: string): Promise<boolean> {
       headers: getAuthHeaders(),
       body: JSON.stringify({
         user_id: effectiveUserId,
+        job_type: filter?.jobType || undefined,
+        category: filter?.category || undefined,
       }),
     });
 

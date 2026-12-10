@@ -14,6 +14,7 @@ const markNotificationsAsReadByEntityKeyMock = vi.fn();
 const markAllAsReadMock = vi.fn();
 const deleteNotificationMock = vi.fn();
 const triggerInventoryAlertScanMock = vi.fn();
+const fetchNotificationJobTypesMock = vi.fn();
 
 vi.mock('../../services/notificationLocalApiService', () => ({
   fetchNotifications: (...args: unknown[]) => fetchNotificationsMock(...args),
@@ -24,6 +25,7 @@ vi.mock('../../services/notificationLocalApiService', () => ({
   markAllAsRead: (...args: unknown[]) => markAllAsReadMock(...args),
   deleteNotification: (...args: unknown[]) => deleteNotificationMock(...args),
   triggerInventoryAlertScan: (...args: unknown[]) => triggerInventoryAlertScanMock(...args),
+  fetchNotificationJobTypes: (...args: unknown[]) => fetchNotificationJobTypesMock(...args),
 }));
 
 const renderNotificationCenter = () =>
@@ -68,6 +70,8 @@ describe('NotificationCenter', () => {
     markAllAsReadMock.mockReset();
     deleteNotificationMock.mockReset();
     triggerInventoryAlertScanMock.mockReset();
+    fetchNotificationJobTypesMock.mockReset();
+    fetchNotificationJobTypesMock.mockResolvedValue([]);
 
     getNotificationApiAvailabilityMock.mockReturnValue({
       isReachable: true,
@@ -82,6 +86,49 @@ describe('NotificationCenter', () => {
   afterEach(() => {
     vi.useRealTimers();
     cleanup();
+  });
+
+  it('filters the bell by job type from the server and marks only that job type as read (case 70)', async () => {
+    const inquiry = createNotification({
+      id: 'si-1', title: 'Sales Inquiry Created', category: 'notification', type: 'info',
+      metadata: { entity_type: 'sales_inquiry', entity_id: 'SI-1' },
+    });
+    const collection = createNotification({
+      id: 'dc-1', title: 'Daily Collection Entry Post', category: 'notification', type: 'info',
+      metadata: { entity_type: 'daily_collection', entity_id: 'DC-1' },
+    });
+    const olderCollection = createNotification({
+      id: 'dc-2', title: 'Older collection beyond the bell page', category: 'notification', type: 'info',
+      metadata: { entity_type: 'daily_collection', entity_id: 'DC-2' },
+    });
+    fetchNotificationsMock.mockImplementation((_user, _limit, _age, _opts, filter?: { jobType?: string }) =>
+      Promise.resolve(filter?.jobType === 'daily_collection' ? [collection, olderCollection] : [inquiry, collection]));
+    getUnreadCountMock.mockResolvedValue(2);
+    fetchNotificationJobTypesMock.mockResolvedValue([
+      { category: 'notification', job_type: 'sales_inquiry', total: 1, unread: 1, latest_at: '2026-04-04T00:00:00Z' },
+      { category: 'notification', job_type: 'daily_collection', total: 2, unread: 2, latest_at: '2026-04-04T00:00:00Z' },
+      { category: 'alert', job_type: 'inventory', total: 5, unread: 5, latest_at: '2026-04-04T00:00:00Z' },
+    ]);
+
+    const user = userEvent.setup();
+    renderNotificationCenter();
+    await user.click(await screen.findByTitle('Notifications'));
+
+    const group = await screen.findByRole('group', { name: 'Filter by job type' });
+    expect(within(group).queryByText('Inventory Stock')).not.toBeInTheDocument();
+    expect(screen.getAllByText('Sales Inquiry').length).toBeGreaterThan(0);
+
+    await user.click(within(group).getByRole('button', { name: /Daily Collection Entry/ }));
+
+    expect(await screen.findByText('Older collection beyond the bell page')).toBeInTheDocument();
+    expect(screen.queryByText('Sales Inquiry Created')).not.toBeInTheDocument();
+    expect(fetchNotificationsMock).toHaveBeenCalledWith('user-1', 100, undefined, expect.anything(), {
+      jobType: 'daily_collection',
+      category: 'notification',
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Mark all as read' }));
+    expect(markAllAsReadMock).toHaveBeenCalledWith('user-1', { jobType: 'daily_collection', category: 'notification' });
   });
 
   it('uses the loaded unread total when the fetched notification list is complete', async () => {
