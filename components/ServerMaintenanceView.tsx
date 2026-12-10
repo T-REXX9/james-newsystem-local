@@ -73,9 +73,11 @@ export const ServerMaintenanceView: React.FC<ServerMaintenanceViewProps> = ({ cu
   const [freightProgress, setFreightProgress] = useState('');
   const [freightReport, setFreightReport] = useState<FreightChargesRestoreReport | null>(null);
   const [freightDumpName, setFreightDumpName] = useState('');
+  const [freightDragOver, setFreightDragOver] = useState(false);
   const [importProgress, setImportProgress] = useState('');
   const [importReport, setImportReport] = useState<CorporateDumpImportReport | null>(null);
   const [selectedDumpName, setSelectedDumpName] = useState('');
+  const [dumpDragOver, setDumpDragOver] = useState(false);
   const [overwriteProductPrices, setOverwriteProductPrices] = useState(false);
   const [loadError, setLoadError] = useState('');
 
@@ -151,7 +153,7 @@ export const ServerMaintenanceView: React.FC<ServerMaintenanceViewProps> = ({ cu
     }
   };
 
-  const handleFreightDumpRestore = async (file: File, input: HTMLInputElement) => {
+  const handleFreightDumpRestore = async (file: File, input?: HTMLInputElement) => {
     setFreightBusy(true);
     setFreightProgress('Preparing upload…');
     setFreightDumpName(file.name);
@@ -171,8 +173,66 @@ export const ServerMaintenanceView: React.FC<ServerMaintenanceViewProps> = ({ cu
     } finally {
       setFreightBusy(false);
       setFreightProgress('');
-      input.value = '';
+      if (input) input.value = '';
     }
+  };
+
+  const handleCorporateDumpImport = async (file: File, input?: HTMLInputElement) => {
+    setSelectedDumpName(file.name);
+    setImportReport(null);
+    setImporting(true);
+    setImportProgress('Preparing upload…');
+    try {
+      const report = await importCorporateDumpFile(file, {
+        overwriteProductPrices,
+        onProgress: ({ uploadedBytes, totalBytes, phase }) => {
+          if (phase === 'upload') {
+            const pct = totalBytes > 0 ? Math.round((uploadedBytes / totalBytes) * 100) : 0;
+            setImportProgress(`Uploading dump… ${pct}%`);
+            return;
+          }
+          setImportProgress('Merging rows into the live database…');
+        },
+      });
+      setImportReport(report);
+      addToast({
+        type: report.import.rows_not_inserted > 0 ? 'warning' : 'success',
+        message: `Merged ${report.filename}: ${report.import.affected_rows} rows added or updated; ${report.import.rows_not_inserted} rows not inserted.`,
+      });
+    } catch (error) {
+      if (shouldSuppressAuthError(error)) return;
+      const diagnostic = {
+        filename: file.name,
+        bytes: file.size,
+        error: error instanceof Error ? error.message : String(error),
+        stack: error instanceof Error ? error.stack : undefined,
+      };
+      console.error(`[Server Maintenance] Corporate dump import failed: ${JSON.stringify(diagnostic)}`);
+      addToast({
+        type: 'error',
+        message: error instanceof Error ? error.message : 'Unable to import corporate dump.',
+      });
+    } finally {
+      setImporting(false);
+      setImportProgress('');
+      if (input) input.value = '';
+    }
+  };
+
+  const handleFreightDumpDrop = (event: React.DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    setFreightDragOver(false);
+    if (freightBusy || loading) return;
+    const file = event.dataTransfer.files[0];
+    if (file) void handleFreightDumpRestore(file);
+  };
+
+  const handleCorporateDumpDrop = (event: React.DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    setDumpDragOver(false);
+    if (importing || loading || freightBusy) return;
+    const file = event.dataTransfer.files[0];
+    if (file) void handleCorporateDumpImport(file);
   };
 
   const toggleWeekday = (day: number) => {
@@ -319,8 +379,19 @@ export const ServerMaintenanceView: React.FC<ServerMaintenanceViewProps> = ({ cu
               Download Freight Charges dump
             </button>
           </div>
-          <div className="mt-5 flex flex-wrap items-center gap-3">
-            <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 shadow-sm hover:bg-slate-50 focus-within:ring-2 focus-within:ring-blue-500 focus-within:ring-offset-2 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100">
+          <div
+            onDragEnter={(event) => {
+              event.preventDefault();
+              if (!freightBusy && !loading) setFreightDragOver(true);
+            }}
+            onDragOver={(event) => event.preventDefault()}
+            onDragLeave={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFreightDragOver(false);
+            }}
+            onDrop={handleFreightDumpDrop}
+            className={`mt-5 flex min-w-0 flex-col items-start gap-3 rounded-xl border border-dashed p-4 transition-colors sm:flex-row sm:items-center ${freightDragOver ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/40' : 'border-slate-300 bg-slate-50 dark:border-slate-700 dark:bg-slate-950/50'} ${freightBusy || loading ? 'opacity-60' : ''}`}
+          >
+            <label className="inline-flex max-w-full cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 shadow-sm hover:bg-slate-50 focus-within:ring-2 focus-within:ring-blue-500 focus-within:ring-offset-2 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100">
               <input
                 type="file"
                 accept=".jsonl.gz,application/gzip"
@@ -334,7 +405,10 @@ export const ServerMaintenanceView: React.FC<ServerMaintenanceViewProps> = ({ cu
               <FileUp className="h-4 w-4" />
               Choose Freight Charges dump to restore…
             </label>
-            {freightDumpName ? <p className="break-all text-sm font-semibold text-slate-700 dark:text-slate-200">{freightDumpName}</p> : null}
+            <p className="min-w-0 break-all text-sm text-slate-500 dark:text-slate-400">
+              {freightDumpName ? <span className="font-semibold text-slate-700 dark:text-slate-200">{freightDumpName} · </span> : null}
+              or drop a .jsonl.gz file here
+            </p>
           </div>
           {freightBusy ? <p className="mt-4 text-sm text-slate-500" role="status">{freightProgress || 'Freight Charges operation in progress… Keep this tab open.'}</p> : null}
           {freightReport ? (
@@ -369,66 +443,36 @@ export const ServerMaintenanceView: React.FC<ServerMaintenanceViewProps> = ({ cu
             <span>Overwrite existing product prices from the dump</span>
           </label>
 
-          <div className="mt-5 flex flex-wrap items-center gap-3">
-            <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 shadow-sm hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100">
+          <div
+            onDragEnter={(event) => {
+              event.preventDefault();
+              if (!importing && !loading && !freightBusy) setDumpDragOver(true);
+            }}
+            onDragOver={(event) => event.preventDefault()}
+            onDragLeave={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDumpDragOver(false);
+            }}
+            onDrop={handleCorporateDumpDrop}
+            className={`mt-5 flex min-w-0 flex-col items-start gap-3 rounded-xl border border-dashed p-4 transition-colors sm:flex-row sm:items-center ${dumpDragOver ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/40' : 'border-slate-300 bg-slate-50 dark:border-slate-700 dark:bg-slate-950/50'} ${importing || loading || freightBusy ? 'opacity-60' : ''}`}
+          >
+            <label className="inline-flex max-w-full cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 shadow-sm hover:bg-slate-50 focus-within:ring-2 focus-within:ring-blue-500 focus-within:ring-offset-2 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100">
               <input
                 type="file"
                 accept=".sql,.gz,application/sql,application/gzip"
                 className="sr-only"
                 disabled={importing || loading || freightBusy}
                 onChange={(event) => {
-                  const file = event.target.files?.[0] || null;
-                  setSelectedDumpName(file?.name || '');
-                  setImportReport(null);
-                  if (!file) return;
-                  void (async () => {
-                    setImporting(true);
-                    setImportProgress('Preparing upload…');
-                    try {
-                      const report = await importCorporateDumpFile(file, {
-                        overwriteProductPrices,
-                        onProgress: ({ uploadedBytes, totalBytes, phase }) => {
-                          if (phase === 'upload') {
-                            const pct = totalBytes > 0 ? Math.round((uploadedBytes / totalBytes) * 100) : 0;
-                            setImportProgress(`Uploading dump… ${pct}%`);
-                            return;
-                          }
-                          setImportProgress('Merging rows into the live database…');
-                        },
-                      });
-                      setImportReport(report);
-                      addToast({
-                        type: report.import.rows_not_inserted > 0 ? 'warning' : 'success',
-                        message: `Merged ${report.filename}: ${report.import.affected_rows} rows added or updated; ${report.import.rows_not_inserted} rows not inserted.`,
-                      });
-                    } catch (error) {
-      if (shouldSuppressAuthError(error)) return;
-                      const diagnostic = {
-                        filename: file.name,
-                        bytes: file.size,
-                        error: error instanceof Error ? error.message : String(error),
-                        stack: error instanceof Error ? error.stack : undefined,
-                      };
-                      console.error(`[Server Maintenance] Corporate dump import failed: ${JSON.stringify(diagnostic)}`);
-                      addToast({
-                        type: 'error',
-                        message: error instanceof Error ? error.message : 'Unable to import corporate dump.',
-                      });
-                    } finally {
-                      setImporting(false);
-                      setImportProgress('');
-                      event.target.value = '';
-                    }
-                  })();
+                  const input = event.currentTarget;
+                  const file = input.files?.[0];
+                  if (file) void handleCorporateDumpImport(file, input);
                 }}
               />
               Choose .sql / .sql.gz…
             </label>
-            {selectedDumpName ? (
-              <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">{selectedDumpName}</p>
-            ) : (
-              <p className="text-sm text-slate-500">No dump selected yet.</p>
-            )}
+            <p className="min-w-0 break-all text-sm text-slate-500 dark:text-slate-400">
+              {selectedDumpName ? <span className="font-semibold text-slate-700 dark:text-slate-200">{selectedDumpName} · </span> : null}
+              or drop a .sql / .sql.gz file here
+            </p>
           </div>
 
           {importing ? (
