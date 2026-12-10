@@ -22,6 +22,8 @@ const MATCH_LABELS: Record<string, string> = {
   company_similar: "Similar name",
   phone: "Same phone",
   tin: "Same TIN",
+  contact_person: "Same contact person",
+  address: "Same address",
 };
 
 /** What happens to one customer in a group. */

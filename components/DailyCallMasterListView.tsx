@@ -2540,7 +2540,7 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
                             )}
                             {pending.conflictingCustomers.some((customer) => customer.matchedFields?.includes('company_exact')) && (
                               <p className="break-words text-xs font-semibold text-red-700">
-                                A customer with this exact name is already in the system. Approving will be refused; reject this submission and use the existing customer.
+                                A customer with this exact name is already in the system. Approving adds a second customer with the same name; reject it to keep using the existing customer.
                               </p>
                             )}
                             {pending.conflictingCustomers.length > 0 && (
