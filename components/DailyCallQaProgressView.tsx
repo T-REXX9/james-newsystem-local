@@ -65,7 +65,7 @@ const DailyCallQaProgressView: React.FC = () => {
   if (staff.length === 0) {
     return (
       <p className="m-4 rounded-xl border border-dashed border-slate-300 px-4 py-10 text-center text-sm text-slate-500 dark:border-slate-600 dark:text-slate-400">
-        No active sales staff found.
+        No active staff found.
       </p>
     );
   }
