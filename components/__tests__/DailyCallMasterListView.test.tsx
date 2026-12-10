@@ -410,6 +410,29 @@ describe('DailyCallMasterListView', () => {
     expect(screen.queryByText('Stop after Next Stop')).not.toBeInTheDocument();
   });
 
+  it('lets non-sales users such as the owner keep their own calling stop (case 59)', async () => {
+    const customer = {
+      id: 'owner-stop', shopName: 'Owner Stop', province: 'Manila', city: 'Manila',
+      contactNumber: '0917', assignedTo: 'Sales Agent',
+      lastPurchaseDate: 'Sep 1, 2026', lastPurchaseDateRaw: '2026-09-01', purchaseCount: 1,
+      totalSales: 0, currentMonthSales: 0, averageMonthlySales: 0, averageMonthlySalesMonthCount: 0,
+      recentThreeMonthSales: 0, previousThreeMonthSales: 0, salesTrendPercent: 0, daysSinceLastPurchase: 10,
+      monthsSinceLastPurchase: 0, purchaseAgeGroup: 'recent' as const, listCategory: 'priority' as const,
+    };
+    vi.mocked(fetchDailyCallMasterList).mockResolvedValue({
+      meta: { fromDate: '2025-10-01', toDate: '2026-09-10', count: 1 },
+      pendingDuplicateProspects: [],
+      items: [customer],
+    });
+    vi.mocked(setDailyCallBookmark).mockResolvedValueOnce('owner-stop');
+    const user = userEvent.setup();
+    render(<DailyCallMasterListView currentUser={{ id: 'owner-1', email: 'owner@example.com', role: 'Owner', user_type: '1' }} />);
+
+    await user.click(await screen.findByRole('button', { name: 'Set calling stop at Owner Stop' }));
+    expect(setDailyCallBookmark).toHaveBeenCalledWith('owner-stop');
+    expect(await screen.findByText('Stop after Owner Stop')).toBeInTheDocument();
+  });
+
   it('restores a linked Call Report when the dashboard route is revisited', async () => {
     vi.mocked(fetchDailyCallMasterList).mockResolvedValue({
       meta: { fromDate: '2025-10-01', toDate: '2026-09-10', count: 1 },

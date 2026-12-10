@@ -291,6 +291,23 @@ export const dailyCollectionService = {
     return rows.map(mapCollectionItem);
   },
 
+  // Case 59: the signed-in user's own "stop here" payment line in this report.
+  async getBookmark(refno: string): Promise<number | null> {
+    const data = await requestApi(`${API_BASE_URL}/collections/${encodeURIComponent(refno)}/bookmark`, { cache: 'no-store' });
+    const itemId = toNumber(data?.item_id, 0);
+    return itemId > 0 ? itemId : null;
+  },
+
+  async setBookmark(refno: string, itemId: number | null): Promise<number | null> {
+    const data = await requestApi(`${API_BASE_URL}/collections/${encodeURIComponent(refno)}/bookmark`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ item_id: itemId }),
+    });
+    const savedId = toNumber(data?.item_id, 0);
+    return savedId > 0 ? savedId : null;
+  },
+
   async getApproverLogs(refno: string): Promise<DailyCollectionApproverLog[]> {
     const data = await requestApi(`${API_BASE_URL}/collections/${encodeURIComponent(refno)}/approver-logs`);
     const rows = Array.isArray(data?.logs) ? data.logs : [];

@@ -470,7 +470,8 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
   const { notes: listNotes, saveNote: saveListNote } = useDailyCallListNotes();
   const [callScripts, setCallScripts] = useState<Record<string, DailyCallScript>>({});
   const [qaFolders, setQaFolders] = useState<DailyCallQaFolder[]>([]);
-  const bookmarkAgentId = isSalesStaffAccount(currentUser) ? currentUser?.id : undefined;
+  // Case 59: every signed-in user keeps their own calling stop (per-user on the API), not only sales staff.
+  const bookmarkAgentId = currentUser?.id || undefined;
   const [bookmark, setBookmark] = useState<{ agentId: string; contactId: string | null }>();
   const [savingBookmark, setSavingBookmark] = useState(false);
   const bookmarkReady = Boolean(bookmarkAgentId && bookmark?.agentId === bookmarkAgentId);

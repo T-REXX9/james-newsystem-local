@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Printer, Search, X } from 'lucide-react';
+import { Bookmark, Printer, Search, X } from 'lucide-react';
 import {
   dailyCollectionService,
   DailyCollectionApproverLog,
@@ -87,6 +87,10 @@ const DailyCollectionEntryView: React.FC<{ initialCollectionRefNo?: string }> = 
   const [items, setItems] = useState<DailyCollectionItem[]>([]);
   const [approverLogs, setApproverLogs] = useState<DailyCollectionApproverLog[]>([]);
   const [selectedItemIds, setSelectedItemIds] = useState<number[]>([]);
+  // Case 59: per-user "stop here" bookmark on a payment line of the open report.
+  const [bookmark, setBookmark] = useState<{ refno: string; itemId: number | null } | null>(null);
+  const [savingBookmark, setSavingBookmark] = useState(false);
+  const itemRowRefs = useRef(new Map<number, HTMLTableRowElement>());
 
   const [customers, setCustomers] = useState<CollectionCustomer[]>([]);
   const [unpaidRows, setUnpaidRows] = useState<CollectionUnpaidRow[]>([]);
@@ -358,6 +362,40 @@ const DailyCollectionEntryView: React.FC<{ initialCollectionRefNo?: string }> = 
     }
   };
 
+  const fetchBookmark = async (refno: string) => {
+    try {
+      const itemId = await dailyCollectionService.getBookmark(refno);
+      setBookmark({ refno, itemId });
+    } catch {
+      // A missing bookmark must never block the collection report itself.
+      setBookmark({ refno, itemId: null });
+    }
+  };
+
+  const bookmarkedItemId = bookmark?.refno === selectedRefno ? bookmark.itemId : null;
+  const bookmarkedItem = bookmarkedItemId ? items.find((item) => item.lid === bookmarkedItemId) || null : null;
+
+  const handleToggleBookmark = async (itemId: number) => {
+    if (!selectedRefno || savingBookmark) return;
+    const refno = selectedRefno;
+    setSavingBookmark(true);
+    setError('');
+    try {
+      const saved = await dailyCollectionService.setBookmark(refno, bookmarkedItemId === itemId ? null : itemId);
+      setBookmark({ refno, itemId: saved });
+    } catch (err: any) {
+      if (shouldSuppressAuthError(err)) return;
+      setError(err?.message || 'Failed to save the stop point');
+    } finally {
+      setSavingBookmark(false);
+    }
+  };
+
+  const scrollToBookmark = () => {
+    if (!bookmarkedItemId) return;
+    itemRowRefs.current.get(bookmarkedItemId)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  };
+
   const fetchCustomers = useCallback(async (searchText = '') => {
     setLoadingCustomers(true);
     try {
@@ -407,6 +445,7 @@ const DailyCollectionEntryView: React.FC<{ initialCollectionRefNo?: string }> = 
       return;
     }
     fetchDetail(selectedRefno);
+    void fetchBookmark(selectedRefno);
   }, [selectedRefno]);
 
   useEffect(() => {
@@ -1302,12 +1341,40 @@ const DailyCollectionEntryView: React.FC<{ initialCollectionRefNo?: string }> = 
                   </div>
                 )}
 
+                {!detailLoading && bookmarkedItemId && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+                    <span className="flex min-w-0 items-center gap-2 font-semibold">
+                      <Bookmark className="h-4 w-4 shrink-0 fill-current" aria-hidden="true" />
+                      <span className="min-w-0 break-words">
+                        {bookmarkedItem
+                          ? `Stopped at ${bookmarkedItem.lcustomer_fname || bookmarkedItem.lcustomer || 'payment line'} · ${peso.format(bookmarkedItem.lamt || 0)}`
+                          : 'Stop point saved (that payment line was removed)'}
+                      </span>
+                    </span>
+                    <span className="flex shrink-0 gap-1">
+                      {bookmarkedItem && (
+                        <button type="button" onClick={scrollToBookmark} className="rounded px-2 py-1 font-bold hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 dark:hover:bg-amber-900">
+                          Go to
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => void handleToggleBookmark(bookmarkedItemId)}
+                        disabled={savingBookmark}
+                        className="rounded px-2 py-1 font-bold hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 disabled:opacity-50 dark:hover:bg-amber-900"
+                      >
+                        Clear
+                      </button>
+                    </span>
+                  </div>
+                )}
+
                 {/* Payment lines table */}
                 <div data-testid="daily-collection-detail-scroll" className="max-h-[480px] min-w-0 overflow-x-auto overflow-y-auto rounded-md border border-[#dce5ec]">
                   <table className="w-full min-w-[1450px] table-fixed text-sm">
                     <colgroup>
-                      <col className="w-[3%]" />
-                      <col className="w-[14%]" />
+                      <col className="w-[5%]" />
+                      <col className="w-[12%]" />
                       <col className="w-[10%]" />
                       <col className="w-[7%]" />
                       <col className="w-[6%]" />
@@ -1371,12 +1438,18 @@ const DailyCollectionEntryView: React.FC<{ initialCollectionRefNo?: string }> = 
                         const deletable = item.lcollection_status === 'Pending' && item.lpost !== 1;
                         const canEditLine = canEdit;
                         const isEditing = editingItemId === item.lid && editingItem !== null;
+                        const isBookmarked = bookmarkedItemId === item.lid;
                         return (
                           <tr
                             key={item.lid}
-                            className={`${isEditing ? 'bg-[#edf4f9]' : index % 2 === 0 ? 'bg-white' : 'bg-[#f8fafc]'} transition-colors hover:bg-[#f1f6fa]`}
+                            ref={(el) => {
+                              if (el) itemRowRefs.current.set(item.lid, el);
+                              else itemRowRefs.current.delete(item.lid);
+                            }}
+                            className={`${isEditing ? 'bg-[#edf4f9]' : isBookmarked ? 'bg-amber-50 shadow-[inset_3px_0_0_#f59e0b]' : index % 2 === 0 ? 'bg-white' : 'bg-[#f8fafc]'} transition-colors hover:bg-[#f1f6fa]`}
                           >
                             <td className="px-2 py-2">
+                              <div className="flex items-center gap-1.5">
                               {((canDelete && deletable) || (canPost && !posted)) && (
                                 <input
                                   type="checkbox"
@@ -1389,6 +1462,18 @@ const DailyCollectionEntryView: React.FC<{ initialCollectionRefNo?: string }> = 
                                   }}
                                 />
                               )}
+                              <button
+                                type="button"
+                                onClick={() => void handleToggleBookmark(item.lid)}
+                                disabled={savingBookmark}
+                                aria-pressed={isBookmarked}
+                                aria-label={isBookmarked ? 'Remove stop point' : 'Mark as stop point'}
+                                title={isBookmarked ? 'Stopped here — click to remove' : 'Mark where you stopped'}
+                                className={`ml-auto inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 disabled:opacity-50 ${isBookmarked ? 'border-amber-300 bg-amber-100 text-amber-800 hover:bg-amber-200' : 'border-slate-200 bg-white text-slate-500 hover:bg-amber-50 hover:text-amber-700'}`}
+                              >
+                                <Bookmark className={`h-3.5 w-3.5 ${isBookmarked ? 'fill-current' : ''}`} aria-hidden="true" />
+                              </button>
+                              </div>
                             </td>
                             <td className="break-words px-2 py-2">
                               {isEditing ? (

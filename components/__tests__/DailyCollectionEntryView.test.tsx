@@ -29,6 +29,8 @@ vi.mock('../../services/dailyCollectionService', async () => {
       postItems: vi.fn(),
       deleteCollection: vi.fn(),
       updateItem: vi.fn(),
+      getBookmark: vi.fn(),
+      setBookmark: vi.fn(),
     },
   };
 });
@@ -99,6 +101,29 @@ describe('DailyCollectionEntryView scrolling', () => {
     vi.mocked(dailyCollectionService.postItems).mockResolvedValue();
     vi.mocked(dailyCollectionService.deleteCollection).mockResolvedValue();
     vi.mocked(dailyCollectionService.updateItem).mockResolvedValue(null);
+    vi.mocked(dailyCollectionService.getBookmark).mockResolvedValue(null);
+    vi.mocked(dailyCollectionService.setBookmark).mockResolvedValue(null);
+  });
+
+  it('restores, moves and clears the user\'s stop point on a payment line (case 59)', async () => {
+    vi.mocked(dailyCollectionService.getBookmark).mockResolvedValueOnce(3);
+    vi.mocked(dailyCollectionService.setBookmark).mockResolvedValueOnce(5).mockResolvedValueOnce(null);
+    render(<DailyCollectionEntryView />);
+
+    expect(await screen.findByText(/Stopped at Customer 3/)).toBeInTheDocument();
+    expect(dailyCollectionService.getBookmark).toHaveBeenCalledWith('REF-1');
+    const marked = screen.getAllByRole('button', { name: 'Remove stop point' });
+    expect(marked).toHaveLength(1);
+    expect(marked[0]).toHaveAttribute('aria-pressed', 'true');
+
+    const row5 = screen.getByText('Customer 5').closest('tr') as HTMLElement;
+    fireEvent.click(within(row5).getByRole('button', { name: 'Mark as stop point' }));
+    expect(await screen.findByText(/Stopped at Customer 5/)).toBeInTheDocument();
+    expect(dailyCollectionService.setBookmark).toHaveBeenNthCalledWith(1, 'REF-1', 5);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    await waitFor(() => expect(screen.queryByText(/Stopped at/)).not.toBeInTheDocument());
+    expect(dailyCollectionService.setBookmark).toHaveBeenNthCalledWith(2, 'REF-1', null);
   });
 
   it('shows the Daily Collection Entry title and accountable agent or account on each DCR', async () => {
