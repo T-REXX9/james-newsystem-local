@@ -27,7 +27,7 @@ import { DAILY_CALL_PAGE_LABEL } from '../constants';
 import { formatPreferredBrand } from '../constants/customerPreferredBrand';
 import { getVipStandingSummary } from '../utils/vipStanding';
 import { DEFAULT_VIP_TIER_CONFIG } from '../utils/vipTierConfig';
-import { fetchContactCustomerLogsForDailyCall, markContactIncidentReportsRead } from '../services/dailyCallMonitoringService';
+import { fetchContactCustomerLogsForDailyCall } from '../services/dailyCallMonitoringService';
 import { buildYearlySalesFromSummary, customerLedgerService, type CustomerYearlySales as CustomerYearlySalesEntry } from '../services/customerLedgerService';
 import { DO_NOT_CONTACT_LABEL, isBlockedDailyCallCustomerRow } from '../utils/dailyCallBlockedCustomer';
 import { formatDate as formatDisplayDate } from '../utils/formatUtils';
@@ -161,14 +161,6 @@ const DailyCallCustomerDetailExpansion: React.FC<DailyCallCustomerDetailExpansio
       });
     return () => { disposed = true; };
   }, [customer.id]);
-
-  // Case 192: opening a customer's Incident Reports tab reads them for this user.
-  useEffect(() => {
-    if (activeTab !== 'incident') return;
-    void markContactIncidentReportsRead(customer.id).catch(() => {
-      // Unread tracking is a convenience; the reports still show.
-    });
-  }, [activeTab, customer.id]);
 
   useEffect(() => {
     if (readOnly && activeTab === 'sales') {

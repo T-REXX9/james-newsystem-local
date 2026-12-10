@@ -366,7 +366,7 @@ const IncidentReportTab: React.FC<IncidentReportTabProps> = ({ contactId, curren
                 <label className={`flex cursor-pointer items-center gap-2 rounded-lg border p-3 text-sm ${
                   dispositions[report.id] === 'return_to_factory' ? 'border-amber-400 bg-amber-50 text-amber-900' : 'border-slate-200 text-slate-600'
                 }`}>
-                  <input type="radio" name={`disposition-${report.id}`} disabled={!report.supplier_id && !report.supplier_name} checked={dispositions[report.id] === 'return_to_factory'} onChange={() => setDispositions((previous) => ({ ...previous, [report.id]: 'return_to_factory' }))} />
+                  <input type="radio" name={`disposition-${report.id}`} checked={dispositions[report.id] === 'return_to_factory'} onChange={() => setDispositions((previous) => ({ ...previous, [report.id]: 'return_to_factory' }))} />
                   <Factory className="h-4 w-4" /> Return to factory
                 </label>
               </div>
@@ -389,7 +389,6 @@ const IncidentReportTab: React.FC<IncidentReportTabProps> = ({ contactId, curren
                 </button>
               </div>
               {!report.product_id && !report.part_no && !report.item_code && <p className="text-right text-xs text-amber-700">An affected item is required before a sales return can be approved.</p>}
-              {!report.supplier_id && !report.supplier_name && <p className="text-right text-xs text-amber-700">Link a supplier to enable Return to factory.</p>}
             </div>
           )}
 

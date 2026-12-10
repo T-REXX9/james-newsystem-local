@@ -168,14 +168,22 @@ describe('IncidentReportTab approval workflow', () => {
     expect(screen.getByRole('button', { name: 'Approve Sales Return' })).toBeDisabled();
   });
 
-  it('disables factory return when no supplier is linked but still allows return to stock', async () => {
+  it('lets the approver pick return to factory even when the item has no supplier yet (case 190/192)', async () => {
     fetchReportsMock.mockResolvedValueOnce([{ ...pendingReport, supplier_id: '', supplier_name: '' }]);
+    reviewReportMock.mockResolvedValueOnce({});
+    const user = userEvent.setup();
 
     render(<IncidentReportTab contactId="customer-1" currentUser={{ id: 'master-1', role: 'Master User' } as any} />);
 
-    expect(await screen.findByText('Link a supplier to enable Return to factory.')).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: /Return to factory/ })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Approve Sales Return' })).toBeEnabled();
+    const factory = await screen.findByRole('radio', { name: /Return to factory/ });
+    expect(factory).toBeEnabled();
+    await user.click(factory);
+    expect(factory).toBeChecked();
+    await user.click(screen.getByRole('radio', { name: /Return to stock/ }));
+    expect(screen.getByRole('radio', { name: /Return to stock/ })).toBeChecked();
+    await user.click(factory);
+    await user.click(screen.getByRole('button', { name: 'Approve Sales Return' }));
+    expect(reviewReportMock).toHaveBeenCalledWith('incident-1', expect.objectContaining({ decision: 'approved', disposition: 'return_to_factory' }));
   });
 
   it('shows review API errors and does not hide the action panel', async () => {

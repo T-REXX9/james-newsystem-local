@@ -32,7 +32,7 @@ import VerifiedUserIcon from '@mui/icons-material/VerifiedUser';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import BlockIcon from '@mui/icons-material/Block';
 import CallIcon from '@mui/icons-material/Call';
-import { createCustomerLogForDailyCall, fetchCustomersForDailyCall, fetchDailyCallBookmark, fetchDailyCallMasterList, fetchIncidentReportUnreadSummary, fetchSalesReportUnreadSummary, getCachedDailyCallMasterList, INCIDENT_REPORTS_READ_EVENT, invalidateDailyCallMasterListCache, markAllIncidentReportsRead, markAllSalesReportConversationsRead, sendSalesReportMessage, setDailyCallBookmark, setDailyCallDoNotContactFlag, setDailyCallDoNotContactFlagsBulk } from '../services/dailyCallMonitoringService';
+import { createCustomerLogForDailyCall, fetchCustomersForDailyCall, fetchDailyCallBookmark, fetchDailyCallMasterList, fetchIncidentReportUnreadSummary, fetchSalesReportUnreadSummary, getCachedDailyCallMasterList, invalidateDailyCallMasterListCache, markAllSalesReportConversationsRead, sendSalesReportMessage, setDailyCallBookmark, setDailyCallDoNotContactFlag, setDailyCallDoNotContactFlagsBulk } from '../services/dailyCallMonitoringService';
 import { bulkUpdateContacts, createContact, fetchContactById, fetchSalesAgents, getAssignmentHistory, isPendingDuplicateProspectApproval, mapApiCustomerToContact, setCustomerStarred, updateContact } from '../services/customerDatabaseLocalApiService';
 import { createDuplicateProspectRequest, fetchAllCustomerRequests, requestCustomerUpdate, reviewCustomerRequest } from '../services/customerWorkflowLocalApiService';
 import type { CustomerRequest } from '../services/customerWorkflowLocalApiService';
@@ -572,7 +572,6 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
   const [unreadIncidentsByContact, setUnreadIncidentsByContact] = useState<Record<string, IncidentReportUnreadCounts>>({});
   const [showUnreadIncidentsOnly, setShowUnreadIncidentsOnly] = useState(Boolean(initialHistorySnapshot?.unreadIncidentsOnly) && !initialHistorySnapshot?.unreadReportsOnly);
   const [incidentPeriod, setIncidentPeriod] = useState<IncidentReportUnreadPeriod>(initialHistorySnapshot?.incidentPeriod || 'all');
-  const [confirmMarkAllIncidentsRead, setConfirmMarkAllIncidentsRead] = useState(false);
 
   const closeVipSummary = useCallback(() => {
     const historyState = window.history.state && typeof window.history.state === 'object'
@@ -749,7 +748,8 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
     }
   }, [addToast, loadUnreadReports]);
 
-  // Case 192: unread incident reports, per customer and per period, for this user.
+  // Case 192 → 190/192 follow-up: pending (not yet approved/rejected) incident
+  // reports per customer and per period. Opening a report does not clear it.
   const unreadIncidentsSequence = useRef(0);
   const loadUnreadIncidents = useCallback(async () => {
     const sequence = ++unreadIncidentsSequence.current;
@@ -757,36 +757,9 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
       const summary = await fetchIncidentReportUnreadSummary();
       if (sequence === unreadIncidentsSequence.current) setUnreadIncidentsByContact(summary.byContact);
     } catch {
-      // Unread badges are a convenience; keep the last known counts on failure.
+      // Pending badges are a convenience; keep the last known counts on failure.
     }
   }, []);
-
-  useEffect(() => {
-    const handleIncidentsRead = (event: Event) => {
-      const contactId = String((event as CustomEvent<{ contactId?: string }>).detail?.contactId || '');
-      if (!contactId) return;
-      unreadIncidentsSequence.current += 1;
-      setUnreadIncidentsByContact((current) => {
-        if (!current[contactId]) return current;
-        const next = { ...current };
-        delete next[contactId];
-        return next;
-      });
-    };
-    window.addEventListener(INCIDENT_REPORTS_READ_EVENT, handleIncidentsRead);
-    return () => window.removeEventListener(INCIDENT_REPORTS_READ_EVENT, handleIncidentsRead);
-  }, []);
-
-  const handleMarkAllIncidentsRead = useCallback(async () => {
-    try {
-      await markAllIncidentReportsRead(incidentPeriod);
-      addToast({ type: 'success', title: 'Incident Reports marked as read' });
-      await loadUnreadIncidents();
-    } catch (error) {
-      addToast({ type: 'error', title: 'Could not mark Incident Reports as read', description: getUserFacingErrorMessage(error, 'Please try again.') });
-      throw error;
-    }
-  }, [addToast, incidentPeriod, loadUnreadIncidents]);
 
   const loadRows = useCallback(async (withLoading = true, forceRefresh = false) => {
     const sequence = ++loadSequence.current;
@@ -1630,7 +1603,7 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
     })
     .sort((left, right) => String(unreadIncidentsByContact[right.id]?.latestAt || '').localeCompare(String(unreadIncidentsByContact[left.id]?.latestAt || ''))), [allCategory, incidentPeriod, unreadIncidentsByContact]);
   const activeCategory = showUnreadIncidentsOnly && allCategory
-    ? { ...allCategory, label: 'Unread Incident Reports', note: `${INCIDENT_PERIOD_LABELS[incidentPeriod]}, newest first`, state: 'Unread', rows: unreadIncidentRows }
+    ? { ...allCategory, label: 'Pending Incident Reports', note: `${INCIDENT_PERIOD_LABELS[incidentPeriod]}, newest first`, state: 'Pending', rows: unreadIncidentRows }
     : showUnreadReportsOnly && allCategory
     ? { ...allCategory, label: 'Unread Call Reports', note: 'Newest first', state: 'Unread', rows: unreadReportRows }
     : hasActiveSearch && isMasterUserAccount(currentUser)
@@ -2236,8 +2209,8 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
           <button
             type="button"
             aria-pressed={showUnreadIncidentsOnly}
-            aria-label={`Unread Incident Reports (${unreadIncidentTotals.all})`}
-            title="Show customers with unread Incident Reports"
+            aria-label={`Pending Incident Reports (${unreadIncidentTotals.all})`}
+            title="Show customers with Incident Reports awaiting approval"
             onClick={() => {
               setShowUnreadIncidentsOnly((current) => !current);
               setShowUnreadReportsOnly(false);
@@ -2252,7 +2225,7 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
             }`}
           >
             <FileWarning className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Unread Incident Reports</span>
+            <span>Pending Incident Reports</span>
             <span className={`rounded-full px-2.5 py-0.5 text-xs text-white ${unreadIncidentTotals.all > 0 ? 'bg-amber-600' : 'bg-slate-500'}`}>
               {unreadIncidentTotals.all}
             </span>
@@ -2327,14 +2300,6 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
                         );
                       })}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmMarkAllIncidentsRead(true)}
-                      disabled={unreadIncidentTotals[incidentPeriod] === 0}
-                      className="inline-flex items-center gap-2 rounded-lg border border-amber-200 bg-white px-3 py-1.5 text-sm font-bold text-amber-900 hover:bg-amber-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      <MailOpen className="h-4 w-4" aria-hidden="true" /> Mark all read
-                    </button>
                   </>
                 )}
                 {showMasterActions && !showingUnverifiedSubmissions && !showUnreadReportsOnly && !showUnreadIncidentsOnly && (
@@ -2686,11 +2651,11 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
                             <button
                               type="button"
                               onClick={() => openCustomerDetails(row, 'incident')}
-                              aria-label={`Open ${rowUnreadIncidents} unread Incident Report${rowUnreadIncidents === 1 ? '' : 's'} for ${row.shopName}`}
+                              aria-label={`Open ${rowUnreadIncidents} pending Incident Report${rowUnreadIncidents === 1 ? '' : 's'} for ${row.shopName}`}
                               className="mt-1 flex items-center gap-1 rounded-full bg-amber-600 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-amber-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
                             >
                               <FileWarning className="h-3 w-3 shrink-0" aria-hidden="true" />
-                              {rowUnreadIncidents > 99 ? '99+' : rowUnreadIncidents} unread IR
+                              {rowUnreadIncidents > 99 ? '99+' : rowUnreadIncidents} pending IR
                             </button>
                           )}
                           {bookmarkAgentId && !viewOnlyRow && !row.doNotContact && (
@@ -3448,15 +3413,6 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
         </div>,
         document.body
       )}
-      <ConfirmModal
-        isOpen={confirmMarkAllIncidentsRead}
-        onClose={() => setConfirmMarkAllIncidentsRead(false)}
-        onConfirm={handleMarkAllIncidentsRead}
-        title="Mark Incident Reports as read?"
-        message={`This marks ${unreadIncidentTotals[incidentPeriod]} unread Incident Report${unreadIncidentTotals[incidentPeriod] === 1 ? '' : 's'} (${INCIDENT_PERIOD_LABELS[incidentPeriod]}) as read for your account only. Other users keep their own unread list.`}
-        confirmLabel="Mark all read"
-        variant="info"
-      />
       <ConfirmModal
         isOpen={confirmMarkAllRead}
         onClose={() => setConfirmMarkAllRead(false)}

@@ -1268,7 +1268,7 @@ export interface IncidentReportUnreadSummary {
   totals: Record<IncidentReportUnreadPeriod, number>;
 }
 
-/** Unread incident reports for the signed-in viewer, per customer and per period (case 192). */
+/** Pending (not yet approved/rejected) incident reports per customer and per period (case 192, 190/192 follow-up). */
 export const fetchIncidentReportUnreadSummary = async (): Promise<IncidentReportUnreadSummary> => {
   const params = new URLSearchParams({ main_id: String(resolveMainId()) });
   const payload = await requestJson(
@@ -1297,38 +1297,6 @@ export const fetchIncidentReportUnreadSummary = async (): Promise<IncidentReport
       all: Number(totals.all) || 0,
     },
   };
-};
-
-/** Fired on window after a customer's incident reports are marked read (detail: { contactId }). */
-export const INCIDENT_REPORTS_READ_EVENT = 'incident-reports-read';
-
-/** Mark one customer's incident reports as read for the signed-in viewer. */
-export const markContactIncidentReportsRead = async (contactId: string): Promise<number> => {
-  const payload = await requestJson(
-    `${API_BASE_URL}/daily-call-monitoring/customers/${encodeURIComponent(contactId)}/incident-reports/read`,
-    {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ main_id: resolveMainId() }),
-    }
-  );
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent(INCIDENT_REPORTS_READ_EVENT, { detail: { contactId } }));
-  }
-  return Number(payload?.data?.marked ?? payload?.marked ?? 0) || 0;
-};
-
-/** Mark every unread incident report the viewer can see as read, optionally only one period. */
-export const markAllIncidentReportsRead = async (period: IncidentReportUnreadPeriod = 'all'): Promise<number> => {
-  const payload = await requestJson(
-    `${API_BASE_URL}/daily-call-monitoring/incident-reports/read-all`,
-    {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ main_id: resolveMainId(), period }),
-    }
-  );
-  return Number(payload?.data?.marked ?? payload?.marked ?? 0) || 0;
 };
 
 export const fetchSalesReportDirectoryState = async (
