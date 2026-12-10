@@ -18,11 +18,51 @@ export type ServerMaintenanceStatus = {
   format: string;
   description: string;
   automatic_backup?: AutomaticBackupSettings;
+  system_storage_path?: string;
+  google_drive?: GoogleDriveBackupStatus | null;
+  scheduler?: AutomaticBackupSchedulerStatus | null;
   corporate_dump_import?: CorporateDumpImportInfo;
   freight_charges_backup?: FreightChargesBackupInfo;
 };
 
 export type AutomaticBackupFrequency = 'daily' | 'weekly';
+
+export type AutomaticBackupTarget = 'system_storage' | 'secondary_disk' | 'google_drive';
+
+export type AutomaticBackupTargetStatus = {
+  last_success_at?: string | null;
+  last_failure_at?: string | null;
+  last_failure_message?: string | null;
+  last_location?: string | null;
+};
+
+export type AutomaticBackupSchedulerStatus = {
+  installed: boolean;
+  last_seen_at: string | null;
+  run_requested_at: string | null;
+  running_since: string | null;
+};
+
+export type GoogleDriveBackupStatus = {
+  connected: boolean;
+  client_id: string;
+  has_client_secret: boolean;
+  account_email: string | null;
+  folder_name: string;
+  connected_at: string | null;
+  pending: {
+    user_code: string;
+    verification_url: string;
+    expires_at: number;
+    interval: number;
+  } | null;
+};
+
+export type GoogleDriveConnectPoll = {
+  state: 'pending' | 'connected' | 'denied' | 'expired' | 'idle';
+  message?: string;
+  google_drive: GoogleDriveBackupStatus;
+};
 
 export type AutomaticBackupSettings = {
   enabled: boolean;
@@ -31,6 +71,11 @@ export type AutomaticBackupSettings = {
   time: string;
   timezone: string;
   destination_path: string;
+  system_storage_enabled: boolean;
+  /** null on settings saved before case 191: a saved destination_path meant the disk was on. */
+  secondary_disk_enabled: boolean | null;
+  google_drive_enabled: boolean;
+  target_status: Partial<Record<AutomaticBackupTarget, AutomaticBackupTargetStatus>>;
   retention_count: number;
   last_success_at: string | null;
   last_failure_at: string | null;
@@ -42,6 +87,8 @@ export type BackupDestination = {
   id: string;
   label: string;
   path: string;
+  /** false = drive is mounted but the server user cannot write to it yet */
+  writable?: boolean;
 };
 
 export type CorporateDumpImportReport = {
@@ -215,6 +262,42 @@ export async function fetchBackupDestinations(): Promise<BackupDestination[]> {
   });
   const payload = await unwrapData<{ items: BackupDestination[] }>(response);
   return Array.isArray(payload.items) ? payload.items : [];
+}
+
+const postJson = async <T,>(path: string, method: 'POST' | 'DELETE', body?: unknown): Promise<T> => {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    method,
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      ...authHeaders(),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  return unwrapData<T>(response);
+};
+
+/** Queues a backup for the server's scheduler (runs within a minute, avoids request timeouts). */
+export function queueAutomaticBackupRun(): Promise<{ status: 'queued'; scheduler: AutomaticBackupSchedulerStatus }> {
+  return postJson('/server-maintenance/automatic-backup/run', 'POST', { queue: true });
+}
+
+export function startGoogleDriveConnect(clientId: string, clientSecret: string): Promise<GoogleDriveBackupStatus> {
+  return postJson('/server-maintenance/google-drive/connect', 'POST', {
+    client_id: clientId,
+    client_secret: clientSecret,
+  });
+}
+
+export function pollGoogleDriveConnect(): Promise<GoogleDriveConnectPoll> {
+  return postJson('/server-maintenance/google-drive/connect/poll', 'POST', {});
+}
+
+export function disconnectGoogleDrive(): Promise<{
+  google_drive: GoogleDriveBackupStatus;
+  automatic_backup: AutomaticBackupSettings;
+}> {
+  return postJson('/server-maintenance/google-drive', 'DELETE');
 }
 
 const filenameFromDisposition = (value: string | null): string | null => {

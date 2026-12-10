@@ -970,10 +970,17 @@ deploy_production_files() {
 
   sudo install -d -m 0755 "$PRODUCTION_ROOT" "$PRODUCTION_WEB_DIR" "$PRODUCTION_API_DIR" "$PRODUCTION_REALTIME_DIR"
   sudo rsync -a --delete "$WEB_DIR/dist/" "$PRODUCTION_WEB_DIR/"
-  # Attachment files are runtime data and must survive source-based API deploys.
+  # Attachment files and backup settings/files are runtime data and must survive
+  # source-based API deploys (--delete would otherwise wipe them every update).
   sudo rsync -a --delete \
     --exclude='.git' \
     --exclude='/storage/call-report-attachments/***' \
+    --exclude='/storage/incident-attachments/***' \
+    --exclude='/storage/automatic-backups/***' \
+    --exclude='/storage/automatic-backup-settings.json' \
+    --exclude='/storage/automatic-backup-scheduler.json' \
+    --exclude='/storage/automatic-backup.log' \
+    --exclude='/storage/google-drive-backup.json' \
     "$API_DIR/" "$PRODUCTION_API_DIR/"
   # Never copy a workstation's node_modules to production. Native/platform
   # package layouts can be incomplete or incompatible after rsync. Install a
@@ -1137,6 +1144,24 @@ print_production_init_commands() {
   fi
 }
 
+write_automatic_backup_cron() {
+  local service_user cron_path php_bin
+  service_user="${SERVICE_USER:-www-data}"
+  cron_path="/etc/cron.d/james-automatic-backup"
+  php_bin="$(command -v php || echo /usr/bin/php)"
+
+  # Runs every minute as the web user; the runner decides when a backup is due
+  # and picks up "Back up now" requests from Server Maintenance.
+  sudo tee "$cron_path" >/dev/null <<EOF
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+* * * * * ${service_user} flock -n /tmp/james-automatic-backup.lock ${php_bin} ${PRODUCTION_API_DIR}/scripts/run-automatic-backup.php >> ${PRODUCTION_API_DIR}/storage/automatic-backup.log 2>&1
+EOF
+  sudo chmod 0644 "$cron_path"
+  sudo install -d -o "$service_user" -g "$service_user" -m 0700 "${PRODUCTION_API_DIR}/storage/automatic-backups"
+  sudo systemctl enable --now cron >/dev/null 2>&1 || true
+}
+
 restart_production_services() {
   local php_fpm_service="$1"
 
@@ -1188,7 +1213,8 @@ run_production_mode() {
     pv \
     unzip \
     jq \
-    rsync
+    rsync \
+    cron
 
   step "Installing Node.js 22 + npm"
   ensure_node_runtime
@@ -1241,6 +1267,7 @@ run_production_mode() {
   write_production_nginx_config "$php_fpm_socket"
   write_production_systemd_units "$php_fpm_service"
   sudo nginx -t
+  write_automatic_backup_cron
 
   step "Printing production initialization command"
   print_production_init_commands "$php_fpm_service"
@@ -1291,6 +1318,7 @@ run_production_update_mode() {
   write_production_nginx_config "$php_fpm_socket"
   write_production_systemd_units "$php_fpm_service"
   sudo nginx -t
+  write_automatic_backup_cron
 
   step "Restarting and verifying production services"
   restart_production_services "$php_fpm_service"

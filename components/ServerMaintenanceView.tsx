@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, CalendarClock, DatabaseBackup, Download, FileUp, HardDrive, RefreshCw, Save } from 'lucide-react';
+import { AlertTriangle, CalendarClock, DatabaseBackup, Download, FileUp, HardDrive, PlayCircle, RefreshCw, Save } from 'lucide-react';
 import { UserProfile } from '../types';
 import { isMasterUserType } from '../constants';
 import {
@@ -8,16 +8,19 @@ import {
   BackupDestination,
   CorporateDumpImportReport,
   FreightChargesRestoreReport,
+  GoogleDriveBackupStatus,
   downloadFreightChargesBackup,
   downloadFullDatabaseBackup,
   fetchBackupDestinations,
   fetchServerMaintenanceStatus,
   importCorporateDumpFile,
+  queueAutomaticBackupRun,
   restoreFreightChargesDumpFile,
   saveAutomaticBackupSettings,
   ServerMaintenanceStatus,
 } from '../services/serverMaintenanceService';
 import { useToast } from './ToastProvider';
+import AutomaticBackupTargets, { isSecondaryDiskOn } from './AutomaticBackupTargets';
 
 import { shouldSuppressAuthError } from '../services/localApiAuth';
 interface ServerMaintenanceViewProps {
@@ -41,6 +44,10 @@ const defaultDraft = (): AutomaticBackupSettings => ({
   time: '02:00',
   timezone: 'Asia/Manila',
   destination_path: '',
+  system_storage_enabled: true,
+  secondary_disk_enabled: null,
+  google_drive_enabled: false,
+  target_status: {},
   retention_count: 14,
   last_success_at: null,
   last_failure_at: null,
@@ -80,6 +87,8 @@ export const ServerMaintenanceView: React.FC<ServerMaintenanceViewProps> = ({ cu
   const [dumpDragOver, setDumpDragOver] = useState(false);
   const [overwriteProductPrices, setOverwriteProductPrices] = useState(false);
   const [loadError, setLoadError] = useState('');
+  const [googleDrive, setGoogleDrive] = useState<GoogleDriveBackupStatus | null | undefined>(undefined);
+  const [runQueued, setRunQueued] = useState(false);
 
   const loadAll = useCallback(async () => {
     if (!isMasterUserType(currentUser)) return;
@@ -92,6 +101,7 @@ export const ServerMaintenanceView: React.FC<ServerMaintenanceViewProps> = ({ cu
       ]);
       setStatus(nextStatus);
       setDestinations(nextDestinations);
+      setGoogleDrive(nextStatus.google_drive ?? null);
       setDraft({ ...defaultDraft(), ...(nextStatus.automatic_backup || {}) });
     } catch (error) {
       if (shouldSuppressAuthError(error)) return;
@@ -105,7 +115,44 @@ export const ServerMaintenanceView: React.FC<ServerMaintenanceViewProps> = ({ cu
     void loadAll();
   }, [loadAll]);
 
-  const canEnable = useMemo(() => draft.destination_path.trim() !== '', [draft.destination_path]);
+  const canEnable = useMemo(
+    () =>
+      (draft.system_storage_enabled && Boolean(status?.system_storage_path)) ||
+      (isSecondaryDiskOn(draft) && draft.destination_path.trim() !== '') ||
+      (draft.google_drive_enabled && Boolean(googleDrive?.connected)),
+    [draft, status?.system_storage_path, googleDrive?.connected]
+  );
+  const scheduler = status?.scheduler ?? null;
+
+  // A queued "Back up now" is picked up by the server's scheduler within a minute;
+  // watch the status until it finishes, then show the result.
+  useEffect(() => {
+    if (!runQueued) return undefined;
+    let cancelled = false;
+    const timer = window.setInterval(async () => {
+      try {
+        const next = await fetchServerMaintenanceStatus();
+        if (cancelled) return;
+        setStatus(next);
+        const sched = next.scheduler;
+        if (!sched || sched.run_requested_at || sched.running_since) return;
+        setRunQueued(false);
+        const saved = next.automatic_backup;
+        if (saved) setDraft((prev) => ({ ...prev, target_status: saved.target_status, last_success_at: saved.last_success_at, last_failure_at: saved.last_failure_at, last_failure_message: saved.last_failure_message }));
+        addToast(
+          saved?.last_failure_message
+            ? { type: 'error', message: `Backup finished with problems: ${saved.last_failure_message}` }
+            : { type: 'success', message: 'Backup finished.' }
+        );
+      } catch (error) {
+        if (cancelled || shouldSuppressAuthError(error)) return;
+      }
+    }, 10000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [runQueued, addToast]);
 
   if (!isMasterUserType(currentUser)) {
     return (
@@ -249,7 +296,7 @@ export const ServerMaintenanceView: React.FC<ServerMaintenanceViewProps> = ({ cu
     if (draft.enabled && !canEnable) {
       addToast({
         type: 'error',
-        message: 'Choose a Backup Destination before enabling Automatic Backup.',
+        message: 'Turn on at least one backup location before enabling Automatic Backup.',
       });
       return;
     }
@@ -261,6 +308,9 @@ export const ServerMaintenanceView: React.FC<ServerMaintenanceViewProps> = ({ cu
         weekly_days: draft.frequency === 'weekly' ? draft.weekly_days : [],
         time: draft.time,
         destination_path: draft.destination_path,
+        system_storage_enabled: draft.system_storage_enabled,
+        secondary_disk_enabled: isSecondaryDiskOn(draft),
+        google_drive_enabled: draft.google_drive_enabled,
         retention_count: draft.retention_count,
       });
       setDraft({ ...defaultDraft(), ...saved });
@@ -273,6 +323,17 @@ export const ServerMaintenanceView: React.FC<ServerMaintenanceViewProps> = ({ cu
       });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleBackupNow = async () => {
+    try {
+      await queueAutomaticBackupRun();
+      setRunQueued(true);
+      addToast({ type: 'success', message: 'Backup queued. It starts within a minute; you can keep working.' });
+    } catch (error) {
+      if (shouldSuppressAuthError(error)) return;
+      addToast({ type: 'error', message: error instanceof Error ? error.message : 'Unable to start the backup.' });
     }
   };
 
@@ -519,11 +580,22 @@ export const ServerMaintenanceView: React.FC<ServerMaintenanceViewProps> = ({ cu
           </div>
           <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
             One recurring Full Database Dump schedule. Times use Philippine Standard Time (Asia/Manila). Files are stored as{' '}
-            <code className="rounded bg-slate-100 px-1 text-xs dark:bg-slate-800">
+            <code className="break-all rounded bg-slate-100 px-1 text-xs dark:bg-slate-800">
               backups/YYYY/MM/{'{dbname}'}_full_YYYYMMDD_HHMM.sql.gz
             </code>{' '}
-            on the chosen Backup Destination.
+            on each backup location. If the server is off at the set time, the backup runs once it is back on that day.
           </p>
+
+          {status && scheduler && !scheduler.installed ? (
+            <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100" role="alert">
+              <p className="font-bold">The backup scheduler is not running on the server</p>
+              <p className="mt-1 text-xs">
+                Scheduled and “Back up now” backups will not run until it is installed. Run{' '}
+                <code className="rounded bg-amber-100 px-1 dark:bg-amber-900">./setup.sh -productionupdate</code> on the server.
+                {scheduler.last_seen_at ? ` Last seen: ${scheduler.last_seen_at}.` : ''}
+              </p>
+            </div>
+          ) : null}
 
           <div className="mt-5 grid gap-4 sm:grid-cols-2">
             <label className="flex items-center gap-3 text-sm font-semibold text-slate-800 dark:text-slate-100">
@@ -580,31 +652,6 @@ export const ServerMaintenanceView: React.FC<ServerMaintenanceViewProps> = ({ cu
               />
             </label>
 
-            <label className="block text-sm sm:col-span-2">
-              <span className="font-semibold text-slate-500">Backup Destination</span>
-              <select
-                value={draft.destination_path}
-                onChange={(event) => setDraft((prev) => ({ ...prev, destination_path: event.target.value }))}
-                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-semibold text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-              >
-                <option value="">Select a connected hard drive or USB…</option>
-                {destinations.map((destination) => (
-                  <option key={destination.id} value={destination.path}>
-                    {destination.label} ({destination.path})
-                  </option>
-                ))}
-                {draft.destination_path &&
-                !destinations.some((destination) => destination.path === draft.destination_path) ? (
-                  <option value={draft.destination_path}>{draft.destination_path} (saved)</option>
-                ) : null}
-              </select>
-              {destinations.length === 0 ? (
-                <p className="mt-2 text-xs text-amber-700">
-                  No writable mounted volumes were found under /Volumes, /media, or /mnt. Connect a drive or set
-                  BACKUP_DESTINATION_ROOTS on the API host.
-                </p>
-              ) : null}
-            </label>
           </div>
 
           {draft.frequency === 'weekly' ? (
@@ -632,19 +679,43 @@ export const ServerMaintenanceView: React.FC<ServerMaintenanceViewProps> = ({ cu
             </div>
           ) : null}
 
+          <AutomaticBackupTargets
+            draft={draft}
+            onChange={(changes) => setDraft((prev) => ({ ...prev, ...changes }))}
+            destinations={destinations}
+            systemStoragePath={status?.system_storage_path}
+            googleDrive={googleDrive}
+            onGoogleDriveChange={setGoogleDrive}
+            onGoogleDriveDisconnected={(nextDrive, saved) => {
+              setGoogleDrive(nextDrive);
+              setDraft((prev) => ({ ...prev, google_drive_enabled: saved.google_drive_enabled }));
+            }}
+          />
+
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
             <p className="text-xs text-slate-500">
               {draft.last_success_at ? `Last success: ${draft.last_success_at}` : 'No successful Automatic Backup yet.'}
             </p>
-            <button
-              type="button"
-              onClick={() => void handleSaveAutomaticBackup()}
-              disabled={saving || loading || (draft.enabled && !canEnable)}
-              className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-blue-700 dark:hover:bg-blue-800"
-            >
-              <Save className="h-4 w-4" />
-              {saving ? 'Saving…' : 'Save Automatic Backup'}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void handleBackupNow()}
+                disabled={runQueued || loading || saving || Boolean(scheduler && !scheduler.installed)}
+                className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-600 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+              >
+                <PlayCircle className={runQueued ? 'h-4 w-4 animate-pulse' : 'h-4 w-4'} />
+                {runQueued ? 'Backing up…' : 'Back up now'}
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleSaveAutomaticBackup()}
+                disabled={saving || loading || (draft.enabled && !canEnable)}
+                className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-blue-700 dark:hover:bg-blue-800"
+              >
+                <Save className="h-4 w-4" />
+                {saving ? 'Saving…' : 'Save Automatic Backup'}
+              </button>
+            </div>
           </div>
         </section>
       </div>

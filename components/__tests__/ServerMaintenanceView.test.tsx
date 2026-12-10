@@ -12,6 +12,10 @@ const importCorporateDump = vi.fn();
 const downloadFreightBackup = vi.fn();
 const restoreFreightDump = vi.fn();
 const addToast = vi.fn();
+const queueRun = vi.fn();
+const startDriveConnect = vi.fn();
+const pollDriveConnect = vi.fn();
+const disconnectDrive = vi.fn();
 
 vi.mock('../../services/serverMaintenanceService', () => ({
   fetchServerMaintenanceStatus: (...args: unknown[]) => fetchStatus(...args),
@@ -21,6 +25,10 @@ vi.mock('../../services/serverMaintenanceService', () => ({
   importCorporateDumpFile: (...args: unknown[]) => importCorporateDump(...args),
   downloadFreightChargesBackup: (...args: unknown[]) => downloadFreightBackup(...args),
   restoreFreightChargesDumpFile: (...args: unknown[]) => restoreFreightDump(...args),
+  queueAutomaticBackupRun: (...args: unknown[]) => queueRun(...args),
+  startGoogleDriveConnect: (...args: unknown[]) => startDriveConnect(...args),
+  pollGoogleDriveConnect: (...args: unknown[]) => pollDriveConnect(...args),
+  disconnectGoogleDrive: (...args: unknown[]) => disconnectDrive(...args),
 }));
 
 vi.mock('../ToastProvider', () => ({
@@ -37,6 +45,10 @@ describe('ServerMaintenanceView', () => {
     downloadFreightBackup.mockReset();
     restoreFreightDump.mockReset();
     addToast.mockReset();
+    queueRun.mockReset();
+    startDriveConnect.mockReset();
+    pollDriveConnect.mockReset();
+    disconnectDrive.mockReset();
     fetchStatus.mockResolvedValue({
       database_name: 'topnotch_migrate',
       backup_available: true,
@@ -222,5 +234,147 @@ describe('ServerMaintenanceView', () => {
       expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ type: 'success' }));
     });
     expect(await screen.findByText(/Merged 10 tables/i)).toBeInTheDocument();
+  });
+  const master = { id: '1', email: 'owner@example.com', role: 'Master User', user_type: '1' } as any;
+  const legacySettings = {
+    enabled: false,
+    frequency: 'daily',
+    weekly_days: [],
+    time: '02:00',
+    timezone: 'Asia/Manila',
+    destination_path: '',
+    retention_count: 14,
+    last_success_at: null,
+    last_failure_at: null,
+    last_failure_message: null,
+    last_run_key: null,
+  };
+  const driveIdle = {
+    connected: false,
+    client_id: '',
+    has_client_secret: false,
+    account_email: null,
+    folder_name: 'James System Backups',
+    connected_at: null,
+    pending: null,
+  };
+
+  it('case 191: saves backups to system storage, secondary disk, and shows per-location status', async () => {
+    const user = userEvent.setup();
+    fetchStatus.mockResolvedValue({
+      database_name: 'topnotch_migrate',
+      backup_available: true,
+      format: 'sql.gz',
+      description: 'Full dump.',
+      system_storage_path: '/var/www/james-newsystem/api/storage/automatic-backups',
+      google_drive: driveIdle,
+      scheduler: { installed: true, last_seen_at: '2026-12-10T14:00:00+08:00', run_requested_at: null, running_since: null },
+      automatic_backup: {
+        ...legacySettings,
+        destination_path: '/media/owner/BACKUP',
+        target_status: {
+          secondary_disk: { last_failure_at: '2026-12-10T02:00:00+08:00', last_failure_message: 'Backup Destination is missing, unmounted, or not writable.' },
+        },
+      },
+    });
+    fetchDestinations.mockResolvedValue([
+      { id: '/media/owner/BACKUP', label: 'BACKUP', path: '/media/owner/BACKUP', writable: true },
+      { id: '/media/owner/LOCKED', label: 'LOCKED', path: '/media/owner/LOCKED', writable: false },
+    ]);
+    saveAutomaticBackup.mockImplementation(async (settings) => ({ ...legacySettings, ...settings, target_status: {} }));
+
+    render(<ServerMaintenanceView currentUser={master} />);
+
+    expect(await screen.findByText('/var/www/james-newsystem/api/storage/automatic-backups')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /System storage/i })).toBeChecked();
+    // Legacy saved destination_path keeps the secondary disk on.
+    expect(screen.getByRole('checkbox', { name: /Secondary hard disk/i })).toBeChecked();
+    expect(screen.getByRole('option', { name: /LOCKED .*server cannot write here/i })).toBeDisabled();
+    expect(screen.getAllByText(/Backup Destination is missing, unmounted, or not writable/i).length).toBeGreaterThan(0);
+    // Drive cannot be turned on until connected.
+    expect(screen.getByRole('checkbox', { name: /Google Drive/i })).toBeDisabled();
+
+    await user.click(screen.getByRole('checkbox', { name: /Enable Automatic Backup/i }));
+    await user.click(screen.getByRole('button', { name: 'Save Automatic Backup' }));
+
+    await waitFor(() => {
+      expect(saveAutomaticBackup).toHaveBeenCalledWith(
+        expect.objectContaining({
+          enabled: true,
+          system_storage_enabled: true,
+          secondary_disk_enabled: true,
+          google_drive_enabled: false,
+          destination_path: '/media/owner/BACKUP',
+        })
+      );
+    });
+  });
+
+  it('case 191: warns when the server scheduler is not installed and blocks Back up now', async () => {
+    fetchStatus.mockResolvedValue({
+      database_name: 'topnotch_migrate',
+      backup_available: true,
+      format: 'sql.gz',
+      description: 'Full dump.',
+      system_storage_path: '/srv/api/storage/automatic-backups',
+      google_drive: driveIdle,
+      scheduler: { installed: false, last_seen_at: null, run_requested_at: null, running_since: null },
+      automatic_backup: legacySettings,
+    });
+
+    render(<ServerMaintenanceView currentUser={master} />);
+
+    expect(await screen.findByText(/backup scheduler is not running on the server/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Back up now/i })).toBeDisabled();
+  });
+
+  it('case 191: queues Back up now for the scheduler', async () => {
+    const user = userEvent.setup();
+    fetchStatus.mockResolvedValue({
+      database_name: 'topnotch_migrate',
+      backup_available: true,
+      format: 'sql.gz',
+      description: 'Full dump.',
+      system_storage_path: '/srv/api/storage/automatic-backups',
+      google_drive: driveIdle,
+      scheduler: { installed: true, last_seen_at: '2026-12-10T14:00:00+08:00', run_requested_at: null, running_since: null },
+      automatic_backup: legacySettings,
+    });
+    queueRun.mockResolvedValue({ status: 'queued', scheduler: { installed: true } });
+
+    render(<ServerMaintenanceView currentUser={master} />);
+    await user.click(await screen.findByRole('button', { name: /Back up now/i }));
+
+    expect(queueRun).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole('button', { name: /Backing up/i })).toBeDisabled();
+  });
+
+  it('case 191: connects Google Drive with a device code', async () => {
+    const user = userEvent.setup();
+    fetchStatus.mockResolvedValue({
+      database_name: 'topnotch_migrate',
+      backup_available: true,
+      format: 'sql.gz',
+      description: 'Full dump.',
+      system_storage_path: '/srv/api/storage/automatic-backups',
+      google_drive: driveIdle,
+      scheduler: { installed: true, last_seen_at: null, run_requested_at: null, running_since: null },
+      automatic_backup: legacySettings,
+    });
+    startDriveConnect.mockResolvedValue({
+      ...driveIdle,
+      client_id: 'abc.apps.googleusercontent.com',
+      has_client_secret: true,
+      pending: { user_code: 'WXYZ-1234', verification_url: 'https://www.google.com/device', expires_at: 9999999999, interval: 5 },
+    });
+
+    render(<ServerMaintenanceView currentUser={master} />);
+    await user.type(await screen.findByLabelText('OAuth Client ID'), 'abc.apps.googleusercontent.com');
+    await user.type(screen.getByLabelText('Client secret'), 'shh');
+    await user.click(screen.getByRole('button', { name: /Connect Google Drive/i }));
+
+    expect(startDriveConnect).toHaveBeenCalledWith('abc.apps.googleusercontent.com', 'shh');
+    expect(await screen.findByText('WXYZ-1234')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /google.com\/device/i })).toHaveAttribute('href', 'https://www.google.com/device');
   });
 });
