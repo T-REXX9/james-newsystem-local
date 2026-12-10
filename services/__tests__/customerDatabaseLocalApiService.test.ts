@@ -36,6 +36,19 @@ describe('customer database price and discount codes', () => {
     expect(unassigned.assignedAgentId).toBe('42');
   });
 
+  it('shows a blank contact-person birthday for legacy empty-date placeholders', () => {
+    const contact = mapApiCustomerToContact({
+      session_id: 'cust-birthdays',
+      contacts: [
+        { id: 1, lfname: 'Legacy', lbday: '1970-01-01' },
+        { id: 2, lfname: 'Zero', lbday: '0000-00-00' },
+        { id: 3, lfname: 'Missing', lbday: null },
+        { id: 4, lfname: 'Real', lbday: '1996-05-22' },
+      ],
+    });
+    expect(contact.contactPersons.map((cp) => cp.birthday)).toEqual(['', '', '', '1996-05-22']);
+  });
+
   it('maps the shared customer star flag from the API', () => {
     expect(mapApiCustomerToContact({ session_id: 'starred-1', is_starred: 1 }).isStarred).toBe(true);
     expect(mapApiCustomerToContact({ session_id: 'starred-2', is_starred: 0 }).isStarred).toBe(false);

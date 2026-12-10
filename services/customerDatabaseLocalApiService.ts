@@ -303,7 +303,7 @@ const mapApiContactPerson = (row: ApiContactPersonRow, index: number): ContactPe
     enabled: true,
     name: composedName || firstName || 'N/A',
     position: sanitizeLegacyString(row?.lposition || row?.position || ''),
-    birthday: sanitizeLegacyString(row?.lbday || row?.birthday || ''),
+    birthday: sanitizeCustomerDate(row?.lbday || row?.birthday || '').slice(0, 10),
     telephone: sanitizeLegacyString(row?.lc_phone || row?.phone || ''),
     mobile: sanitizeLegacyString(row?.lc_mobile || row?.mobile || ''),
     email: sanitizeLegacyString(row?.lemail || row?.email || ''),
