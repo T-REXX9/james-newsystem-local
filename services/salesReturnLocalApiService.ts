@@ -31,6 +31,22 @@ export interface SalesReturnRecord {
   internal_remarks: string;
   total_qty: number;
   total_amount: number;
+  incident_report_id: string;
+  incident_report_number: string;
+}
+
+/** Case 189: an incident report the customer can still use for a sales return. */
+export interface SalesReturnIncidentReport {
+  id: string;
+  ir_number: string;
+  report_date: string;
+  issue_type: string;
+  description: string;
+  approval_status: string;
+  part_no: string;
+  item_code: string;
+  item_description: string;
+  transaction_numbers: string[];
 }
 
 export interface SalesReturnItem {
@@ -164,6 +180,21 @@ export const mapSalesReturnRecord = (row: any): SalesReturnRecord => ({
   internal_remarks: String(row?.internal_remarks || ''),
   total_qty: toNumber(row?.total_qty),
   total_amount: toNumber(row?.total_amount),
+  incident_report_id: String(row?.incident_report_id || ''),
+  incident_report_number: String(row?.incident_report_number || ''),
+});
+
+const mapIncidentReport = (row: any): SalesReturnIncidentReport => ({
+  id: String(row?.id || ''),
+  ir_number: String(row?.ir_number || ''),
+  report_date: String(row?.report_date || ''),
+  issue_type: String(row?.issue_type || ''),
+  description: String(row?.description || ''),
+  approval_status: String(row?.approval_status || 'pending'),
+  part_no: String(row?.part_no || ''),
+  item_code: String(row?.item_code || ''),
+  item_description: String(row?.item_description || ''),
+  transaction_numbers: Array.isArray(row?.transaction_numbers) ? row.transaction_numbers.map(String) : [],
 });
 
 const mapItem = (row: any): SalesReturnItem => ({
@@ -206,6 +237,18 @@ export const salesReturnService = {
       `${API_BASE_URL}/sales-returns/source-documents?${query.toString()}`
     );
     return Array.isArray(data?.items) ? data.items.map(mapSourceDocument) : [];
+  },
+
+  async incidentReports(customerId: string, refno = ''): Promise<SalesReturnIncidentReport[]> {
+    if (!customerId.trim()) return [];
+    const query = new URLSearchParams({
+      main_id: String(getMainId()),
+      customer_id: customerId.trim(),
+    });
+    if (refno.trim()) query.set('refno', refno.trim());
+
+    const data = await requestApi<any>(`${API_BASE_URL}/sales-returns/incident-reports?${query.toString()}`);
+    return Array.isArray(data) ? data.map(mapIncidentReport) : [];
   },
 
   async list(params: SalesReturnListParams = {}): Promise<SalesReturnListResponse> {

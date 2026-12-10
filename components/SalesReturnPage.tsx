@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState, useCallback, useRef } from 'react'
 import { Search, Plus, Trash2, FileText, Loader2, Printer } from 'lucide-react';
 import ReactDOM from 'react-dom';
 import {
+  SalesReturnIncidentReport,
   SalesReturnItem,
   SalesReturnRecord,
   SalesReturnSourceDocument,
@@ -522,6 +523,104 @@ export const SourceDocAutocomplete: React.FC<{
 };
 
 /* -------------------------------------------------------------------------- */
+/*  Incident Report # picker (case 189)                                        */
+/*  Pending incident reports of the selected customer. Reports tied to the     */
+/*  selected DR/Invoice are listed first.                                      */
+/* -------------------------------------------------------------------------- */
+const INCIDENT_ISSUE_LABELS: Record<string, string> = {
+  product_quality: 'Product Quality',
+  service_quality: 'Service Quality',
+  delivery: 'Delivery',
+  lbc_rto: 'LBC RTO',
+  other: 'Other',
+};
+
+const incidentOptionLabel = (report: SalesReturnIncidentReport): string => [
+  report.ir_number || 'IR (no number)',
+  report.report_date ? formatDate(report.report_date) : '',
+  INCIDENT_ISSUE_LABELS[report.issue_type] || report.issue_type,
+  report.part_no || report.item_code,
+  report.approval_status === 'approved' ? 'Approved' : 'Pending approval',
+].filter(Boolean).join(' · ');
+
+export const IncidentReportSelect: React.FC<{
+  customerId: string;
+  refno?: string;
+  documentNumbers?: string[];
+  value: string;
+  onChange: (incidentReportId: string) => void;
+  disabled?: boolean;
+  invalid?: boolean;
+  className?: string;
+}> = ({ customerId, refno = '', documentNumbers = [], value, onChange, disabled = false, invalid = false, className = '' }) => {
+  const [reports, setReports] = useState<SalesReturnIncidentReport[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState('');
+
+  useEffect(() => {
+    if (!customerId) {
+      setReports([]);
+      setLoadError('');
+      return undefined;
+    }
+    let active = true;
+    setLoading(true);
+    setLoadError('');
+    salesReturnService.incidentReports(customerId, refno)
+      .then((rows) => { if (active) setReports(rows); })
+      .catch((err) => {
+        if (!active || shouldSuppressAuthError(err)) return;
+        setReports([]);
+        setLoadError(err?.message || 'Unable to load incident reports.');
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [customerId, refno]);
+
+  const documentKey = documentNumbers.map((doc) => doc.trim().toLowerCase()).filter(Boolean).join('|');
+  const { matching, others } = useMemo(() => {
+    const docs = new Set(documentKey ? documentKey.split('|') : []);
+    const isMatch = (report: SalesReturnIncidentReport) => report.transaction_numbers
+      .some((number) => docs.has(number.trim().toLowerCase()));
+    return {
+      matching: reports.filter(isMatch),
+      others: reports.filter((report) => !isMatch(report)),
+    };
+  }, [reports, documentKey]);
+
+  const valueMissing = Boolean(value) && !loading && !loadError && !reports.some((report) => report.id === value);
+  let hint = '';
+  if (!customerId) hint = 'Select a customer first.';
+  else if (loadError) hint = loadError;
+  else if (!loading && reports.length === 0) hint = 'No pending incident report for this customer. Report the issue in an incident report first.';
+  else if (valueMissing) hint = 'This incident report is no longer available for this customer. Choose another.';
+
+  return (
+    <div className="min-w-0">
+      <select
+        aria-label="Incident Report #"
+        value={valueMissing ? '' : value}
+        onChange={(event) => onChange(event.target.value)}
+        disabled={disabled || !customerId || loading}
+        aria-invalid={invalid || valueMissing || undefined}
+        className={`w-full min-w-0 rounded-md border bg-white px-2 dark:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-100 ${invalid || valueMissing ? 'border-red-500' : 'border-slate-300 dark:border-slate-600'} ${className}`}
+      >
+        <option value="">{loading ? 'Loading incident reports...' : 'Select incident report #'}</option>
+        {matching.length > 0 && (
+          <optgroup label="Linked to selected DR/Invoice">
+            {matching.map((report) => <option key={report.id} value={report.id}>{incidentOptionLabel(report)}</option>)}
+          </optgroup>
+        )}
+        {others.length > 0 && (matching.length > 0
+          ? <optgroup label="Other incident reports">{others.map((report) => <option key={report.id} value={report.id}>{incidentOptionLabel(report)}</option>)}</optgroup>
+          : others.map((report) => <option key={report.id} value={report.id}>{incidentOptionLabel(report)}</option>))}
+      </select>
+      {hint && <p className={`mt-1 text-[11px] ${loadError || valueMissing || invalid ? 'text-red-600' : 'text-slate-500'}`}>{hint}</p>}
+    </div>
+  );
+};
+
+/* -------------------------------------------------------------------------- */
 /*  Create Credit Memo Modal                                                   */
 /* -------------------------------------------------------------------------- */
 const CreateModal: React.FC<{
@@ -539,6 +638,7 @@ const CreateModal: React.FC<{
     date: new Date().toISOString().slice(0, 10),
     ship_via: '', tracking_no: '', note: '', complaint_note: '',
     discount_amt: '0', invoice_no: '', transaction_refno: '',
+    incident_report_id: '',
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -570,6 +670,7 @@ const CreateModal: React.FC<{
         date: new Date().toISOString().slice(0, 10),
         ship_via: '', tracking_no: '', note: '', complaint_note: '',
         discount_amt: '0', invoice_no: '', transaction_refno: '',
+        incident_report_id: '',
       });
       fetchContacts().then(setCustomers).catch(() => setCustomers([]));
       salesReturnService.sourceDocuments('', 50).then(setSourceDocs).catch(() => setSourceDocs([]));
@@ -582,7 +683,7 @@ const CreateModal: React.FC<{
       const matched = customers.find((c) => c.id === pendingContactId);
       if (matched) {
         setSelectedCustomer(matched);
-        setForm((f) => ({ ...f, customer_id: matched.id }));
+        setForm((f) => ({ ...f, customer_id: matched.id, incident_report_id: f.customer_id === matched.id ? f.incident_report_id : '' }));
       }
       setPendingContactId(null);
     }
@@ -602,7 +703,7 @@ const CreateModal: React.FC<{
       const matched = customers.find((c) => c.id === doc.contact_id);
       if (matched) {
         setSelectedCustomer(matched);
-        setForm((f) => ({ ...f, customer_id: matched.id }));
+        setForm((f) => ({ ...f, customer_id: matched.id, incident_report_id: f.customer_id === matched.id ? f.incident_report_id : '' }));
       } else {
         setPendingContactId(doc.contact_id);
       }
@@ -623,6 +724,10 @@ const CreateModal: React.FC<{
   const handleCreate = async () => {
     if (!form.customer_id) {
       setError('Select a customer to determine tax type.');
+      return;
+    }
+    if (!form.incident_report_id) {
+      setError('Select the incident report # for this sales return. All issues must be reported in an incident report first.');
       return;
     }
     setBusy(true);
@@ -697,10 +802,20 @@ const CreateModal: React.FC<{
               selectedCustomer={selectedCustomer}
               onSelect={(customer) => {
                 setSelectedCustomer(customer);
-                setForm((f) => ({ ...f, customer_id: customer.id }));
+                setForm((f) => ({ ...f, customer_id: customer.id, incident_report_id: f.customer_id === customer.id ? f.incident_report_id : '' }));
               }}
               placeholder="Search customer..."
               inputClassName="border-slate-300 dark:border-slate-600"
+            />
+          </div>
+          <div className="block">
+            <span className="text-slate-600 dark:text-slate-300 text-sm">Incident Report # <span className="text-red-500">*</span></span>
+            <IncidentReportSelect
+              customerId={form.customer_id}
+              documentNumbers={[form.invoice_no, form.invoice_refno]}
+              value={form.incident_report_id}
+              onChange={(incidentReportId) => setForm((f) => ({ ...f, incident_report_id: incidentReportId }))}
+              className="mt-1 h-[38px] text-sm"
             />
           </div>
           <label className="block">
@@ -854,6 +969,7 @@ const SalesReturnPage: React.FC<SalesReturnPageProps> = ({ initialMonth, initial
       tax_type: selected.ltax_type, salesman: selected.salesman, ship_via: selected.ship_via,
       tracking_no: selected.tracking_no, remark: selected.lremark, note: selected.lnote,
       complaint_note: selected.lcomplaintnote,
+      incident_report_id: selected.incident_report_id,
     });
   }, [selected]);
 
@@ -867,8 +983,10 @@ const SalesReturnPage: React.FC<SalesReturnPageProps> = ({ initialMonth, initial
     setSavingHeader(true);
     setError('');
     try {
+      const { incident_report_id: incidentReportId, ...headerFields } = headerDraft;
       const updated = await salesReturnService.update(selected.lrefno, {
-        ...headerDraft,
+        ...headerFields,
+        ...(incidentReportId ? { incident_report_id: incidentReportId } : {}),
         discount_amt: Number(headerDraft.discount_amt) || 0,
       });
       setSelected(updated);
@@ -1295,7 +1413,7 @@ const SalesReturnPage: React.FC<SalesReturnPageProps> = ({ initialMonth, initial
                   <input aria-label="Tracking No." readOnly={!isPending || !canEdit} value={headerDraft.tracking_no || ''} onChange={(e) => updateHeaderDraft('tracking_no', e.target.value)} className="h-[34px] rounded-[3px] border border-[#ccc] bg-[#eee] px-3" />
 
                   <label className="text-right font-['Oswald'] text-[16px] text-[#263f52]">Customer:</label>
-                  {isPending && canEdit ? <CustomerAutocomplete contacts={detailCustomerPickerContacts} selectedCustomer={selectedDetailCustomer} onSelect={(customer) => updateHeaderDraft('customer_id', customer.id)} placeholder="Search customer..." inputClassName="border-[#ccc]" /> : <input readOnly value={selected.customer_name || ''} className="h-[34px] rounded-[3px] border border-[#ccc] bg-[#eee] px-3" />}
+                  {isPending && canEdit ? <CustomerAutocomplete contacts={detailCustomerPickerContacts} selectedCustomer={selectedDetailCustomer} onSelect={(customer) => { if (customer.id !== headerDraft.customer_id) updateHeaderDraft('incident_report_id', ''); updateHeaderDraft('customer_id', customer.id); }} placeholder="Search customer..." inputClassName="border-[#ccc]" /> : <input readOnly value={selected.customer_name || ''} className="h-[34px] rounded-[3px] border border-[#ccc] bg-[#eee] px-3" />}
                   <label className="text-right font-['Oswald'] text-[16px] text-[#263f52]">Status:</label>
                   <span>{selected.lstatus || 'Pending'}</span>
                   <label className="text-right font-['Oswald'] text-[16px] text-[#263f52]">Remark:</label>
@@ -1303,6 +1421,22 @@ const SalesReturnPage: React.FC<SalesReturnPageProps> = ({ initialMonth, initial
                   <label className="text-right">Discount:</label><input aria-label="Discount Amount" type="number" min="0" step="0.01" readOnly={!isPending || !canEdit} value={headerDraft.discount_amt || '0'} onChange={(e) => updateHeaderDraft('discount_amt', e.target.value)} className="h-[34px] rounded border px-3" />
                   <label className="text-right">Comment / Instruction:</label><input aria-label="Comment / Instruction" readOnly={!isPending || !canEdit} value={headerDraft.note || ''} onChange={(e) => updateHeaderDraft('note', e.target.value)} className="h-[34px] rounded border px-3" />
                   <label className="text-right">Customer Complaint:</label><input aria-label="Customer Complaint" readOnly={!isPending || !canEdit} value={headerDraft.complaint_note || ''} onChange={(e) => updateHeaderDraft('complaint_note', e.target.value)} className="h-[34px] rounded border px-3" />
+                  <label className="text-right font-['Oswald'] text-[16px] text-[#263f52]">Incident Report #:</label>
+                  <div className="col-span-5 max-w-[560px]">
+                    {isPending && canEdit ? (
+                      <IncidentReportSelect
+                        customerId={headerDraft.customer_id || ''}
+                        refno={selected.lrefno}
+                        documentNumbers={[headerDraft.invoice_no || '', selected.linvoice_refno]}
+                        value={headerDraft.incident_report_id || ''}
+                        onChange={(incidentReportId) => updateHeaderDraft('incident_report_id', incidentReportId)}
+                        invalid={!headerDraft.incident_report_id}
+                        className="h-[34px] rounded-[3px] border-[#ccc]"
+                      />
+                    ) : (
+                      <input aria-label="Incident Report #" readOnly value={selected.incident_report_number || (selected.incident_report_id ? 'IR (no number)' : '—')} className="h-[34px] w-full rounded-[3px] border border-[#ccc] bg-[#eee] px-3" />
+                    )}
+                  </div>
                 </div>
 
                 {isPending && canEdit && <div className="mt-4 flex justify-end"><button type="button" onClick={() => void saveHeader()} disabled={savingHeader} className="rounded bg-[#5d82a2] px-4 py-2 text-white disabled:opacity-50">{savingHeader ? 'Saving...' : 'Save Changes'}</button></div>}

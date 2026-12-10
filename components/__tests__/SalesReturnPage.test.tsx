@@ -17,6 +17,12 @@ vi.mock('../../services/customerDatabaseLocalApiService', () => ({
 
 vi.mock('../CustomerStarIndicator', () => ({ default: () => null }));
 
+const incidentReport = {
+  id: 'ir-1', ir_number: 'IR-0001', report_date: '2026-01-01', issue_type: 'product_quality',
+  description: 'Broken part', approval_status: 'pending', part_no: 'P-1', item_code: 'I-1',
+  item_description: 'Part', transaction_numbers: [],
+};
+
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -37,6 +43,7 @@ it.each([
     meta: { page: 1, per_page: 50, total: 1, total_pages: 1 },
   });
   vi.spyOn(salesReturnService, 'sourceDocuments').mockResolvedValue([]);
+  vi.spyOn(salesReturnService, 'incidentReports').mockResolvedValue([incidentReport]);
   const create = vi.spyOn(salesReturnService, 'create');
   created.forEach((record) => create.mockResolvedValueOnce(record));
   const show = vi.spyOn(salesReturnService, 'show').mockImplementation(async (refno) =>
@@ -51,11 +58,36 @@ it.each([
     await user.click(screen.getByLabelText('No Reference'));
     await user.type(screen.getByPlaceholderText('Search customer...'), 'Test Customer');
     await user.click(await screen.findByText('Test Customer'));
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Incident Report #' }), 'ir-1');
     await user.click(screen.getByRole('button', { name: /^Create$/ }));
+    expect(create).toHaveBeenLastCalledWith(expect.objectContaining({ customer_id: 'cust-1', incident_report_id: 'ir-1' }));
 
     await screen.findByText('CM-OLD');
     expect(screen.getByDisplayValue(record.lcredit_no)).toBeInTheDocument();
     expect(show).toHaveBeenLastCalledWith(record.lrefno);
     expect(list).toHaveBeenCalledTimes(index + 2);
   }
+});
+
+it('requires an incident report # before creating a sales return (case 189)', async () => {
+  const user = userEvent.setup();
+  vi.mocked(fetchContacts).mockResolvedValue([{ id: 'cust-1', company: 'Test Customer' } as Contact]);
+  vi.spyOn(salesReturnService, 'list').mockResolvedValue({ items: [], meta: { page: 1, per_page: 50, total: 0, total_pages: 1 } });
+  vi.spyOn(salesReturnService, 'sourceDocuments').mockResolvedValue([]);
+  const incidentReports = vi.spyOn(salesReturnService, 'incidentReports').mockResolvedValue([incidentReport]);
+  const create = vi.spyOn(salesReturnService, 'create');
+
+  render(<SalesReturnPage initialMonth="02" initialYear="2026" />);
+  await user.click(await screen.findByRole('button', { name: 'Create New' }));
+  await user.type(screen.getByPlaceholderText('Search customer...'), 'Test Customer');
+  await user.click(await screen.findByText('Test Customer'));
+
+  const picker = await screen.findByRole('combobox', { name: 'Incident Report #' });
+  expect(incidentReports).toHaveBeenCalledWith('cust-1', '');
+  expect(await screen.findByRole('option', { name: /IR-0001/ })).toBeInTheDocument();
+  expect(picker).toHaveValue('');
+
+  await user.click(screen.getByRole('button', { name: /^Create$/ }));
+  expect(create).not.toHaveBeenCalled();
+  expect(screen.getByText(/Select the incident report # for this sales return/)).toBeInTheDocument();
 });
