@@ -10,6 +10,7 @@ import ProductAutocomplete from './ProductAutocomplete';
 import TransactionAutocomplete from './TransactionAutocomplete';
 import ValidationSummary from './ValidationSummary';
 import FieldHelp from './FieldHelp';
+import IncidentAttachmentDropzone, { useFileDropTarget, useIncidentAttachmentUploads, usePasteFiles } from './IncidentAttachmentDropzone';
 import { validateMinLength, validateRequired } from '../utils/formValidation';
 import { canPerformAction } from '../utils/actionPermissions';
 
@@ -60,6 +61,9 @@ const CreateIncidentReportModal: React.FC<CreateIncidentReportModalProps> = ({
   const savedIncidentReportNumberRef = useRef('');
   const [loadingTransactions, setLoadingTransactions] = useState(false);
   const [submitCount, setSubmitCount] = useState(0);
+  const attachmentUploads = useIncidentAttachmentUploads(contactId);
+  const attachmentDrop = useFileDropTarget(attachmentUploads.addFiles, isSubmitting);
+  usePasteFiles(isOpen && !isSubmitting, attachmentUploads.addFiles);
 
   const today = getLocalDateInputValue();
   const currentTime = getLocalTimeInputValue();
@@ -73,7 +77,6 @@ const CreateIncidentReportModal: React.FC<CreateIncidentReportModalProps> = ({
     description: '',
     reportedBy: currentUser?.full_name || '',
     doneBy: currentUser?.full_name || currentUser?.email || '',
-    attachments: '',
     notes: '',
   });
 
@@ -194,13 +197,19 @@ const CreateIncidentReportModal: React.FC<CreateIncidentReportModalProps> = ({
       setSubmitCount((prev) => prev + 1);
       return;
     }
+    if (attachmentUploads.isUploading) {
+      setError('Please wait for the attached files to finish uploading.');
+      return;
+    }
+    if (attachmentUploads.hasFailed) {
+      setError('Some attached files failed to upload. Retry or remove them before saving.');
+      return;
+    }
 
     setIsSubmitting(true);
 
     try {
-      const attachmentsArray = formData.attachments
-        ? formData.attachments.split(',').map(url => url.trim()).filter(url => url)
-        : undefined;
+      const attachmentsArray = attachmentUploads.uploadedUrls.length > 0 ? attachmentUploads.uploadedUrls : undefined;
 
       const relatedTransactions = selectedTransactions.map(transaction => ({
         transaction_type: transaction.type,
@@ -295,9 +304,9 @@ const CreateIncidentReportModal: React.FC<CreateIncidentReportModalProps> = ({
         description: '',
         reportedBy: currentUser?.full_name || '',
         doneBy: currentUser?.full_name || currentUser?.email || '',
-        attachments: '',
         notes: '',
       });
+      attachmentUploads.reset();
       setSelectedProduct(null);
       setAffectedQuantity('1');
       setSelectedTransactions([]);
@@ -327,6 +336,7 @@ const CreateIncidentReportModal: React.FC<CreateIncidentReportModalProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="create-incident-report-title"
+          {...attachmentDrop.handlers}
         >
         <div className="relative z-10 flex shrink-0 items-center justify-between border-b border-gray-200 bg-white px-6 py-4 dark:border-gray-700 dark:bg-gray-800">
           <h2 id="create-incident-report-title" className="text-xl font-semibold text-gray-900 dark:text-white">
@@ -641,20 +651,18 @@ const CreateIncidentReportModal: React.FC<CreateIncidentReportModalProps> = ({
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              File Attachments (Optional)
+            <label htmlFor="incident-attachment-input" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Pictures / Videos (Optional)
             </label>
-            <input
-              type="text"
-              value={formData.attachments}
-              onChange={(e) => setFormData({ ...formData, attachments: e.target.value })}
+            <IncidentAttachmentDropzone
+              items={attachmentUploads.items}
+              notice={attachmentUploads.notice}
+              isDragging={attachmentDrop.isDragging}
               disabled={isSubmitting}
-              placeholder="Enter URLs separated by commas"
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:text-white disabled:opacity-50"
+              onAddFiles={attachmentUploads.addFiles}
+              onRemove={attachmentUploads.removeItem}
+              onRetry={attachmentUploads.retryItem}
             />
-            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-              Enter multiple file URLs separated by commas
-            </p>
           </div>
 
           <div>
@@ -682,11 +690,11 @@ const CreateIncidentReportModal: React.FC<CreateIncidentReportModalProps> = ({
             </button>
             <button
               type="submit"
-              disabled={isSubmitting || !canAdd}
+              disabled={isSubmitting || !canAdd || attachmentUploads.isUploading}
               className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors flex items-center gap-2"
             >
               {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
-              {isSubmitting ? 'Saving...' : savedIncidentReportIdRef.current ? 'Retry Warehouse Sync' : 'Create Report'}
+              {isSubmitting ? 'Saving...' : attachmentUploads.isUploading ? 'Uploading files...' : savedIncidentReportIdRef.current ? 'Retry Warehouse Sync' : 'Create Report'}
             </button>
           </div>
         </form>

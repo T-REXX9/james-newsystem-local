@@ -23,6 +23,7 @@ import { UserProfile } from '../types';
 import { canPerformAction } from '../utils/actionPermissions';
 import { formatDate } from '../utils/formatUtils';
 import CustomerStarIndicator from './CustomerStarIndicator';
+import IncidentAttachmentList from './IncidentAttachmentList';
 
 import { shouldSuppressAuthError } from '../services/localApiAuth';
 interface WarehouseIncidentReportDetailProps {
@@ -233,19 +234,7 @@ const WarehouseIncidentReportDetail: React.FC<WarehouseIncidentReportDetailProps
           {report.attachments && report.attachments.length > 0 ? (
             <div className="mt-3">
               <p className="mb-2 text-xs font-semibold text-slate-500">File Attachments</p>
-              <div className="flex flex-wrap gap-2">
-                {report.attachments.map((attachment, idx) => (
-                  <a
-                    key={`${attachment}-${idx}`}
-                    href={attachment}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-xs text-brand-blue hover:underline"
-                  >
-                    Attachment {idx + 1}
-                  </a>
-                ))}
-              </div>
+              <IncidentAttachmentList attachments={report.attachments} />
             </div>
           ) : null}
 

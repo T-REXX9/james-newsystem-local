@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle, Clock, Plus, FileText, Receipt, ShoppingCart, HelpCircle, Package, XCircle, Loader2, RotateCcw, Factory } from 'lucide-react';
 import { fetchDailyCallIncidentReports, reviewDailyCallIncidentReport } from '../services/dailyCallCustomerDetailService';
 import CreateIncidentReportModal from './CreateIncidentReportModal';
+import IncidentAttachmentList from './IncidentAttachmentList';
 import { IncidentReport, UserProfile } from '../types';
 import { isMasterUserAccount } from '../constants';
 
@@ -245,19 +246,7 @@ const IncidentReportTab: React.FC<IncidentReportTabProps> = ({ contactId, curren
           {report.attachments && report.attachments.length > 0 && (
             <div className="mb-3">
               <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2">File Attachments:</p>
-              <div className="flex flex-wrap gap-2">
-                {report.attachments.map((attachment: string, idx: number) => (
-                  <a
-                    key={idx}
-                    href={attachment}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-xs text-brand-blue hover:underline"
-                  >
-                    Attachment {idx + 1}
-                  </a>
-                ))}
-              </div>
+              <IncidentAttachmentList attachments={report.attachments} />
             </div>
           )}
 
