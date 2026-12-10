@@ -4,7 +4,14 @@ import { X, Loader2, Eye, EyeOff, Plus, Trash2 } from 'lucide-react';
 import { CustomerStatus, DealStage, Contact, ContactPerson, type CustomerVatType, type UserProfile } from '../types';
 import ValidationSummary from './ValidationSummary';
 import FieldHelp from './FieldHelp';
-import { CUSTOMER_VAT_TYPES, DEFAULT_CUSTOMER_VAT_TYPE } from '../constants/customerVat';
+import {
+  CUSTOMER_VAT_TYPES,
+  DEFAULT_CUSTOMER_VAT_TYPE,
+  DEFAULT_INVOICE_VAT_PERCENTAGE,
+  DEFAULT_INVOICE_VAT_TYPE,
+  isVatApplicableToTransactionType,
+  VAT_NOT_APPLICABLE_LABEL,
+} from '../constants/customerVat';
 import { CUSTOMER_PREFERRED_BRANDS, type CustomerPreferredBrand } from '../constants/customerPreferredBrand';
 import { WRITABLE_PRICING_GROUP_OPTIONS, normalizeToWritablePriceCode } from '../constants/pricingGroups';
 import { validateMaxLength, validateOptionalEmail, validateOptionalPhone, validateRequired } from '../utils/formValidation';
@@ -250,6 +257,7 @@ const AddContactModal: React.FC<AddContactModalProps> = ({
   );
   const isCreatingProspect = !isEditMode
     && String(formData.status || '').toLowerCase() === String(CustomerStatus.PROSPECTIVE).toLowerCase();
+  const isVatApplicable = isVatApplicableToTransactionType(formData.transactionType);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -864,7 +872,19 @@ const AddContactModal: React.FC<AddContactModalProps> = ({
                           <select
                             className="input"
                             value={formData.transactionType}
-                            onChange={e => setFormData({ ...formData, transactionType: e.target.value })}
+                            onChange={e => {
+                              const transactionType = e.target.value;
+                              const switchedToInvoice = isVatApplicableToTransactionType(transactionType)
+                                && !isVatApplicableToTransactionType(formData.transactionType);
+                              setFormData({
+                                ...formData,
+                                transactionType,
+                                // Invoice customers are VAT Inclusive at 12% by default.
+                                ...(switchedToInvoice
+                                  ? { vatType: DEFAULT_INVOICE_VAT_TYPE, vatPercentage: DEFAULT_INVOICE_VAT_PERCENTAGE }
+                                  : {}),
+                              });
+                            }}
                           >
                             <option value="">Select transaction type</option>
                             {TRANSACTION_TYPE_OPTIONS.map((option) => (
@@ -876,15 +896,24 @@ const AddContactModal: React.FC<AddContactModalProps> = ({
                       </div>
                       <div>
                           <label className="label">VAT Type</label>
-                          <select className="input" value={formData.vatType} onChange={e => setFormData({...formData, vatType: e.target.value as CustomerVatType})}>
-                              {CUSTOMER_VAT_TYPES.map((vatType) => (
-                                <option key={vatType} value={vatType}>{vatType}</option>
-                              ))}
-                          </select>
+                          {isVatApplicable ? (
+                            <select className="input" value={formData.vatType} onChange={e => setFormData({...formData, vatType: e.target.value as CustomerVatType})}>
+                                {CUSTOMER_VAT_TYPES.map((vatType) => (
+                                  <option key={vatType} value={vatType}>{vatType}</option>
+                                ))}
+                            </select>
+                          ) : (
+                            <input className="input" value={VAT_NOT_APPLICABLE_LABEL} disabled aria-label="VAT Type" />
+                          )}
                       </div>
                       <div>
                           <label className="label">VAT %</label>
-                          <input className="input" value={formData.vatPercentage} onChange={e => setFormData({...formData, vatPercentage: e.target.value})} />
+                          <input
+                            className="input"
+                            value={isVatApplicable ? formData.vatPercentage : VAT_NOT_APPLICABLE_LABEL}
+                            disabled={!isVatApplicable}
+                            onChange={e => setFormData({...formData, vatPercentage: e.target.value})}
+                          />
                       </div>
                   </div>
               </section>

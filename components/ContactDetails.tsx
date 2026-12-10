@@ -27,6 +27,7 @@ import { formatPreferredBrand } from '../constants/customerPreferredBrand';
 import { normalizePriceGroup } from '../constants/pricingGroups';
 import RecordImageLightbox from './RecordImageLightbox';
 import { formatCurrency } from '../utils/formatUtils';
+import { isVatApplicableToTransactionType, VAT_NOT_APPLICABLE_LABEL } from '../constants/customerVat';
 
 interface ContactDetailsProps {
   contact: Contact;
@@ -580,7 +581,7 @@ const ContactDetails: React.FC<ContactDetailsProps> = ({ contact, currentUser, p
                           </div>
                            <div className="flex justify-between">
                               <span className="text-slate-500">VAT Type</span>
-                              <span className="font-medium text-slate-700 dark:text-slate-200">{contact.vatType} ({contact.vatPercentage}%)</span>
+                              <span className="font-medium text-slate-700 dark:text-slate-200">{isVatApplicableToTransactionType(contact.transactionType) ? `${contact.vatType} (${contact.vatPercentage}%)` : VAT_NOT_APPLICABLE_LABEL}</span>
                           </div>
                           <div className="flex justify-between">
                               <span className="text-slate-500">Since</span>

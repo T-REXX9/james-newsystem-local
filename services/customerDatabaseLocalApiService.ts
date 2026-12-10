@@ -1,4 +1,4 @@
-import { DEFAULT_CUSTOMER_VAT_TYPE } from '../constants/customerVat';
+import { DEFAULT_CUSTOMER_VAT_TYPE, DEFAULT_INVOICE_VAT_TYPE, isVatApplicableToTransactionType } from '../constants/customerVat';
 import { normalizePreferredBrand } from '../constants/customerPreferredBrand';
 import { normalizePriceGroup } from '../constants/pricingGroups';
 import { Contact, ContactPerson, ContactTransaction, CustomerStatus, CustomerVatType, DealStage, Product, UserProfile } from '../types';
@@ -286,12 +286,14 @@ const splitName = (fullName: string): { first_name: string; last_name: string } 
   };
 };
 
-const normalizeVatType = (value: unknown): CustomerVatType => {
+const normalizeVatType = (value: unknown, transactionType?: unknown): CustomerVatType => {
   const normalized = String(value || '').trim().toLowerCase();
   if (normalized === 'exclusive') return 'Exclusive';
   if (normalized === 'inclusive') return 'Inclusive';
   if (normalized === 'zero-rated' || normalized === 'zero rated' || normalized === 'zerorated') return 'Zero-Rated';
-  return DEFAULT_CUSTOMER_VAT_TYPE;
+  return isVatApplicableToTransactionType(String(transactionType || ''))
+    ? DEFAULT_INVOICE_VAT_TYPE
+    : DEFAULT_CUSTOMER_VAT_TYPE;
 };
 
 const mapApiContactPerson = (row: ApiContactPersonRow, index: number): ContactPerson => {
@@ -363,7 +365,7 @@ export const mapApiCustomerToContact = (row: ApiCustomerRow): LocalContact => {
     businessLine: sanitizeLegacyString(row?.business_line || ''),
     terms: sanitizeLegacyString(row?.terms || ''),
     transactionType: sanitizeLegacyString(row?.transaction_type || ''),
-    vatType: normalizeVatType(row?.vat_type),
+    vatType: normalizeVatType(row?.vat_type, row?.transaction_type),
     vatPercentage: String(toNumber(row?.vat_percent, 0.12) * 100),
     dealershipTerms: sanitizeLegacyString(row?.dealer_terms || ''),
     dealershipSince: sanitizeCustomerDate(row?.dealer_since || ''),

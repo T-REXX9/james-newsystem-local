@@ -23,6 +23,7 @@ import IncidentReportTab from './IncidentReportTab';
 import CustomerYearlySales from './CustomerYearlySales';
 import CustomerSalesReportChat from './CustomerSalesReportChat';
 import RecordImageLightbox from './RecordImageLightbox';
+import { isVatApplicableToTransactionType, VAT_NOT_APPLICABLE_LABEL } from '../constants/customerVat';
 
 interface CustomerDetailPanelProps {
     contactId: string;
@@ -623,7 +624,7 @@ const CustomerDetailPanel: React.FC<CustomerDetailPanelProps> = ({
                                 </div>
                                 <div>
                                     <label className="text-xs font-bold text-slate-400 uppercase">VAT Type</label>
-                                    <div className="mt-1">{contact.vatType || '-'}</div>
+                                    <div className="mt-1">{isVatApplicableToTransactionType(contact.transactionType) ? (contact.vatType || '-') : VAT_NOT_APPLICABLE_LABEL}</div>
                                 </div>
                                 <div>
                                     <label className="text-xs font-bold text-slate-400 uppercase">Terms</label>
