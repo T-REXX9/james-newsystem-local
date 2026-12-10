@@ -38,7 +38,8 @@ describe('DailyCallScriptView', () => {
     expect(within(green).getByText(greenPriority.script)).toBeInTheDocument();
     expect(within(green).getByText(/Updated .*2026.* by Owner Name/)).toBeInTheDocument();
     expect(within(screen.getByTestId('daily-call-script-priority-yellow')).getByText('No script yet.')).toBeInTheDocument();
-    expect(screen.getByTestId('daily-call-script-recovery-purple')).toBeInTheDocument();
+    expect(screen.getByTestId('daily-call-script-recovery-all')).toBeInTheDocument();
+    expect(screen.queryByTestId('daily-call-script-recovery-purple')).not.toBeInTheDocument();
     expect(screen.getByTestId('daily-call-script-verified-all')).toBeInTheDocument();
     expect(screen.queryByTestId('daily-call-script-verified-green')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /call script for/i })).not.toBeInTheDocument();

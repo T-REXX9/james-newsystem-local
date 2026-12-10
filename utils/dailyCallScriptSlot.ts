@@ -29,14 +29,15 @@ export const DAILY_CALL_SCRIPT_SWATCHES: Record<DailyCallScriptColorKey, string>
 
 /**
  * The call script slot for a master-list customer: its Daily Call list plus its
- * purchase color. Do-not-contact customers have no script.
+ * purchase color (Priority only; Recovery and prospects share one script per
+ * list). Do-not-contact customers have no script.
  */
 export const resolveDailyCallScriptSlot = (
   row: DailyCallMasterCustomerRow,
 ): { listKey: DailyCallScriptListKey; colorKey: DailyCallScriptColorKey } | null => {
   const bucket = resolveDailyCallMonitorBucket(row);
   if (!bucket || bucket === 'blocked') return null;
-  if (bucket === 'verified' || bucket === 'unverified') return { listKey: bucket, colorKey: 'all' };
+  if (bucket === 'recovery' || bucket === 'verified' || bucket === 'unverified') return { listKey: bucket, colorKey: 'all' };
 
   const color = resolveDailyCallPurchaseHighlightColor({
     lastPurchaseDateRaw: row.lastPurchaseDateRaw,

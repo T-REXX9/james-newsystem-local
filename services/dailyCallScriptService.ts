@@ -7,10 +7,10 @@ const API_BASE_URL = (import.meta as any)?.env?.VITE_API_BASE_URL || '/api/v1';
 export type DailyCallScriptColorKey = 'green' | 'yellow' | 'purple' | 'white' | 'all';
 export type DailyCallScriptListKey = DailyCallListNoteKey;
 
-/** Script slots per Daily Call list. Prospects have no purchases, so they get one script. Must match the API. */
+/** Script slots per Daily Call list. Recovery and prospects get one script for the whole list. Must match the API. */
 export const DAILY_CALL_SCRIPT_SLOTS: Record<DailyCallScriptListKey, readonly DailyCallScriptColorKey[]> = {
   priority: ['green', 'yellow', 'purple', 'white'],
-  recovery: ['green', 'yellow', 'purple', 'white'],
+  recovery: ['all'],
   verified: ['all'],
   unverified: ['all'],
 };

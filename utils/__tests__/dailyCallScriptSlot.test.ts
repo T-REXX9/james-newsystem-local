@@ -33,6 +33,10 @@ describe('resolveDailyCallScriptSlot', () => {
     }))).toEqual({ listKey: 'unverified', colorKey: 'all' });
   });
 
+  it('uses one script for the whole Recovery list', () => {
+    expect(resolveDailyCallScriptSlot(row({ isOverridden: true }))).toEqual({ listKey: 'recovery', colorKey: 'all' });
+  });
+
   it('has no script for do-not-contact customers', () => {
     expect(resolveDailyCallScriptSlot(row({ customerStatus: 4 }))).toBeNull();
   });
