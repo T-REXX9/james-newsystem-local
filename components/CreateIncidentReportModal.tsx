@@ -36,6 +36,18 @@ const getLocalTimeInputValue = (date = new Date()): string => {
   return `${hours}:${minutes}`;
 };
 
+// crypto.randomUUID() only exists on HTTPS/localhost; getRandomValues() also works over plain HTTP.
+const createIncidentReportId = (): string | null => {
+  const cryptoApi = globalThis.crypto;
+  if (typeof cryptoApi?.randomUUID === 'function') return cryptoApi.randomUUID();
+  if (typeof cryptoApi?.getRandomValues !== 'function') return null;
+  const bytes = cryptoApi.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+};
+
 const isDateInputAfterToday = (value: unknown): boolean => {
   const dateValue = String(value || '').trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateValue)) return false;
@@ -220,7 +232,7 @@ const CreateIncidentReportModal: React.FC<CreateIncidentReportModalProps> = ({
 
       let incidentReportId = savedIncidentReportIdRef.current;
       if (!incidentReportId) {
-        const draftIncidentReportId = globalThis.crypto?.randomUUID?.();
+        const draftIncidentReportId = createIncidentReportId();
         if (!draftIncidentReportId) {
           throw new Error('This browser cannot create a stable incident reference. Please use an updated browser.');
         }
