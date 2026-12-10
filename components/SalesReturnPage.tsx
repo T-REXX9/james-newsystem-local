@@ -625,6 +625,106 @@ export const IncidentReportSelect: React.FC<{
 };
 
 /* -------------------------------------------------------------------------- */
+/*  Pending incident reports list (case 189 owner follow-up)                   */
+/*  Every customer's IRs still waiting for a sales return. Picking a row       */
+/*  selects the IR and fills in its customer and order where possible.        */
+/* -------------------------------------------------------------------------- */
+const RETURN_ACTION_LABELS: Record<string, string> = {
+  return_to_stock: 'Return to stock',
+  return_to_factory: 'Return to factory',
+};
+
+export const PendingIncidentReportList: React.FC<{
+  reports: SalesReturnIncidentReport[];
+  loading: boolean;
+  error: string;
+  selectedId: string;
+  onPick: (report: SalesReturnIncidentReport) => void;
+}> = ({ reports, loading, error, selectedId, onPick }) => {
+  const [filter, setFilter] = useState('');
+  const needle = filter.trim().toLowerCase();
+  const visible = needle
+    ? reports.filter((report) => [
+      report.customer_name, report.ir_number, report.reported_by,
+      ...report.orders.map((order) => order.number),
+    ].some((value) => value.toLowerCase().includes(needle)))
+    : reports;
+
+  return (
+    <section aria-labelledby="pending-incident-reports-title" className="rounded-md border border-slate-200 dark:border-slate-700">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-3 py-2 dark:border-slate-700">
+        <h4 id="pending-incident-reports-title" className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+          Pending Incident Reports {!loading && <span className="font-normal text-slate-500">({reports.length})</span>}
+        </h4>
+        <input
+          aria-label="Search pending incident reports"
+          value={filter}
+          onChange={(event) => setFilter(event.target.value)}
+          placeholder="Search company, IR #, order ref #, reported by"
+          className="h-[32px] w-full min-w-0 rounded border border-slate-300 px-2 text-xs sm:w-[280px] dark:border-slate-600 dark:bg-slate-800"
+        />
+      </div>
+      <div className="max-h-[260px] overflow-auto">
+        <table className="w-full min-w-[760px] border-collapse text-left text-xs">
+          <thead className="sticky top-0 bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500 dark:bg-slate-800">
+            <tr>
+              <th className="px-3 py-2">Company</th>
+              <th className="px-3 py-2">IR #</th>
+              <th className="px-3 py-2">Date</th>
+              <th className="px-3 py-2">Order Ref #</th>
+              <th className="px-3 py-2">Reported By</th>
+              <th className="px-3 py-2">Action</th>
+              <th className="px-3 py-2"><span className="sr-only">Select</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {loading && <tr><td colSpan={7} className="px-3 py-4 text-slate-500">Loading pending incident reports...</td></tr>}
+            {!loading && error && <tr><td colSpan={7} className="px-3 py-4 text-red-600">{error}</td></tr>}
+            {!loading && !error && visible.length === 0 && (
+              <tr><td colSpan={7} className="px-3 py-4 text-slate-500">{reports.length === 0 ? 'No pending incident reports.' : 'No incident reports match your search.'}</td></tr>
+            )}
+            {!loading && !error && visible.map((report) => {
+              const isSelected = report.id === selectedId;
+              return (
+                <tr key={report.id} className={`border-t border-slate-100 dark:border-slate-700 ${isSelected ? 'bg-blue-50 dark:bg-blue-900/20' : ''}`}>
+                  <td className="px-3 py-2 font-medium text-slate-800 dark:text-slate-100">{report.customer_name || 'Unknown Customer'}</td>
+                  <td className="whitespace-nowrap px-3 py-2">{report.ir_number || '—'}</td>
+                  <td className="whitespace-nowrap px-3 py-2">{report.report_date ? formatDate(report.report_date) : '—'}</td>
+                  <td className="px-3 py-2">
+                    {report.orders.length > 0
+                      ? report.orders.map((order) => (
+                        <div key={`${order.number}-${order.date}`} className="whitespace-nowrap">
+                          {order.number}{order.date ? <span className="text-slate-500"> · {formatDate(order.date)}</span> : null}
+                        </div>
+                      ))
+                      : <span className="text-slate-400">No order linked</span>}
+                  </td>
+                  <td className="px-3 py-2">{report.reported_by || '—'}</td>
+                  <td className="whitespace-nowrap px-3 py-2">
+                    {RETURN_ACTION_LABELS[report.return_disposition] || <span className="text-amber-700">Awaiting approval</span>}
+                  </td>
+                  <td className="px-3 py-2 text-right">
+                    <button
+                      type="button"
+                      onClick={() => onPick(report)}
+                      aria-pressed={isSelected}
+                      aria-label={`Select ${report.ir_number || 'incident report'} for ${report.customer_name || 'customer'}`}
+                      className={`rounded px-3 py-1 text-xs font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${isSelected ? 'bg-blue-600 text-white' : 'border border-blue-600 text-blue-700 hover:bg-blue-50 dark:text-blue-300'}`}
+                    >
+                      {isSelected ? 'Selected' : 'Select'}
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+};
+
+/* -------------------------------------------------------------------------- */
 /*  Create Credit Memo Modal                                                   */
 /* -------------------------------------------------------------------------- */
 const CreateModal: React.FC<{
@@ -648,6 +748,11 @@ const CreateModal: React.FC<{
   const [customers, setCustomers] = useState<Contact[]>([]);
   const [sourceDocs, setSourceDocs] = useState<SourceDocument[]>([]);
   const [selectedDoc, setSelectedDoc] = useState<SourceDocument | null>(null);
+  const [pendingReports, setPendingReports] = useState<SalesReturnIncidentReport[]>([]);
+  const [pendingLoading, setPendingLoading] = useState(false);
+  const [pendingError, setPendingError] = useState('');
+  const [pickedReport, setPickedReport] = useState<SalesReturnIncidentReport | null>(null);
+  const pickRequestRef = useRef(0);
 
   const searchSourceDocs = useCallback(async (query: string): Promise<SourceDocument[]> => {
     return salesReturnService.sourceDocuments(query, 50);
@@ -656,6 +761,7 @@ const CreateModal: React.FC<{
   useEffect(() => {
     if (open) {
       setSelectedDoc(null);
+      setPickedReport(null);
       setError('');
       setForm({
         customer_id: '',
@@ -670,13 +776,25 @@ const CreateModal: React.FC<{
       });
       fetchContacts().then(setCustomers).catch(() => setCustomers([]));
       salesReturnService.sourceDocuments('', 50).then(setSourceDocs).catch(() => setSourceDocs([]));
+      setPendingLoading(true);
+      setPendingError('');
+      salesReturnService.pendingIncidentReports()
+        .then(setPendingReports)
+        .catch((err) => {
+          if (shouldSuppressAuthError(err)) return;
+          setPendingReports([]);
+          setPendingError(err?.message || 'Unable to load pending incident reports.');
+        })
+        .finally(() => setPendingLoading(false));
     }
   }, [open]);
 
   // Case 189: step 1 is the order ref #. It sets the customer, so the
   // incident report # (step 2) always belongs to the order's customer.
   const handleDocSelect = (doc: SourceDocument) => {
+    pickRequestRef.current += 1;
     setSelectedDoc(doc);
+    setPickedReport((current) => (current && current.contact_id === doc.contact_id ? current : null));
     setForm((f) => ({
       ...f,
       invoice_refno: doc.id,
@@ -688,9 +806,50 @@ const CreateModal: React.FC<{
     }));
   };
 
+  // Picking from the pending list selects the IR and its customer, then fills
+  // in the order when the IR's order ref # matches exactly one DR/Invoice.
+  const handlePickReport = async (report: SalesReturnIncidentReport) => {
+    const requestId = ++pickRequestRef.current;
+    setPickedReport(report);
+    setError('');
+    const keepOrder = selectedDoc?.contact_id === report.contact_id;
+    if (!keepOrder) setSelectedDoc(null);
+    setForm((f) => ({
+      ...f,
+      customer_id: report.contact_id,
+      incident_report_id: report.id,
+      ...(keepOrder ? {} : { invoice_refno: '', invoice_no: '', type: 'Invoice' }),
+    }));
+    if (keepOrder) return;
+
+    for (const order of report.orders) {
+      try {
+        const matches = (await salesReturnService.sourceDocuments(order.number, 20)).filter((doc) =>
+          doc.contact_id === report.contact_id && doc.doc_no.trim().toLowerCase() === order.number.trim().toLowerCase());
+        if (pickRequestRef.current !== requestId) return;
+        if (matches.length === 1) {
+          const [doc] = matches;
+          setSelectedDoc(doc);
+          setForm((f) => ({
+            ...f,
+            invoice_refno: doc.id,
+            invoice_no: doc.doc_no,
+            type: doc.type,
+            salesman: doc.sales_person || f.salesman,
+          }));
+          return;
+        }
+      } catch (err) {
+        if (shouldSuppressAuthError(err)) return;
+      }
+    }
+  };
+
   const orderCustomerName = selectedDoc
     ? customers.find((contact) => contact.id === selectedDoc.contact_id)?.company || selectedDoc.customer_name || 'Unknown Customer'
-    : '';
+    : pickedReport?.customer_name
+      || (form.customer_id ? customers.find((contact) => contact.id === form.customer_id)?.company : '')
+      || '';
 
   const handleCreate = async () => {
     if (!form.invoice_refno) {
@@ -738,14 +897,24 @@ const CreateModal: React.FC<{
 
   return (
     <section className="overflow-hidden rounded-[5px] border border-[#d8d8d8] bg-white">
-      <div className="mx-auto max-w-[720px] p-6 md:p-8">
+      <div className="mx-auto max-w-[960px] p-6 md:p-8">
         <h3 className="text-lg font-semibold mb-4 text-slate-900 dark:text-slate-100">New Credit Memo</h3>
+
+        <div className="mb-5">
+          <PendingIncidentReportList
+            reports={pendingReports}
+            loading={pendingLoading}
+            error={pendingError}
+            selectedId={form.incident_report_id}
+            onPick={(report) => void handlePickReport(report)}
+          />
+        </div>
 
         {error && (
           <div className="mb-4 rounded-md border border-red-200 bg-red-50 text-red-700 px-3 py-2 text-sm">{error}</div>
         )}
 
-        <div className="grid grid-cols-1 gap-3 text-sm">
+        <div className="mx-auto grid max-w-[720px] grid-cols-1 gap-3 text-sm">
           <div className="block">
             <span className="text-slate-600 dark:text-slate-300 text-sm">Order Ref # (DR/Invoice) <span className="text-red-500">*</span></span>
             <SourceDocAutocomplete
@@ -760,7 +929,9 @@ const CreateModal: React.FC<{
             <p className="text-[10px] text-slate-400 mt-0.5">
               {selectedDoc
                 ? `${selectedDoc.type} ${selectedDoc.doc_no} · Order date: ${formatDate(selectedDoc.sales_date)}`
-                : 'Step 1: choose the order. It fills in the customer, type, and sales agent.'}
+                : pickedReport
+                  ? `Choose the order ref # for ${pickedReport.customer_name || 'this customer'}${pickedReport.orders.length > 0 ? ` (IR lists ${pickedReport.orders.map((order) => order.number).join(', ')})` : ''}.`
+                  : 'Step 1: choose the order, or pick a pending incident report above.'}
             </p>
           </div>
           <label className="block">
@@ -779,8 +950,11 @@ const CreateModal: React.FC<{
               customerId={form.customer_id}
               documentNumbers={[form.invoice_no, form.invoice_refno]}
               value={form.incident_report_id}
-              onChange={(incidentReportId) => setForm((f) => ({ ...f, incident_report_id: incidentReportId }))}
-              emptyCustomerHint="Step 2: choose the order ref # first."
+              onChange={(incidentReportId) => {
+                setPickedReport(pendingReports.find((report) => report.id === incidentReportId) || null);
+                setForm((f) => ({ ...f, incident_report_id: incidentReportId }));
+              }}
+              emptyCustomerHint="Step 2: choose the order ref # first, or pick a pending incident report above."
               className="mt-1 h-[38px] text-sm"
             />
           </div>
@@ -826,7 +1000,7 @@ const CreateModal: React.FC<{
           </label>
         </div>
 
-        <div className="mt-6 flex justify-end gap-2">
+        <div className="mx-auto mt-6 flex max-w-[720px] justify-end gap-2">
           <button
             onClick={onClose}
             disabled={busy}

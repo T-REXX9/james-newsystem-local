@@ -38,6 +38,11 @@ export interface SalesReturnRecord {
 /** Case 189: an incident report the customer can still use for a sales return. */
 export interface SalesReturnIncidentReport {
   id: string;
+  contact_id: string;
+  customer_name: string;
+  reported_by: string;
+  /** Approver's action: return_to_stock, return_to_factory, or '' while awaiting approval. */
+  return_disposition: string;
   ir_number: string;
   report_date: string;
   issue_type: string;
@@ -188,6 +193,10 @@ export const mapSalesReturnRecord = (row: any): SalesReturnRecord => ({
 
 const mapIncidentReport = (row: any): SalesReturnIncidentReport => ({
   id: String(row?.id || ''),
+  contact_id: String(row?.contact_id || ''),
+  customer_name: String(row?.customer_name || ''),
+  reported_by: String(row?.reported_by || ''),
+  return_disposition: String(row?.return_disposition || ''),
   ir_number: String(row?.ir_number || ''),
   report_date: String(row?.report_date || ''),
   issue_type: String(row?.issue_type || ''),
@@ -252,6 +261,17 @@ export const salesReturnService = {
     });
     if (refno.trim()) query.set('refno', refno.trim());
 
+    const data = await requestApi<any>(`${API_BASE_URL}/sales-returns/incident-reports?${query.toString()}`);
+    return Array.isArray(data) ? data.map(mapIncidentReport) : [];
+  },
+
+  /** Case 189: every customer's incident reports still waiting for a sales return. */
+  async pendingIncidentReports(limit = 300): Promise<SalesReturnIncidentReport[]> {
+    const query = new URLSearchParams({
+      main_id: String(getMainId()),
+      scope: 'all',
+      limit: String(limit),
+    });
     const data = await requestApi<any>(`${API_BASE_URL}/sales-returns/incident-reports?${query.toString()}`);
     return Array.isArray(data) ? data.map(mapIncidentReport) : [];
   },

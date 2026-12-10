@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import SalesReturnPage from '../SalesReturnPage';
@@ -18,7 +18,8 @@ vi.mock('../../services/customerDatabaseLocalApiService', () => ({
 vi.mock('../CustomerStarIndicator', () => ({ default: () => null }));
 
 const incidentReport = {
-  id: 'ir-1', ir_number: 'IR-0001', report_date: '2026-01-01', issue_type: 'product_quality',
+  id: 'ir-1', contact_id: 'cust-1', customer_name: 'Test Customer', reported_by: 'Agent Ana',
+  return_disposition: 'return_to_factory', ir_number: 'IR-0001', report_date: '2026-01-01', issue_type: 'product_quality',
   description: 'Broken part', approval_status: 'pending', part_no: 'P-1', item_code: 'I-1',
   item_description: 'Part', transaction_numbers: ['D-100'],
   orders: [{ number: 'D-100', date: '2026-01-05' }],
@@ -27,6 +28,15 @@ const incidentReport = {
 const order = {
   id: 'inv-1', doc_no: 'D-100', type: 'Invoice' as const, contact_id: 'cust-1', customer_name: 'Test Customer',
   sales_person: 'Agent', sales_date: '2026-01-05', status: 'Posted', grand_total: 100, item_count: 1,
+};
+
+const findOrderOption = async (docNo: string) => {
+  const dropdown = await waitFor(() => {
+    const element = document.getElementById('source-doc-autocomplete-dropdown');
+    if (!element) throw new Error('Order dropdown is not open');
+    return element;
+  });
+  return within(dropdown).findByText(docNo);
 };
 
 afterEach(() => {
@@ -50,6 +60,7 @@ it.each([
   });
   vi.spyOn(salesReturnService, 'sourceDocuments').mockResolvedValue([order]);
   vi.spyOn(salesReturnService, 'incidentReports').mockResolvedValue([incidentReport]);
+  vi.spyOn(salesReturnService, 'pendingIncidentReports').mockResolvedValue([incidentReport]);
   const create = vi.spyOn(salesReturnService, 'create');
   created.forEach((record) => create.mockResolvedValueOnce(record));
   const show = vi.spyOn(salesReturnService, 'show').mockImplementation(async (refno) =>
@@ -62,7 +73,7 @@ it.each([
   for (const [index, record] of created.entries()) {
     await user.click(screen.getByRole('button', { name: 'Create New' }));
     await user.click(screen.getByPlaceholderText('Search invoice or OR number...'));
-    await user.click(await screen.findByText('D-100'));
+    await user.click(await findOrderOption('D-100'));
     await user.selectOptions(await screen.findByRole('combobox', { name: 'Incident Report #' }), 'ir-1');
     await user.click(screen.getByRole('button', { name: /^Create$/ }));
     expect(create).toHaveBeenLastCalledWith(expect.objectContaining({
@@ -82,6 +93,7 @@ it('requires the order ref # first, then an incident report # (case 189)', async
   vi.spyOn(salesReturnService, 'list').mockResolvedValue({ items: [], meta: { page: 1, per_page: 50, total: 0, total_pages: 1 } });
   vi.spyOn(salesReturnService, 'sourceDocuments').mockResolvedValue([order]);
   const incidentReports = vi.spyOn(salesReturnService, 'incidentReports').mockResolvedValue([incidentReport]);
+  vi.spyOn(salesReturnService, 'pendingIncidentReports').mockResolvedValue([incidentReport]);
   const create = vi.spyOn(salesReturnService, 'create');
 
   render(<SalesReturnPage initialMonth="02" initialYear="2026" />);
@@ -89,13 +101,13 @@ it('requires the order ref # first, then an incident report # (case 189)', async
 
   expect(screen.queryByLabelText('No Reference')).not.toBeInTheDocument();
   expect(screen.getByRole('combobox', { name: 'Incident Report #' })).toBeDisabled();
-  expect(screen.getByText('Step 2: choose the order ref # first.')).toBeInTheDocument();
+  expect(screen.getByText('Step 2: choose the order ref # first, or pick a pending incident report above.')).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: /^Create$/ }));
   expect(create).not.toHaveBeenCalled();
   expect(screen.getByText(/Select the order ref # \(DR\/Invoice\) first/)).toBeInTheDocument();
 
   await user.click(screen.getByPlaceholderText('Search invoice or OR number...'));
-  await user.click(await screen.findByText('D-100'));
+  await user.click(await findOrderOption('D-100'));
   expect(screen.getByRole('textbox', { name: 'Customer' })).toHaveValue('Test Customer');
 
   const picker = await screen.findByRole('combobox', { name: 'Incident Report #' });
@@ -106,4 +118,37 @@ it('requires the order ref # first, then an incident report # (case 189)', async
   await user.click(screen.getByRole('button', { name: /^Create$/ }));
   expect(create).not.toHaveBeenCalled();
   expect(screen.getByText(/Select the incident report # for this sales return/)).toBeInTheDocument();
+});
+
+it('lists pending incident reports up front and fills the form when one is picked (case 189)', async () => {
+  const user = userEvent.setup();
+  vi.mocked(fetchContacts).mockResolvedValue([{ id: 'cust-1', company: 'Test Customer' } as Contact]);
+  vi.spyOn(salesReturnService, 'list').mockResolvedValue({ items: [], meta: { page: 1, per_page: 50, total: 0, total_pages: 1 } });
+  const sourceDocuments = vi.spyOn(salesReturnService, 'sourceDocuments').mockResolvedValue([order]);
+  vi.spyOn(salesReturnService, 'incidentReports').mockResolvedValue([incidentReport]);
+  vi.spyOn(salesReturnService, 'pendingIncidentReports').mockResolvedValue([incidentReport]);
+  const create = vi.spyOn(salesReturnService, 'create').mockResolvedValue(mapSalesReturnRecord({ lrefno: 'new', lcredit_no: 'CM-NEW' }));
+  vi.spyOn(salesReturnService, 'show').mockResolvedValue(mapSalesReturnRecord({ lrefno: 'new', lcredit_no: 'CM-NEW' }));
+  vi.spyOn(salesReturnService, 'items').mockResolvedValue([]);
+
+  render(<SalesReturnPage initialMonth="02" initialYear="2026" />);
+  await user.click(await screen.findByRole('button', { name: 'Create New' }));
+
+  const list = await screen.findByRole('region', { name: /Pending Incident Reports/ });
+  expect(await within(list).findByText('Test Customer')).toBeInTheDocument();
+  expect(within(list).getByText('IR-0001')).toBeInTheDocument();
+  expect(within(list).getByText('D-100')).toBeInTheDocument();
+  expect(within(list).getByText('Agent Ana')).toBeInTheDocument();
+  expect(within(list).getByText('Return to factory')).toBeInTheDocument();
+
+  await user.click(within(list).getByRole('button', { name: 'Select IR-0001 for Test Customer' }));
+  expect(sourceDocuments).toHaveBeenCalledWith('D-100', 20);
+  expect(await screen.findByDisplayValue('D-100')).toBeInTheDocument();
+  expect(screen.getByRole('textbox', { name: 'Customer' })).toHaveValue('Test Customer');
+  expect(await screen.findByRole('combobox', { name: 'Incident Report #' })).toHaveValue('ir-1');
+
+  await user.click(screen.getByRole('button', { name: /^Create$/ }));
+  expect(create).toHaveBeenCalledWith(expect.objectContaining({
+    customer_id: 'cust-1', invoice_refno: 'inv-1', incident_report_id: 'ir-1',
+  }));
 });
