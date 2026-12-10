@@ -88,6 +88,41 @@ describe('Sales Development Report record actions', () => {
     expect(screen.getByText('INQ-2')).toBeInTheDocument();
   });
 
+  it('flags items bought later and filters by purchase status (case 184)', async () => {
+    const base = {
+      customer_company: 'Acme', sales_person: 'Melson', sales_date: '2026-12-01', item_code: 'ITEM-1',
+      description: 'Sample item', qty: 1, unit_price: 50, amount: 50, remark: 'OnStock',
+      no_sale_reason: '', no_sale_reason_note: '',
+    };
+    reportDataMock.mockResolvedValue([
+      {
+        ...base, id: 'item-1', inquiry_id: 'inq-ref-1', inquiry_no: 'INQ-NEVER', part_no: 'PART-1',
+        purchase_status: 'never_bought', bought_later_doc_type: '', bought_later_doc_no: '', bought_later_date: '',
+      },
+      {
+        ...base, id: 'item-2', inquiry_id: 'inq-ref-2', inquiry_no: 'INQ-LATER', part_no: 'PART-2',
+        purchase_status: 'bought_later', bought_later_doc_type: 'Order Slip', bought_later_doc_no: 'N-D39714', bought_later_date: '2026-12-03',
+      },
+    ]);
+    render(
+      <SalesDevelopmentReportDataView dateFrom="2026-12-01" dateTo="2026-12-10" reportCategory="not_purchase" onBack={vi.fn()} />,
+    );
+
+    expect(await screen.findByText(/Order Slip N-D39714/)).toBeInTheDocument();
+    expect(screen.getByText('Never bought', { selector: 'span' })).toBeInTheDocument();
+
+    const filter = screen.getByRole('group', { name: 'Filter by purchase status' });
+    expect(filter).toHaveTextContent('All (2)');
+    fireEvent.click(screen.getByRole('button', { name: 'Never bought (1)' }));
+    await waitFor(() => expect(screen.queryByText('INQ-LATER')).not.toBeInTheDocument());
+    expect(screen.getByText('INQ-NEVER')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Never bought (1)' })).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bought later (1)' }));
+    await waitFor(() => expect(screen.queryByText('INQ-NEVER')).not.toBeInTheDocument());
+    expect(screen.getByText('INQ-LATER')).toBeInTheDocument();
+  });
+
   it('renders inquiry details without a recursive date-formatting crash', () => {
     render(
       <InquiryDetailsModal
