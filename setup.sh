@@ -1039,6 +1039,7 @@ deploy_production_files() {
     --exclude='.git' \
     --exclude='/storage/call-report-attachments/***' \
     --exclude='/storage/incident-attachments/***' \
+    --exclude='/storage/daily-call-qa-attachments/***' \
     --exclude='/storage/automatic-backups/***' \
     --exclude='/storage/automatic-backup-settings.json' \
     --exclude='/storage/automatic-backup-scheduler.json' \

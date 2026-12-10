@@ -11,7 +11,7 @@ vi.mock('../../services/dailyCallQaService', async (importOriginal) => {
 });
 
 const subject = (id: number, folderId: number, question: string, answer: string) => ({
-  id, folderId, question, answer, version: 1, updatedAt: '', updatedByName: '', readAt: '',
+  id, folderId, question, answer, attachments: [], version: 1, updatedAt: '', updatedByName: '', readAt: '',
 });
 
 const playbook = [

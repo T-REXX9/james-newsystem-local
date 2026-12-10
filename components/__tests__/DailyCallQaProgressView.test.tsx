@@ -11,7 +11,7 @@ vi.mock('../../services/dailyCallQaService', async (importOriginal) => {
 });
 
 const subject = (id: number, folderId: number, question: string) => ({
-  id, folderId, question, answer: 'Answer', version: 1, updatedAt: '', updatedByName: '', readAt: '',
+  id, folderId, question, answer: 'Answer', attachments: [], version: 1, updatedAt: '', updatedByName: '', readAt: '',
 });
 
 describe('DailyCallQaProgressView', () => {

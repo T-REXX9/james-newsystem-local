@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   updateSubject: vi.fn(),
   deleteSubject: vi.fn(),
   moveSubject: vi.fn(),
+  upload: vi.fn(),
+  loadBlob: vi.fn(),
 }));
 
 vi.mock('../../services/dailyCallQaService', async (importOriginal) => {
@@ -25,6 +27,8 @@ vi.mock('../../services/dailyCallQaService', async (importOriginal) => {
     updateDailyCallQaSubject: mocks.updateSubject,
     deleteDailyCallQaSubject: mocks.deleteSubject,
     moveDailyCallQaSubject: mocks.moveSubject,
+    uploadDailyCallQaAttachment: mocks.upload,
+    loadDailyCallQaAttachmentBlobUrl: mocks.loadBlob,
   };
 });
 
@@ -33,6 +37,7 @@ const subject = (overrides: Partial<DailyCallQaSubject>): DailyCallQaSubject => 
   folderId: 10,
   question: 'Price is too high',
   answer: 'Our price includes free delivery and warranty.',
+  attachments: [],
   version: 1,
   updatedAt: '2026-12-09 09:00:00',
   updatedByName: 'Owner Name',
@@ -96,9 +101,41 @@ describe('DailyCallQaTrainingView', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Answer for staff' }), { target: { value: 'Yes, nationwide.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add question' }));
 
-    await waitFor(() => expect(mocks.createSubject).toHaveBeenCalledWith(10, 'Do you deliver?', 'Yes, nationwide.'));
+    await waitFor(() => expect(mocks.createSubject).toHaveBeenCalledWith(10, 'Do you deliver?', 'Yes, nationwide.', []));
     expect(await screen.findByTestId('qa-subject-4')).toHaveTextContent('Yes, nationwide.');
     expect(screen.queryByRole('button', { name: 'Mark as read' })).not.toBeInTheDocument();
+  });
+
+  it('uploads a PDF with a new question and saves it with the answer', async () => {
+    const pdf = { filename: 'qa1_1_ab.pdf', name: 'price-list.pdf', mime: 'application/pdf', bytes: 2048, url: '/api/v1/daily-call-monitoring/call-playbook/attachments/qa1_1_ab.pdf' };
+    mocks.fetchPlaybook.mockResolvedValue(playbook());
+    mocks.upload.mockResolvedValue(pdf);
+    mocks.createSubject.mockResolvedValue(subject({ id: 5, question: 'Price list?', answer: 'See the PDF.', attachments: [pdf] }));
+    const { container } = render(<DailyCallQaTrainingView canEdit />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add question' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Customer question' }), { target: { value: 'Price list?' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Answer for staff' }), { target: { value: 'See the PDF.' } });
+    const file = new File(['%PDF-1.4'], 'price-list.pdf', { type: 'application/pdf' });
+    fireEvent.change(container.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [file] } });
+
+    expect(await screen.findByText('PDF · 2 KB')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Add question' }));
+
+    await waitFor(() => expect(mocks.createSubject).toHaveBeenCalledWith(10, 'Price list?', 'See the PDF.', [pdf]));
+    expect(within(await screen.findByTestId('qa-subject-5')).getByRole('button', { name: 'Open pdf price-list.pdf' })).toBeInTheDocument();
+  });
+
+  it('rejects files that are not a picture, video or PDF', async () => {
+    mocks.fetchPlaybook.mockResolvedValue(playbook());
+    const { container } = render(<DailyCallQaTrainingView canEdit />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add question' }));
+    const file = new File(['x'], 'notes.docx', { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+    fireEvent.change(container.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [file] } });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('notes.docx is not a picture, video or PDF.');
+    expect(mocks.upload).not.toHaveBeenCalled();
   });
 
   it('keeps the editor open with the server error when saving fails', async () => {

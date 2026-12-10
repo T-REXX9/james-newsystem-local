@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useId, useState } from 'react';
 import { ArrowDown, ArrowUp, CheckCircle2, FolderPlus, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import ConfirmModal from './ConfirmModal';
+import { DailyCallQaAttachmentList, DailyCallQaAttachmentPicker, useDailyCallQaAttachmentUploads } from './DailyCallQaAttachments';
 import {
   DAILY_CALL_QA_LIMITS,
+  DailyCallQaAttachment,
   DailyCallQaFolder,
   DailyCallQaMoveDirection,
   DailyCallQaSubject,
@@ -74,27 +76,36 @@ const FolderNameForm: React.FC<FolderNameFormProps> = ({ initialName, submitLabe
   );
 };
 
+type SaveSubject = (question: string, answer: string, attachments: DailyCallQaAttachment[]) => Promise<unknown>;
+
 interface SubjectFormProps {
   initialQuestion: string;
   initialAnswer: string;
+  initialAttachments: DailyCallQaAttachment[];
   submitLabel: string;
-  onSubmit: (question: string, answer: string) => Promise<unknown>;
+  onSubmit: SaveSubject;
   onCancel: () => void;
 }
 
-const SubjectForm: React.FC<SubjectFormProps> = ({ initialQuestion, initialAnswer, submitLabel, onSubmit, onCancel }) => {
+const SubjectForm: React.FC<SubjectFormProps> = ({ initialQuestion, initialAnswer, initialAttachments, submitLabel, onSubmit, onCancel }) => {
   const formId = useId();
   const [question, setQuestion] = useState(initialQuestion);
   const [answer, setAnswer] = useState(initialAnswer);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState('');
+  const uploads = useDailyCallQaAttachmentUploads(initialAttachments);
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (uploads.isUploading) return;
+    if (uploads.hasFailed) {
+      setError('Retry or remove the files that failed to upload.');
+      return;
+    }
     setIsSaving(true);
     setError('');
     try {
-      await onSubmit(question.trim(), answer.trim());
+      await onSubmit(question.trim(), answer.trim(), uploads.attachments);
     } catch (saveError) {
       setError(errorMessage(saveError, 'Unable to save the subject.'));
       setIsSaving(false);
@@ -133,10 +144,20 @@ const SubjectForm: React.FC<SubjectFormProps> = ({ initialQuestion, initialAnswe
         />
         <span id={`${formId}-count`} className="text-xs text-slate-500 dark:text-slate-400">{answer.length}/{DAILY_CALL_QA_LIMITS.answer}</span>
       </div>
+      <DailyCallQaAttachmentPicker
+        items={uploads.items}
+        notice={uploads.notice}
+        disabled={isSaving}
+        onAddFiles={uploads.addFiles}
+        onRemove={uploads.removeItem}
+        onRetry={uploads.retryItem}
+      />
       {error && <p role="alert" className="text-xs font-semibold text-red-700 dark:text-red-300">{error}</p>}
       <div className="flex flex-wrap justify-end gap-2">
         <button type="button" onClick={onCancel} disabled={isSaving} className={secondaryButton}>Cancel</button>
-        <button type="submit" disabled={isSaving || !question.trim() || !answer.trim()} className={primaryButton}>{isSaving ? 'Saving…' : submitLabel}</button>
+        <button type="submit" disabled={isSaving || uploads.isUploading || !question.trim() || !answer.trim()} className={primaryButton}>
+          {isSaving ? 'Saving…' : uploads.isUploading ? 'Uploading…' : submitLabel}
+        </button>
       </div>
     </form>
   );
@@ -151,7 +172,7 @@ interface SubjectCardProps {
   isBusy: boolean;
   onEdit: () => void;
   onCancelEdit: () => void;
-  onSave: (question: string, answer: string) => Promise<unknown>;
+  onSave: SaveSubject;
   onMove: (direction: DailyCallQaMoveDirection) => void;
   onDelete: () => void;
   onMarkRead: () => void;
@@ -163,7 +184,14 @@ const SubjectCard: React.FC<SubjectCardProps> = ({
   if (isEditing) {
     return (
       <li>
-        <SubjectForm initialQuestion={subject.question} initialAnswer={subject.answer} submitLabel="Save changes" onSubmit={onSave} onCancel={onCancelEdit} />
+        <SubjectForm
+          initialQuestion={subject.question}
+          initialAnswer={subject.answer}
+          initialAttachments={subject.attachments}
+          submitLabel="Save changes"
+          onSubmit={onSave}
+          onCancel={onCancelEdit}
+        />
       </li>
     );
   }
@@ -183,6 +211,7 @@ const SubjectCard: React.FC<SubjectCardProps> = ({
         )}
       </div>
       <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-800 dark:text-slate-200">{subject.answer}</p>
+      <DailyCallQaAttachmentList attachments={subject.attachments} />
       <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
         {canEdit ? (
           <>
@@ -460,8 +489,8 @@ const DailyCallQaTrainingView: React.FC<DailyCallQaTrainingViewProps> = ({ canEd
                     isBusy={Boolean(busyKey)}
                     onEdit={() => { setSubjectForm(subject.id); setFolderForm(null); }}
                     onCancelEdit={() => setSubjectForm(null)}
-                    onSave={async (question, answer) => {
-                      replaceSubject(await updateDailyCallQaSubject(subject.id, question, answer));
+                    onSave={async (question, answer, attachments) => {
+                      replaceSubject(await updateDailyCallQaSubject(subject.id, question, answer, attachments));
                       setSubjectForm(null);
                     }}
                     onMove={(direction) => void runAction(`subject-${subject.id}`, async () => { await moveDailyCallQaSubject(subject.id, direction); await refresh(); })}
@@ -475,10 +504,11 @@ const DailyCallQaTrainingView: React.FC<DailyCallQaTrainingViewProps> = ({ canEd
                 <SubjectForm
                   initialQuestion=""
                   initialAnswer=""
+                  initialAttachments={[]}
                   submitLabel="Add question"
                   onCancel={() => setSubjectForm(null)}
-                  onSubmit={async (question, answer) => {
-                    const created = await createDailyCallQaSubject(selectedFolder.id, question, answer);
+                  onSubmit={async (question, answer, attachments) => {
+                    const created = await createDailyCallQaSubject(selectedFolder.id, question, answer, attachments);
                     setFolders((current) => current.map((folder) => (folder.id === created.folderId ? { ...folder, subjects: [...folder.subjects, created] } : folder)));
                     setSubjectForm(null);
                   }}

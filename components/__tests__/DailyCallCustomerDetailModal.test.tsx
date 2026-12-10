@@ -72,8 +72,8 @@ describe('DailyCallCustomerDetailModal', () => {
       id: 10,
       name: 'Pricing',
       subjects: [
-        { id: 1, folderId: 10, question: 'Price is too high', answer: 'Our price includes free delivery.', version: 1, updatedAt: '', updatedByName: '', readAt: '' },
-        { id: 2, folderId: 10, question: 'Can I have a discount?', answer: 'Discounts start at 10 pieces.', version: 1, updatedAt: '', updatedByName: '', readAt: '' },
+        { id: 1, folderId: 10, question: 'Price is too high', answer: 'Our price includes free delivery.', attachments: [], version: 1, updatedAt: '', updatedByName: '', readAt: '' },
+        { id: 2, folderId: 10, question: 'Can I have a discount?', answer: 'Discounts start at 10 pieces.', attachments: [], version: 1, updatedAt: '', updatedByName: '', readAt: '' },
       ],
     }];
     render(<DailyCallCustomerDetailModal isOpen customer={baseCustomer} currentUser={null} onClose={() => {}} qaFolders={qaFolders} />);

@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { MessagesSquare } from 'lucide-react';
 import SearchableSelect, { SearchableSelectOption } from './SearchableSelect';
-import type { DailyCallQaFolder } from '../services/dailyCallQaService';
+import { DailyCallQaAttachmentList } from './DailyCallQaAttachments';
+import type { DailyCallQaAttachment, DailyCallQaFolder } from '../services/dailyCallQaService';
 
 interface DailyCallQaQuickAnswerProps {
   folders: DailyCallQaFolder[];
@@ -13,12 +14,12 @@ const DailyCallQaQuickAnswer: React.FC<DailyCallQaQuickAnswerProps> = ({ folders
 
   const { options, subjectsById } = useMemo(() => {
     const nextOptions: SearchableSelectOption[] = [];
-    const nextSubjects = new Map<string, { folderName: string; question: string; answer: string }>();
+    const nextSubjects = new Map<string, { folderName: string; question: string; answer: string; attachments: DailyCallQaAttachment[] }>();
     for (const folder of folders) {
       for (const subject of folder.subjects) {
         const value = String(subject.id);
         nextOptions.push({ value, label: subject.question, keywords: [folder.name, subject.answer] });
-        nextSubjects.set(value, { folderName: folder.name, question: subject.question, answer: subject.answer });
+        nextSubjects.set(value, { folderName: folder.name, question: subject.question, answer: subject.answer, attachments: subject.attachments ?? [] });
       }
     }
     return { options: nextOptions, subjectsById: nextSubjects };
@@ -51,6 +52,9 @@ const DailyCallQaQuickAnswer: React.FC<DailyCallQaQuickAnswerProps> = ({ folders
           <p className="text-xs font-semibold text-violet-700 dark:text-violet-300">{selected.folderName}</p>
           <p className="mt-0.5 break-words text-sm font-bold text-slate-900 dark:text-white">{selected.question}</p>
           <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-800 dark:text-slate-200">{selected.answer}</p>
+          {selected.attachments.length > 0 && (
+            <div className="mt-2"><DailyCallQaAttachmentList attachments={selected.attachments} /></div>
+          )}
         </div>
       )}
     </section>

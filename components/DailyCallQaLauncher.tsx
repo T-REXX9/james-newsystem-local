@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 
 import { createPortal } from 'react-dom';
 import { MessagesSquare, RefreshCw, X } from 'lucide-react';
 import SearchableSelect from './SearchableSelect';
+import { DailyCallQaAttachmentList } from './DailyCallQaAttachments';
 import { DailyCallQaFolder, fetchDailyCallQaPlaybook } from '../services/dailyCallQaService';
 
 const QA_MODAL_HISTORY_KEY = '__jamesQaModal';
@@ -190,6 +191,9 @@ const DailyCallQaLauncher: React.FC = () => {
                       <li key={subject.id} data-testid={`qa-launcher-subject-${subject.id}`} className="min-w-0 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 dark:border-slate-700 dark:bg-slate-800/50">
                         <p className="break-words text-sm font-bold text-slate-900 dark:text-white">{subject.question}</p>
                         <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-800 dark:text-slate-200">{subject.answer}</p>
+                        {subject.attachments.length > 0 && (
+                          <div className="mt-2"><DailyCallQaAttachmentList attachments={subject.attachments} /></div>
+                        )}
                       </li>
                     ))}
                   </ul>
