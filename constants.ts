@@ -48,6 +48,7 @@ export const DEFAULT_STAFF_ACCESS_RIGHTS = [
   'maintenance-customer-customer-data',
 
   'maintenance-customer-customer-group',
+  'maintenance-customer-payment-terms',
   'maintenance-product-suppliers',
   'maintenance-product-special-price',
   'maintenance-product-category-management',
@@ -355,6 +356,7 @@ export const AVAILABLE_APP_MODULES = [
   { id: 'maintenance-customer-duplicate-customers', label: 'Duplicate Customers' },
 
   { id: 'maintenance-customer-customer-group', label: 'Customer Group' },
+  { id: 'maintenance-customer-payment-terms', label: 'Payment Terms' },
   { id: 'maintenance-customer-vip-thresholds', label: 'VIP Thresholds' },
   { id: 'maintenance-product-suppliers', label: 'Suppliers' },
   { id: 'maintenance-product-special-price', label: 'Special Price' },

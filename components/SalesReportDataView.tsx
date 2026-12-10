@@ -41,6 +41,34 @@ const normalizePaymentTerm = (value: string): string => {
 
 const isCashTerm = (term: string): boolean => /\b(CASH|COD|COP)\b/.test(term) || term === 'AP/TT-PNB';
 const isPdcTerm = (term: string): boolean => /\bP\.?\s*D\.?\s*C\.?\b/i.test(term);
+const isGcashTerm = (term: string): boolean => /\bG\s*CASH\b/.test(term);
+const isLbcTerm = (term: string): boolean => /\bLBC\b/.test(term) && /\b(C[O0]D|COP)\b/.test(term);
+// Payment to TND's PNB account. Older records spell it TT-PNB / AP PNB.
+const isTndPnbTerm = (term: string): boolean => /\bPNB\b/.test(term);
+
+type PaymentTermKind = 'gcash' | 'lbc' | 'pdc' | 'tnd' | 'cash' | 'term';
+const PAYMENT_TERM_GROUPS: Partial<Record<PaymentTermKind, string>> = {
+  gcash: 'GCASH',
+  lbc: 'LBC COD/COP',
+  pdc: 'PDC',
+  tnd: 'TND/PNB',
+  cash: 'CASH SALES',
+};
+const PAYMENT_TERM_KIND_ORDER: Record<PaymentTermKind, number> = { gcash: 0, lbc: 1, pdc: 2, tnd: 3, cash: 4, term: 5 };
+
+const classifyPaymentTerm = (normalizedTerm: string): PaymentTermKind => {
+  if (isPdcTerm(normalizedTerm)) return 'pdc';
+  if (isGcashTerm(normalizedTerm)) return 'gcash';
+  if (isLbcTerm(normalizedTerm)) return 'lbc';
+  if (isTndPnbTerm(normalizedTerm)) return 'tnd';
+  return isCashTerm(normalizedTerm) ? 'cash' : 'term';
+};
+
+// Cash vs. terms for the totals. TND/PNB is cash only when paid in advance (AP) or COD.
+const isCashSale = (kind: PaymentTermKind, normalizedTerm: string): boolean => (
+  kind === 'gcash' || kind === 'lbc' || kind === 'cash'
+  || (kind === 'tnd' && (/^AP\b/.test(normalizedTerm) || /\b(CASH|COD|COP)\b/.test(normalizedTerm)))
+);
 
 const scrollReportToTop = (start: HTMLElement | null): void => {
   let element = start;
@@ -222,41 +250,37 @@ const SalesReportDataView: React.FC<SalesReportDataViewProps> = ({
   }, [activeSalesAgents, agentId, transactions]);
 
   const paymentTerms = useMemo(() => {
-    const groups = new Map<string, { label: string; soAmount: number; drAmount: number; invoiceAmount: number; kind: 'cash' | 'pdc' | 'term' }>();
+    type Amounts = { soAmount: number; drAmount: number; invoiceAmount: number };
+    const emptyAmounts = (): Amounts => ({ soAmount: 0, drAmount: 0, invoiceAmount: 0 });
+    const addAmounts = (target: Amounts, transaction: SalesReportTransaction) => {
+      target.soAmount += transaction.soAmount || 0;
+      target.drAmount += transaction.drAmount || 0;
+      target.invoiceAmount += transaction.invoiceAmount || 0;
+    };
+    const groups = new Map<string, Amounts & { label: string; kind: PaymentTermKind }>();
+    const cashTotal = emptyAmounts();
+    const pdcTotal = emptyAmounts();
+    const termsTotal = emptyAmounts();
+    const total = emptyAmounts();
     for (const transaction of transactions) {
       const rawTerm = transaction.terms.trim();
       const normalizedTerm = normalizePaymentTerm(transaction.terms);
-      const kind = isPdcTerm(normalizedTerm) ? 'pdc' : isCashTerm(normalizedTerm) ? 'cash' : 'term';
-      const key = kind === 'cash'
-        ? '__CASH__'
-        : kind === 'pdc'
-          ? '__PDC__'
-          : rawTerm ? rawTerm.toUpperCase().replace(/\s+/g, ' ') : '__UNSPECIFIED__';
-      const existing = groups.get(key) ?? {
-        label: kind === 'cash' ? 'CASH SALES' : kind === 'pdc' ? 'TERMS PDC' : normalizedTerm,
-        soAmount: 0,
-        drAmount: 0,
-        invoiceAmount: 0,
-        kind,
-      };
-      existing.soAmount += transaction.soAmount || 0;
-      existing.drAmount += transaction.drAmount || 0;
-      existing.invoiceAmount += transaction.invoiceAmount || 0;
+      const kind = classifyPaymentTerm(normalizedTerm);
+      const groupLabel = PAYMENT_TERM_GROUPS[kind];
+      const key = groupLabel
+        ? `__${kind.toUpperCase()}__`
+        : rawTerm ? rawTerm.toUpperCase().replace(/\s+/g, ' ') : '__UNSPECIFIED__';
+      const existing = groups.get(key) ?? { label: groupLabel ?? normalizedTerm, kind, ...emptyAmounts() };
+      addAmounts(existing, transaction);
       groups.set(key, existing);
+      addAmounts(isCashSale(kind, normalizedTerm) ? cashTotal : termsTotal, transaction);
+      if (kind === 'pdc') addAmounts(pdcTotal, transaction);
+      addAmounts(total, transaction);
     }
-    const rows = [...groups.entries()].map(([key, value]) => ({ key, ...value })).sort((left, right) => {
-      const kindOrder = { cash: 0, pdc: 1, term: 2 };
-      return kindOrder[left.kind] - kindOrder[right.kind] || left.label.localeCompare(right.label);
-    });
-    const sum = (items: typeof rows) => items.reduce((total, item) => ({
-      soAmount: total.soAmount + item.soAmount,
-      drAmount: total.drAmount + item.drAmount,
-      invoiceAmount: total.invoiceAmount + item.invoiceAmount,
-    }), { soAmount: 0, drAmount: 0, invoiceAmount: 0 });
-    const cashRows = rows.filter(row => row.kind === 'cash');
-    const pdcRows = rows.filter(row => row.kind === 'pdc');
-    const termsRows = rows.filter(row => row.kind !== 'cash');
-    return { rows, cashTotal: sum(cashRows), pdcTotal: sum(pdcRows), termsTotal: sum(termsRows), total: sum(rows) };
+    const rows = [...groups.entries()].map(([key, value]) => ({ key, ...value })).sort((left, right) => (
+      PAYMENT_TERM_KIND_ORDER[left.kind] - PAYMENT_TERM_KIND_ORDER[right.kind] || left.label.localeCompare(right.label)
+    ));
+    return { rows, cashTotal, pdcTotal, termsTotal, total };
   }, [transactions]);
 
   if (isLoading) {
@@ -389,20 +413,13 @@ const SalesReportDataView: React.FC<SalesReportDataViewProps> = ({
                       <td />
                     </tr>
 
-                    {reportType !== 'today' && (
-                      <tr>
-                        <td colSpan={5} className="px-2 py-3 text-right text-[16px] font-semibold">POSTED SALES TOTAL (DR + INVOICE) --&gt;</td>
-                        <td colSpan={3} className="px-2 py-3 text-center font-semibold">{money.format(reportData?.summary.grandTotal.total || 0)}</td>
-                        <td />
-                      </tr>
-                    )}
                     <tr>
                       <td colSpan={6} />
                       <td colSpan={2} className="border-t border-black" />
                       <td />
                     </tr>
                     <tr>
-                      <td colSpan={5} className="px-2 py-3 text-right text-[16px] font-semibold">GRAND TOTAL (POSTED SALES) --&gt;</td>
+                      <td colSpan={5} className="px-2 py-3 text-right text-[16px] font-semibold">GRAND TOTAL --&gt;</td>
                       <td colSpan={3} className="border-b-4 border-double border-black px-2 py-3 text-center font-semibold">{money.format(reportData?.summary.grandTotal.total || 0)}</td>
                       <td />
                     </tr>

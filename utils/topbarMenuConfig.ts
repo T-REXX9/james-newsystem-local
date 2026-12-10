@@ -16,6 +16,7 @@ import {
   Trash2,
   HardDrive,
   GitCompareArrows,
+  Receipt,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -383,6 +384,12 @@ export const TOPBAR_MENU_CONFIG: TopbarMainMenu[] = [
             label: 'Customer Group',
             route: 'maintenance-customer-customer-group',
             icon: Users,
+          },
+          {
+            id: 'maintenance-customer-payment-terms',
+            label: 'Payment Terms',
+            route: 'maintenance-customer-payment-terms',
+            icon: Receipt,
           },
         ],
       },

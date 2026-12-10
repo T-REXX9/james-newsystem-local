@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Loader2, Eye, EyeOff, Plus, Trash2 } from 'lucide-react';
 import { CustomerStatus, DealStage, Contact, ContactPerson, type CustomerVatType, type UserProfile } from '../types';
@@ -25,6 +25,8 @@ import { getLocalAuthSession } from '../services/localAuthService';
 import { isMasterUserAccount } from '../constants';
 import DuplicateApprovalModal from './DuplicateApprovalModal';
 import { fetchProspectTeamOptions, type ProspectTeamOption } from '../services/teamLocalApiService';
+import { fetchPaymentTerms } from '../services/paymentTermLocalApiService';
+import SearchableSelect from './SearchableSelect';
 
 const TRANSACTION_TYPE_OPTIONS = ['Order Slip', 'Invoice'] as const;
 
@@ -259,6 +261,34 @@ const AddContactModal: React.FC<AddContactModalProps> = ({
   const isCreatingProspect = !isEditMode
     && String(formData.status || '').toLowerCase() === String(CustomerStatus.PROSPECTIVE).toLowerCase();
   const isVatApplicable = isVatApplicableToTransactionType(formData.transactionType);
+  const [paymentTermNames, setPaymentTermNames] = useState<string[]>([]);
+  const [loadingPaymentTerms, setLoadingPaymentTerms] = useState(false);
+  const paymentTermOptions = useMemo(() => {
+    // Keep a customer's existing free-text term selectable even when it is
+    // not (or no longer) in the Payment Terms maintenance list.
+    const currentTerm = String(formData.terms || '').trim();
+    const names = currentTerm && !paymentTermNames.some((name) => name === currentTerm)
+      ? [currentTerm, ...paymentTermNames]
+      : paymentTermNames;
+    return [{ value: '', label: 'No terms' }, ...names.map((name) => ({ value: name, label: name }))];
+  }, [formData.terms, paymentTermNames]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    setLoadingPaymentTerms(true);
+    fetchPaymentTerms()
+      .then((terms) => {
+        if (active) setPaymentTermNames(terms.map((term) => term.name).filter(Boolean));
+      })
+      .catch((error) => console.error('Failed to load payment terms:', error))
+      .finally(() => {
+        if (active) setLoadingPaymentTerms(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -868,7 +898,15 @@ const AddContactModal: React.FC<AddContactModalProps> = ({
                       </div>
                       <div>
                           <label className="label">Terms</label>
-                          <input className="input" value={formData.terms} onChange={e => setFormData({...formData, terms: e.target.value})} />
+                          <SearchableSelect
+                            value={String(formData.terms || '')}
+                            options={paymentTermOptions}
+                            onChange={(terms) => setFormData(prev => ({ ...prev, terms }))}
+                            loading={loadingPaymentTerms}
+                            placeholder="Select terms"
+                            searchPlaceholder="Search terms..."
+                            emptyMessage="No terms found. Add them in Maintenance > Payment Terms."
+                          />
                       </div>
                       <div>
                           <label className="label">Transaction Type</label>

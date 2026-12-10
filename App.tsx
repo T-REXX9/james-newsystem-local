@@ -67,6 +67,7 @@ import Teams from './components/Maintenance/Profile/Teams';
 import Approvers from './components/Maintenance/Profile/Approvers';
 import Staff from './components/Maintenance/Profile/Staff';
 import CustomerGroups from './components/Maintenance/Customer/CustomerGroups';
+import PaymentTerms from './components/Maintenance/Customer/PaymentTerms';
 import { CustomerData } from './components/Maintenance/Customer/CustomerData';
 const DuplicateCustomersView = React.lazy(() => import('./components/Maintenance/Customer/DuplicateCustomersView'));
 import SpecialPrice from './components/Maintenance/Product/SpecialPrice';
@@ -957,6 +958,8 @@ const App: React.FC = () => {
 
       case 'maintenance-customer-customer-group':
         return <CustomerGroups />;
+      case 'maintenance-customer-payment-terms':
+        return <PaymentTerms />;
       case 'maintenance-customer-vip-thresholds':
         return renderComingSoon(getModuleLabel('maintenance-customer-vip-thresholds'));
       case 'maintenance-product-suppliers':
