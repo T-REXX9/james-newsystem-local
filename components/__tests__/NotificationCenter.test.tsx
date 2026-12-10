@@ -350,7 +350,8 @@ describe('NotificationCenter', () => {
     window.removeEventListener('workflow:navigate', navigationHandler);
   });
 
-  it('opens the exact prospect in Customer Data for its unified conversation comment', async () => {
+  // The API stores long entity types cut to 24 characters ("prospect_customer_commen").
+  it.each(['prospect_customer_comment', 'prospect_customer_commen'])('opens the exact prospect in Customer Data for its unified conversation comment (%s)', async (entityType) => {
     fetchNotificationsMock.mockResolvedValue([
       createNotification({
         id: 'prospect-comment-1',
@@ -359,7 +360,7 @@ describe('NotificationCenter', () => {
         title: 'New prospective customer comment',
         action_url: 'home',
         metadata: {
-          entity_type: 'prospect_customer_comment',
+          entity_type: entityType,
           entity_id: 'prospect-42',
           contact_id: 'prospect-42',
           category: 'notification',

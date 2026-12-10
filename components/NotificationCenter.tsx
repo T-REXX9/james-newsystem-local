@@ -11,7 +11,7 @@ import {
 import { useNotifications } from './NotificationProvider';
 import { Notification, NotificationCategory } from '../types';
 import { formatDate as formatSystemDate } from '../utils/formatUtils';
-import { notificationJobTypeLabel } from '../utils/notificationJobTypes';
+import { canonicalNotificationJobType, notificationJobTypeLabel } from '../utils/notificationJobTypes';
 import {
   fetchNotificationJobTypes,
   fetchNotifications as fetchNotificationsApi,
@@ -221,7 +221,8 @@ const NotificationCenter: React.FC = () => {
     lastOpenedNotification.current = { id: notification.id, at: now };
     clearPendingRead();
     const metadata = notification.metadata || {};
-    const entityType = String(metadata.entity_type || '');
+    // Long types are stored cut off ("prospect_customer_commen"); restore before routing.
+    const entityType = metadata.entity_type ? canonicalNotificationJobType(metadata.entity_type) : '';
     const contactId = String(metadata.contact_id || '');
     const tabId = String(notification.action_url || metadata.action_url || '').replace(/^\/+/, '').split(/[?#]/)[0].trim();
     const conversationType = String(metadata.conversation_type || '');
