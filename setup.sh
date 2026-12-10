@@ -979,6 +979,14 @@ preflight_api_boot() {
     return 1
   fi
 
+  # Routes written in bootstrap.php but never registered (e.g. placed inside another
+  # route's handler) boot fine and pass /health, then 404 in production (case 59).
+  if [[ -f "$api_dir/scripts/check-routes-registered.php" ]] \
+    && ! php "$api_dir/scripts/check-routes-registered.php" "$api_dir" >&2; then
+    echo "ERROR: The new API code has routes that never register; production was NOT updated." >&2
+    return 1
+  fi
+
   while (echo >"/dev/tcp/127.0.0.1/$port") >/dev/null 2>&1; do
     port=$((port + 1))
   done
