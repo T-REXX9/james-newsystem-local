@@ -1,4 +1,4 @@
-import { DEFAULT_CUSTOMER_VAT_TYPE, DEFAULT_INVOICE_VAT_TYPE, isVatApplicableToTransactionType } from '../constants/customerVat';
+import { DEFAULT_CUSTOMER_VAT_TYPE, isVatApplicableToTransactionType, resolveInvoiceVatType } from '../constants/customerVat';
 import { normalizePreferredBrand } from '../constants/customerPreferredBrand';
 import { normalizePriceGroup } from '../constants/pricingGroups';
 import { Contact, ContactPerson, ContactTransaction, CustomerStatus, CustomerVatType, DealStage, Product, UserProfile } from '../types';
@@ -288,12 +288,13 @@ const splitName = (fullName: string): { first_name: string; last_name: string } 
 
 const normalizeVatType = (value: unknown, transactionType?: unknown): CustomerVatType => {
   const normalized = String(value || '').trim().toLowerCase();
-  if (normalized === 'exclusive') return 'Exclusive';
-  if (normalized === 'inclusive') return 'Inclusive';
-  if (normalized === 'zero-rated' || normalized === 'zero rated' || normalized === 'zerorated') return 'Zero-Rated';
+  let vatType: CustomerVatType = DEFAULT_CUSTOMER_VAT_TYPE;
+  if (normalized === 'exclusive') vatType = 'Exclusive';
+  else if (normalized === 'inclusive') vatType = 'Inclusive';
+  // Invoice customers are only VAT Inclusive or Exclusive; anything else falls back to Inclusive.
   return isVatApplicableToTransactionType(String(transactionType || ''))
-    ? DEFAULT_INVOICE_VAT_TYPE
-    : DEFAULT_CUSTOMER_VAT_TYPE;
+    ? resolveInvoiceVatType(vatType)
+    : vatType;
 };
 
 const mapApiContactPerson = (row: ApiContactPersonRow, index: number): ContactPerson => {

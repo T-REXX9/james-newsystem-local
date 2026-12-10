@@ -5,11 +5,12 @@ import { CustomerStatus, DealStage, Contact, ContactPerson, type CustomerVatType
 import ValidationSummary from './ValidationSummary';
 import FieldHelp from './FieldHelp';
 import {
-  CUSTOMER_VAT_TYPES,
   DEFAULT_CUSTOMER_VAT_TYPE,
   DEFAULT_INVOICE_VAT_PERCENTAGE,
   DEFAULT_INVOICE_VAT_TYPE,
+  INVOICE_VAT_TYPES,
   isVatApplicableToTransactionType,
+  resolveInvoiceVatType,
   VAT_NOT_APPLICABLE_LABEL,
 } from '../constants/customerVat';
 import { CUSTOMER_PREFERRED_BRANDS, type CustomerPreferredBrand } from '../constants/customerPreferredBrand';
@@ -424,7 +425,9 @@ const AddContactModal: React.FC<AddContactModalProps> = ({
         businessLine: formData.businessLine || '',
         terms: formData.terms || '',
         transactionType: formData.transactionType || '',
-        vatType: formData.vatType || DEFAULT_CUSTOMER_VAT_TYPE,
+        vatType: isVatApplicableToTransactionType(formData.transactionType)
+          ? resolveInvoiceVatType(formData.vatType)
+          : (formData.vatType || DEFAULT_CUSTOMER_VAT_TYPE),
         vatPercentage: formData.vatPercentage || '12',
 
         // Dealership Specifics
@@ -897,8 +900,8 @@ const AddContactModal: React.FC<AddContactModalProps> = ({
                       <div>
                           <label className="label">VAT Type</label>
                           {isVatApplicable ? (
-                            <select className="input" value={formData.vatType} onChange={e => setFormData({...formData, vatType: e.target.value as CustomerVatType})}>
-                                {CUSTOMER_VAT_TYPES.map((vatType) => (
+                            <select className="input" value={resolveInvoiceVatType(formData.vatType)} onChange={e => setFormData({...formData, vatType: e.target.value as CustomerVatType})}>
+                                {INVOICE_VAT_TYPES.map((vatType) => (
                                   <option key={vatType} value={vatType}>{vatType}</option>
                                 ))}
                             </select>

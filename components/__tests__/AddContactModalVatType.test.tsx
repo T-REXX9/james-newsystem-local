@@ -32,9 +32,35 @@ describe('AddContactModal VAT type', () => {
 
     fireEvent.change(transactionTypeSelect(), { target: { value: 'Invoice' } });
 
-    expect(screen.getByDisplayValue('Inclusive')).toBeEnabled();
+    const vatSelect = screen.getByDisplayValue('Inclusive') as HTMLSelectElement;
+    expect(vatSelect).toBeEnabled();
+    expect(Array.from(vatSelect.options).map((option) => option.value)).toEqual(['Inclusive', 'Exclusive']);
     expect(screen.getByDisplayValue('12')).toBeEnabled();
     expect(screen.queryByDisplayValue('Not applicable')).not.toBeInTheDocument();
+  });
+
+  it('shows a legacy Zero-Rated Invoice customer as VAT Inclusive', async () => {
+    const onSubmit = vi.fn();
+    render(
+      <ToastProvider>
+        <AddContactModal
+          isOpen
+          onClose={() => undefined}
+          onSubmit={onSubmit}
+          mode="edit"
+          initialData={{
+            id: 'c-1',
+            company: 'Acme',
+            transactionType: 'Invoice',
+            vatType: 'Zero-Rated',
+            vatPercentage: '12',
+          } as any}
+        />
+      </ToastProvider>
+    );
+
+    expect(screen.getByDisplayValue('Inclusive')).toBeEnabled();
+    expect(screen.queryByDisplayValue('Zero-Rated')).not.toBeInTheDocument();
   });
 
   it('locks VAT again when switched to Order Slip', () => {
