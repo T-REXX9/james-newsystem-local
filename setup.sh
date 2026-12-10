@@ -958,9 +958,64 @@ import_mysql_dump_if_available() {
   fi
 }
 
+# Boot the API source that is about to be deployed on a throwaway port and
+# require /api/v1/health to answer. A bootstrap error (e.g. a route registered
+# outside app_router) passes `php -l` but takes every endpoint down, so this
+# runs BEFORE the live files are replaced: a failure leaves production as it was.
+preflight_api_boot() {
+  local api_dir="$1"
+  local port=18099 log body
+  log="$(mktemp)"
+
+  local bad_syntax=""
+  while IFS= read -r -d '' file; do
+    if ! php -l "$file" >/dev/null 2>&1; then
+      bad_syntax+="  $file"$'\n'
+    fi
+  done < <(find "$api_dir/src" "$api_dir/public" "$api_dir/scripts" -name '*.php' -print0)
+  if [[ -n "$bad_syntax" ]]; then
+    echo "ERROR: API has PHP syntax errors; production was NOT updated:" >&2
+    printf '%s' "$bad_syntax" >&2
+    return 1
+  fi
+
+  while (echo >"/dev/tcp/127.0.0.1/$port") >/dev/null 2>&1; do
+    port=$((port + 1))
+  done
+
+  php -S "127.0.0.1:${port}" -t "$api_dir/public" "$api_dir/public/index.php" >"$log" 2>&1 &
+  local pid=$!
+  local attempt ok=0
+  for attempt in $(seq 1 20); do
+    sleep 0.5
+    body="$(curl -s -m 5 "http://127.0.0.1:${port}/api/v1/health" || true)"
+    if [[ "$body" == *'"ok":true'* ]]; then
+      ok=1
+      break
+    fi
+  done
+  kill "$pid" >/dev/null 2>&1 || true
+  wait "$pid" 2>/dev/null || true
+
+  if [[ "$ok" != "1" ]] || grep -qi "fatal error" "$log"; then
+    echo "ERROR: The new API code does not boot; production was NOT updated." >&2
+    echo "Health response: ${body:-<none>}" >&2
+    grep -i -m 5 "fatal\|error" "$log" >&2 || tail -5 "$log" >&2
+    rm -f "$log"
+    return 1
+  fi
+  rm -f "$log"
+  echo "API preflight passed: new code boots and /api/v1/health is up."
+}
+
 deploy_production_files() {
   local realtime_user
   realtime_user="${SERVICE_USER:-www-data}"
+
+  if ! preflight_api_boot "$API_DIR"; then
+    echo "Fix the API (or check out the last good commit in $API_DIR) and re-run." >&2
+    exit 1
+  fi
 
   # Avoid changing the live dependency tree while the realtime process is
   # importing it. The caller starts it again after the deployment is complete.
