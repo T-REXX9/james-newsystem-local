@@ -9,8 +9,11 @@ const fetchContactCustomerLogsForDailyCallMock = vi.fn(async () => []);
 const fetchContactForDailyCallMock = vi.fn();
 const getLedgerMock = vi.fn();
 
+const markContactIncidentReportsReadMock = vi.fn().mockResolvedValue(0);
+
 vi.mock('../../services/dailyCallMonitoringService', () => ({
   fetchContactCustomerLogsForDailyCall: (...args: unknown[]) => fetchContactCustomerLogsForDailyCallMock(...args),
+  markContactIncidentReportsRead: (...args: unknown[]) => markContactIncidentReportsReadMock(...args),
 }));
 
 vi.mock('../../services/customerDatabaseLocalApiService', () => ({
@@ -197,6 +200,19 @@ describe('DailyCallCustomerDetailExpansion', () => {
     await user.click(screen.getByRole('tab', { name: 'Item Issues' }));
 
     expect(screen.getByText('Item issue tab content')).toBeInTheDocument();
+  });
+
+  it('marks the customer incident reports read only when the Incident Reports tab opens', async () => {
+    markContactIncidentReportsReadMock.mockClear();
+    markContactIncidentReportsReadMock.mockResolvedValue(1);
+    const user = userEvent.setup();
+
+    render(<DailyCallCustomerDetailExpansion customer={customer} currentUser={null} />);
+    expect(markContactIncidentReportsReadMock).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('tab', { name: 'Incident Reports' }));
+    expect(screen.getByText('Incident tab content')).toBeInTheDocument();
+    expect(markContactIncidentReportsReadMock).toHaveBeenCalledWith(customer.id);
   });
 
   it('labels the displayed date as Last Purchase', () => {

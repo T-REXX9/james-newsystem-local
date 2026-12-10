@@ -6,7 +6,7 @@ import DailyCallMasterListView from '../DailyCallMasterListView';
 import { CustomerStarProvider } from '../CustomerStarIndicator';
 import { fetchCustomerIdentifiers } from '../../services/customerIdentifierService';
 import { fetchAllCustomerRequests, requestCustomerUpdate, reviewCustomerRequest } from '../../services/customerWorkflowLocalApiService';
-import { createCustomerLogForDailyCall, fetchCustomersForDailyCall, fetchDailyCallBookmark, fetchDailyCallMasterList, fetchDailyCallSalesColorBreakdown, fetchSalesReportUnreadSummary, invalidateDailyCallMasterListCache, markAllSalesReportConversationsRead, sendSalesReportMessage, setDailyCallBookmark, setDailyCallDoNotContactFlag, setDailyCallDoNotContactFlagsBulk } from '../../services/dailyCallMonitoringService';
+import { createCustomerLogForDailyCall, fetchCustomersForDailyCall, fetchDailyCallBookmark, fetchDailyCallMasterList, fetchDailyCallSalesColorBreakdown, fetchIncidentReportUnreadSummary, fetchSalesReportUnreadSummary, INCIDENT_REPORTS_READ_EVENT, invalidateDailyCallMasterListCache, markAllIncidentReportsRead, markAllSalesReportConversationsRead, sendSalesReportMessage, setDailyCallBookmark, setDailyCallDoNotContactFlag, setDailyCallDoNotContactFlagsBulk } from '../../services/dailyCallMonitoringService';
 import { bulkUpdateContacts, updateContact, fetchSalesAgents, fetchContactById, mapApiCustomerToContact, setCustomerStarred } from '../../services/customerDatabaseLocalApiService';
 import { getVipTierConfig } from '../../services/vipTierSettingsService';
 import type { UserProfile } from '../../types';
@@ -37,6 +37,9 @@ vi.mock('../../services/dailyCallMonitoringService', () => ({
   invalidateDailyCallMasterListCache: vi.fn(),
   fetchSalesReportUnreadSummary: vi.fn().mockResolvedValue({}),
   markAllSalesReportConversationsRead: vi.fn().mockResolvedValue(0),
+  INCIDENT_REPORTS_READ_EVENT: 'incident-reports-read',
+  fetchIncidentReportUnreadSummary: vi.fn().mockResolvedValue({ byContact: {}, totals: { today: 0, week: 0, month: 0, all: 0 } }),
+  markAllIncidentReportsRead: vi.fn().mockResolvedValue(0),
 }));
 
 vi.mock('../../services/customerDatabaseLocalApiService', () => ({
@@ -99,6 +102,7 @@ describe('DailyCallMasterListView', () => {
     window.history.replaceState(historyState, '', window.location.href);
     vi.clearAllMocks();
     vi.mocked(fetchSalesReportUnreadSummary).mockResolvedValue({});
+    vi.mocked(fetchIncidentReportUnreadSummary).mockResolvedValue({ byContact: {}, totals: { today: 0, week: 0, month: 0, all: 0 } });
     vi.mocked(createCustomerLogForDailyCall).mockResolvedValue({
       id: 'status-log-1',
       contact_id: 'customer-1',
@@ -500,6 +504,63 @@ describe('DailyCallMasterListView', () => {
     await waitFor(() => expect(markAllSalesReportConversationsRead).toHaveBeenCalledTimes(1));
     expect(await screen.findByRole('button', { name: 'Unread Call Reports (0)' })).toBeInTheDocument();
     expect(within(screen.getByTestId('category-table-all')).queryByText('Newer Unread Shop')).not.toBeInTheDocument();
+  });
+
+  it('lists unread Incident Reports by period and marks only the selected period read', async () => {
+    const baseRow = {
+      province: 'Manila', city: 'Manila', contactNumber: '0917', assignedTo: 'Joan Jerusalem',
+      lastPurchaseDate: 'Sep 1, 2026', lastPurchaseDateRaw: '2026-09-01', purchaseCount: 1,
+      totalSales: 0, currentMonthSales: 0, averageMonthlySales: 0, averageMonthlySalesMonthCount: 0,
+      recentThreeMonthSales: 0, previousThreeMonthSales: 0, salesTrendPercent: 0, daysSinceLastPurchase: 10,
+      monthsSinceLastPurchase: 0, purchaseAgeGroup: 'recent' as const, listCategory: 'priority' as const,
+    };
+    vi.mocked(fetchDailyCallMasterList).mockResolvedValue({
+      meta: { fromDate: '2025-10-01', toDate: '2026-09-10', count: 3 },
+      items: [
+        { ...baseRow, id: 'no-ir', shopName: 'No Incident Shop' },
+        { ...baseRow, id: 'ir-today', shopName: 'Today Incident Shop' },
+        { ...baseRow, id: 'ir-older', shopName: 'Older Incident Shop' },
+      ],
+    } as never);
+    vi.mocked(fetchIncidentReportUnreadSummary).mockResolvedValue({
+      byContact: {
+        'ir-today': { total: 2, today: 2, week: 2, month: 2, latestAt: '2026-12-10 09:00:00' },
+        'ir-older': { total: 1, today: 0, week: 0, month: 1, latestAt: '2026-12-01 09:00:00' },
+        'not-in-list': { total: 5, today: 5, week: 5, month: 5, latestAt: '2026-12-10 10:00:00' },
+      },
+      totals: { today: 7, week: 7, month: 8, all: 8 },
+    });
+
+    render(<DailyCallMasterListView currentUser={masterUser} />);
+
+    const incidentButton = await screen.findByRole('button', { name: 'Unread Incident Reports (3)' });
+    const user = userEvent.setup();
+    await user.click(incidentButton);
+    expect(incidentButton).toHaveAttribute('aria-pressed', 'true');
+    const table = screen.getByTestId('category-table-all');
+    expect(within(table).queryByText('No Incident Shop')).not.toBeInTheDocument();
+    expect(within(table).getAllByRole('button', { name: /^View details for / }).map((button) => button.textContent))
+      .toEqual(['Today Incident Shop', 'Older Incident Shop']);
+    expect(within(table).getByRole('button', { name: 'Open 2 unread Incident Reports for Today Incident Shop' })).toBeInTheDocument();
+
+    await user.click(within(table).getByRole('button', { name: /^Today/ }));
+    expect(within(table).queryByText('Older Incident Shop')).not.toBeInTheDocument();
+    expect(within(table).getByText('Today Incident Shop')).toBeInTheDocument();
+
+    vi.mocked(markAllIncidentReportsRead).mockResolvedValue(2);
+    vi.mocked(fetchIncidentReportUnreadSummary).mockResolvedValue({
+      byContact: { 'ir-older': { total: 1, today: 0, week: 0, month: 1, latestAt: '2026-12-01 09:00:00' } },
+      totals: { today: 0, week: 0, month: 1, all: 1 },
+    });
+    await user.click(within(table).getByRole('button', { name: 'Mark all read' }));
+    await screen.findByRole('heading', { name: 'Mark Incident Reports as read?' });
+    const markButtons = screen.getAllByRole('button', { name: 'Mark all read' });
+    await user.click(markButtons[markButtons.length - 1]);
+    await waitFor(() => expect(markAllIncidentReportsRead).toHaveBeenCalledWith('today'));
+    expect(await screen.findByRole('button', { name: 'Unread Incident Reports (1)' })).toBeInTheDocument();
+
+    window.dispatchEvent(new CustomEvent(INCIDENT_REPORTS_READ_EVENT, { detail: { contactId: 'ir-older' } }));
+    expect(await screen.findByRole('button', { name: 'Unread Incident Reports (0)' })).toBeInTheDocument();
   });
 
   it('shows the contact person name beside the contact number', async () => {

@@ -1253,6 +1253,84 @@ export const markAllSalesReportConversationsRead = async (): Promise<number> => 
   return Number(payload?.data?.marked ?? payload?.marked ?? 0) || 0;
 };
 
+export type IncidentReportUnreadPeriod = 'today' | 'week' | 'month' | 'all';
+
+export interface IncidentReportUnreadCounts {
+  total: number;
+  today: number;
+  week: number;
+  month: number;
+  latestAt: string;
+}
+
+export interface IncidentReportUnreadSummary {
+  byContact: Record<string, IncidentReportUnreadCounts>;
+  totals: Record<IncidentReportUnreadPeriod, number>;
+}
+
+/** Unread incident reports for the signed-in viewer, per customer and per period (case 192). */
+export const fetchIncidentReportUnreadSummary = async (): Promise<IncidentReportUnreadSummary> => {
+  const params = new URLSearchParams({ main_id: String(resolveMainId()) });
+  const payload = await requestJson(
+    `${API_BASE_URL}/daily-call-monitoring/incident-report-unread-summary?${params.toString()}`
+  );
+  const data = payload?.data || payload || {};
+  const byContact: Record<string, IncidentReportUnreadCounts> = {};
+  Object.entries((data.contacts || {}) as Record<string, any>).forEach(([contactId, value]) => {
+    const total = Number(value?.total) || 0;
+    if (total <= 0) return;
+    byContact[String(contactId)] = {
+      total,
+      today: Number(value?.today) || 0,
+      week: Number(value?.week) || 0,
+      month: Number(value?.month) || 0,
+      latestAt: String(value?.latest_at || ''),
+    };
+  });
+  const totals = data.totals || {};
+  return {
+    byContact,
+    totals: {
+      today: Number(totals.today) || 0,
+      week: Number(totals.week) || 0,
+      month: Number(totals.month) || 0,
+      all: Number(totals.all) || 0,
+    },
+  };
+};
+
+/** Fired on window after a customer's incident reports are marked read (detail: { contactId }). */
+export const INCIDENT_REPORTS_READ_EVENT = 'incident-reports-read';
+
+/** Mark one customer's incident reports as read for the signed-in viewer. */
+export const markContactIncidentReportsRead = async (contactId: string): Promise<number> => {
+  const payload = await requestJson(
+    `${API_BASE_URL}/daily-call-monitoring/customers/${encodeURIComponent(contactId)}/incident-reports/read`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ main_id: resolveMainId() }),
+    }
+  );
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(INCIDENT_REPORTS_READ_EVENT, { detail: { contactId } }));
+  }
+  return Number(payload?.data?.marked ?? payload?.marked ?? 0) || 0;
+};
+
+/** Mark every unread incident report the viewer can see as read, optionally only one period. */
+export const markAllIncidentReportsRead = async (period: IncidentReportUnreadPeriod = 'all'): Promise<number> => {
+  const payload = await requestJson(
+    `${API_BASE_URL}/daily-call-monitoring/incident-reports/read-all`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ main_id: resolveMainId(), period }),
+    }
+  );
+  return Number(payload?.data?.marked ?? payload?.marked ?? 0) || 0;
+};
+
 export const fetchSalesReportDirectoryState = async (
   contactIds: string[]
 ): Promise<{ unreadByContact: Record<string, number>; reportedContactIds: Set<string> }> => {
