@@ -540,6 +540,9 @@ const incidentOptionLabel = (report: SalesReturnIncidentReport): string => [
   report.report_date ? formatDate(report.report_date) : '',
   INCIDENT_ISSUE_LABELS[report.issue_type] || report.issue_type,
   report.part_no || report.item_code,
+  report.orders.length > 0
+    ? `Order ${report.orders.map((order) => (order.date ? `${order.number} (${formatDate(order.date)})` : order.number)).join(', ')}`
+    : 'No order linked',
   report.approval_status === 'approved' ? 'Approved' : 'Pending approval',
 ].filter(Boolean).join(' · ');
 
@@ -551,8 +554,9 @@ export const IncidentReportSelect: React.FC<{
   onChange: (incidentReportId: string) => void;
   disabled?: boolean;
   invalid?: boolean;
+  emptyCustomerHint?: string;
   className?: string;
-}> = ({ customerId, refno = '', documentNumbers = [], value, onChange, disabled = false, invalid = false, className = '' }) => {
+}> = ({ customerId, refno = '', documentNumbers = [], value, onChange, disabled = false, invalid = false, emptyCustomerHint = 'Select a customer first.', className = '' }) => {
   const [reports, setReports] = useState<SalesReturnIncidentReport[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
@@ -590,7 +594,7 @@ export const IncidentReportSelect: React.FC<{
 
   const valueMissing = Boolean(value) && !loading && !loadError && !reports.some((report) => report.id === value);
   let hint = '';
-  if (!customerId) hint = 'Select a customer first.';
+  if (!customerId) hint = emptyCustomerHint;
   else if (loadError) hint = loadError;
   else if (!loading && reports.length === 0) hint = 'No pending incident report for this customer. Report the issue in an incident report first.';
   else if (valueMissing) hint = 'This incident report is no longer available for this customer. Choose another.';
@@ -628,7 +632,6 @@ const CreateModal: React.FC<{
   onCreated: (record: SalesReturnRecord) => void;
   onClose: () => void;
 }> = ({ open, onCreated, onClose }) => {
-  const [referenceMode, setReferenceMode] = useState<'with' | 'none'>('with');
   const [form, setForm] = useState({
     customer_id: '',
     invoice_refno: '',
@@ -643,12 +646,8 @@ const CreateModal: React.FC<{
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [customers, setCustomers] = useState<Contact[]>([]);
-  // Only customers can have a sales return; prospects without sales are hidden (case 182).
-  const customerPickerContacts = useMemo(() => customers.filter(isCustomerContact), [customers]);
   const [sourceDocs, setSourceDocs] = useState<SourceDocument[]>([]);
-  const [selectedCustomer, setSelectedCustomer] = useState<Contact | null>(null);
   const [selectedDoc, setSelectedDoc] = useState<SourceDocument | null>(null);
-  const [pendingContactId, setPendingContactId] = useState<string | null>(null);
 
   const searchSourceDocs = useCallback(async (query: string): Promise<SourceDocument[]> => {
     return salesReturnService.sourceDocuments(query, 50);
@@ -656,10 +655,7 @@ const CreateModal: React.FC<{
 
   useEffect(() => {
     if (open) {
-      setReferenceMode('with');
-      setSelectedCustomer(null);
       setSelectedDoc(null);
-      setPendingContactId(null);
       setError('');
       setForm({
         customer_id: '',
@@ -677,18 +673,8 @@ const CreateModal: React.FC<{
     }
   }, [open]);
 
-  // Resolve pending customer match once customers list is loaded
-  useEffect(() => {
-    if (pendingContactId && customers.length > 0) {
-      const matched = customers.find((c) => c.id === pendingContactId);
-      if (matched) {
-        setSelectedCustomer(matched);
-        setForm((f) => ({ ...f, customer_id: matched.id, incident_report_id: f.customer_id === matched.id ? f.incident_report_id : '' }));
-      }
-      setPendingContactId(null);
-    }
-  }, [pendingContactId, customers]);
-
+  // Case 189: step 1 is the order ref #. It sets the customer, so the
+  // incident report # (step 2) always belongs to the order's customer.
   const handleDocSelect = (doc: SourceDocument) => {
     setSelectedDoc(doc);
     setForm((f) => ({
@@ -697,33 +683,22 @@ const CreateModal: React.FC<{
       invoice_no: doc.doc_no,
       type: doc.type,
       salesman: doc.sales_person || f.salesman,
+      customer_id: doc.contact_id,
+      incident_report_id: f.customer_id === doc.contact_id ? f.incident_report_id : '',
     }));
-    // Auto-populate customer from the document's contact_id
-    if (doc.contact_id) {
-      const matched = customers.find((c) => c.id === doc.contact_id);
-      if (matched) {
-        setSelectedCustomer(matched);
-        setForm((f) => ({ ...f, customer_id: matched.id, incident_report_id: f.customer_id === matched.id ? f.incident_report_id : '' }));
-      } else {
-        setPendingContactId(doc.contact_id);
-      }
-    }
   };
 
-  const handleReferenceMode = (mode: 'with' | 'none') => {
-    setReferenceMode(mode);
-    setSelectedDoc(null);
-    setPendingContactId(null);
-    setForm((current) => ({
-      ...current,
-      invoice_refno: '',
-      type: mode === 'none' ? '' : 'Invoice',
-    }));
-  };
+  const orderCustomerName = selectedDoc
+    ? customers.find((contact) => contact.id === selectedDoc.contact_id)?.company || selectedDoc.customer_name || 'Unknown Customer'
+    : '';
 
   const handleCreate = async () => {
+    if (!form.invoice_refno) {
+      setError('Select the order ref # (DR/Invoice) first. A sales return cannot be accepted without an order ref #.');
+      return;
+    }
     if (!form.customer_id) {
-      setError('Select a customer to determine tax type.');
+      setError('The selected order ref # has no customer.');
       return;
     }
     if (!form.incident_report_id) {
@@ -771,19 +746,8 @@ const CreateModal: React.FC<{
         )}
 
         <div className="grid grid-cols-1 gap-3 text-sm">
-          <div className="flex items-center gap-5">
-            <span className="text-slate-600 dark:text-slate-300">Reference</span>
-            <label className="inline-flex items-center gap-2">
-              <input type="radio" checked={referenceMode === 'with'} onChange={() => handleReferenceMode('with')} />
-              With Reference
-            </label>
-            <label className="inline-flex items-center gap-2">
-              <input type="radio" checked={referenceMode === 'none'} onChange={() => handleReferenceMode('none')} />
-              No Reference
-            </label>
-          </div>
-          {referenceMode === 'with' && <div className="block">
-            <span className="text-slate-600 dark:text-slate-300 text-sm">DR/Invoice</span>
+          <div className="block">
+            <span className="text-slate-600 dark:text-slate-300 text-sm">Order Ref # (DR/Invoice) <span className="text-red-500">*</span></span>
             <SourceDocAutocomplete
               documents={sourceDocs}
               customers={customers}
@@ -793,21 +757,22 @@ const CreateModal: React.FC<{
               placeholder="Search invoice or OR number..."
               inputClassName="border-slate-300 dark:border-slate-600"
             />
-            <p className="text-[10px] text-slate-400 mt-0.5">Selecting a document auto-fills customer, type, and sales agent.</p>
-          </div>}
-          <div className="block">
-            <span className="text-slate-600 dark:text-slate-300 text-sm">Customer</span>
-            <CustomerAutocomplete
-              contacts={customerPickerContacts}
-              selectedCustomer={selectedCustomer}
-              onSelect={(customer) => {
-                setSelectedCustomer(customer);
-                setForm((f) => ({ ...f, customer_id: customer.id, incident_report_id: f.customer_id === customer.id ? f.incident_report_id : '' }));
-              }}
-              placeholder="Search customer..."
-              inputClassName="border-slate-300 dark:border-slate-600"
-            />
+            <p className="text-[10px] text-slate-400 mt-0.5">
+              {selectedDoc
+                ? `${selectedDoc.type} ${selectedDoc.doc_no} · Order date: ${formatDate(selectedDoc.sales_date)}`
+                : 'Step 1: choose the order. It fills in the customer, type, and sales agent.'}
+            </p>
           </div>
+          <label className="block">
+            <span className="text-slate-600 dark:text-slate-300">Customer</span>
+            <input
+              aria-label="Customer"
+              readOnly
+              value={orderCustomerName}
+              placeholder="Filled from the order ref #"
+              className="w-full mt-1 px-3 py-2 rounded-md border border-slate-300 dark:border-slate-600 bg-slate-100 dark:bg-slate-700"
+            />
+          </label>
           <div className="block">
             <span className="text-slate-600 dark:text-slate-300 text-sm">Incident Report # <span className="text-red-500">*</span></span>
             <IncidentReportSelect
@@ -815,6 +780,7 @@ const CreateModal: React.FC<{
               documentNumbers={[form.invoice_no, form.invoice_refno]}
               value={form.incident_report_id}
               onChange={(incidentReportId) => setForm((f) => ({ ...f, incident_report_id: incidentReportId }))}
+              emptyCustomerHint="Step 2: choose the order ref # first."
               className="mt-1 h-[38px] text-sm"
             />
           </div>
@@ -1379,7 +1345,7 @@ const SalesReturnPage: React.FC<SalesReturnPageProps> = ({ initialMonth, initial
               <>
                 <div className="mx-auto grid max-w-[1000px] grid-cols-[90px_1fr_80px_170px_100px_190px] items-center gap-x-3 gap-y-4">
                   <label className="text-right font-['Oswald'] text-[16px] text-[#263f52]">Type:</label>
-                  {isPending && canEdit ? <select aria-label="Type" value={headerDraft.type ?? ''} onChange={(e) => { updateHeaderDraft('type', e.target.value); if (!e.target.value) updateHeaderDraft('invoice_refno', ''); }} className="h-[34px] rounded border px-2"><option value="">No Reference</option><option value="Invoice">Invoice</option><option value="OR">OR</option></select> : <span>{isNoReference ? 'No Reference' : 'With Reference'}</span>}
+                  {isPending && canEdit ? <select aria-label="Type" value={headerDraft.type ?? ''} onChange={(e) => updateHeaderDraft('type', e.target.value)} className="h-[34px] rounded border px-2">{!headerDraft.type && <option value="" disabled>No Reference</option>}<option value="Invoice">Invoice</option><option value="OR">OR</option></select> : <span>{isNoReference ? 'No Reference' : 'With Reference'}</span>}
                   <label className="text-right font-['Oswald'] text-[16px] text-[#263f52]">Date :</label>
                   {canMutateDocDate ? (
                     <div className="flex items-center gap-2">

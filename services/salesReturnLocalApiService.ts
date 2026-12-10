@@ -47,6 +47,8 @@ export interface SalesReturnIncidentReport {
   item_code: string;
   item_description: string;
   transaction_numbers: string[];
+  /** Orders the incident report was filed against, with their dates. */
+  orders: Array<{ number: string; date: string }>;
 }
 
 export interface SalesReturnItem {
@@ -195,6 +197,9 @@ const mapIncidentReport = (row: any): SalesReturnIncidentReport => ({
   item_code: String(row?.item_code || ''),
   item_description: String(row?.item_description || ''),
   transaction_numbers: Array.isArray(row?.transaction_numbers) ? row.transaction_numbers.map(String) : [],
+  orders: Array.isArray(row?.orders)
+    ? row.orders.map((order: any) => ({ number: String(order?.number || ''), date: String(order?.date || '') }))
+    : [],
 });
 
 const mapItem = (row: any): SalesReturnItem => ({
