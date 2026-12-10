@@ -45,18 +45,6 @@ type InquiryRow = {
   remark: string;
   no_sale_reason: string;
   no_sale_reason_note: string;
-  purchase_status?: PurchaseStatus | '';
-  bought_later_doc_type?: string;
-  bought_later_doc_no?: string;
-  bought_later_date?: string;
-};
-
-type PurchaseStatus = 'never_bought' | 'bought_later';
-type PurchaseFilter = 'all' | PurchaseStatus;
-
-const PURCHASE_STATUS_LABEL: Record<PurchaseStatus, string> = {
-  never_bought: 'Never bought',
-  bought_later: 'Bought later',
 };
 
 type DemandSummaryRow = {
@@ -85,7 +73,6 @@ const SalesDevelopmentReportDataView: React.FC<SalesDevelopmentReportDataViewPro
   const [inquirySearch, setInquirySearch] = useState('');
   const [summarySearch, setSummarySearch] = useState('');
   const [inquirySort, setInquirySort] = useState<SortKey>('amount');
-  const [purchaseFilter, setPurchaseFilter] = useState<PurchaseFilter>('all');
   const [summarySort, setSummarySort] = useState<SortKey>('value');
   const [activeTab, setActiveTab] = useState<'inquiry' | 'demand'>('inquiry');
 
@@ -173,23 +160,11 @@ const SalesDevelopmentReportDataView: React.FC<SalesDevelopmentReportDataViewPro
     })[0];
   }, [demandSummary]);
 
-  const purchaseCounts = useMemo(() => {
-    let neverBought = 0;
-    let boughtLater = 0;
-    for (const item of inquiries) {
-      if (item.purchase_status === 'never_bought') neverBought += 1;
-      else if (item.purchase_status === 'bought_later') boughtLater += 1;
-    }
-    return { all: inquiries.length, never_bought: neverBought, bought_later: boughtLater };
-  }, [inquiries]);
-
   const filteredInquiries = useMemo(() => {
     const term = inquirySearch.trim().toLowerCase();
-    const byPurchase =
-      purchaseFilter === 'all' ? inquiries : inquiries.filter((item) => item.purchase_status === purchaseFilter);
     const scoped = !term
-      ? byPurchase
-      : byPurchase.filter((item) =>
+      ? inquiries
+      : inquiries.filter((item) =>
           [
             item.inquiry_no,
             item.customer_company,
@@ -198,7 +173,6 @@ const SalesDevelopmentReportDataView: React.FC<SalesDevelopmentReportDataViewPro
             item.item_code,
             item.description,
             formatNoSaleReason(item.no_sale_reason, item.no_sale_reason_note),
-            item.bought_later_doc_no,
           ]
             .join(' ')
             .toLowerCase()
@@ -216,7 +190,7 @@ const SalesDevelopmentReportDataView: React.FC<SalesDevelopmentReportDataViewPro
           return b.amount - a.amount;
       }
     });
-  }, [inquiries, inquirySearch, inquirySort, purchaseFilter]);
+  }, [inquiries, inquirySearch, inquirySort]);
 
   const filteredDemandSummary = useMemo(() => {
     const term = summarySearch.trim().toLowerCase();
@@ -390,16 +364,6 @@ const SalesDevelopmentReportDataView: React.FC<SalesDevelopmentReportDataViewPro
             </div>
             <div className="flex flex-wrap gap-2">
               <SortToggle
-                ariaLabel="Filter by purchase status"
-                value={purchaseFilter}
-                options={[
-                  { key: 'all', label: `All (${purchaseCounts.all})` },
-                  { key: 'never_bought', label: `Never bought (${purchaseCounts.never_bought})` },
-                  { key: 'bought_later', label: `Bought later (${purchaseCounts.bought_later})` },
-                ]}
-                onChange={(value) => setPurchaseFilter(value as PurchaseFilter)}
-              />
-              <SortToggle
                 value={inquirySort}
                 options={[
                   { key: 'amount', label: 'Highest value' },
@@ -413,7 +377,7 @@ const SalesDevelopmentReportDataView: React.FC<SalesDevelopmentReportDataViewPro
         </div>
 
         <div className="flex-1 overflow-auto min-h-0">
-          <table className="w-full min-w-[1120px]">
+          <table className="w-full min-w-[980px]">
             <thead className="sticky top-0 z-10 border-b border-slate-200/80 bg-slate-50/95 backdrop-blur-sm dark:border-slate-700/80 dark:bg-slate-800/95">
               <tr>
                 <th className="px-6 py-3 text-left text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">Inquiry</th>
@@ -424,14 +388,13 @@ const SalesDevelopmentReportDataView: React.FC<SalesDevelopmentReportDataViewPro
                 <th className="px-6 py-3 text-right text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">Qty</th>
                 <th className="px-6 py-3 text-right text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">Amount</th>
                 <th className="px-6 py-3 text-left text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">Reason</th>
-                <th className="px-6 py-3 text-left text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">Purchase</th>
                 <th className="px-6 py-3 text-center text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200/60 dark:divide-slate-700/60">
               {filteredInquiries.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="px-6 py-10 text-center text-slate-500 dark:text-slate-400">
+                  <td colSpan={9} className="px-6 py-10 text-center text-slate-500 dark:text-slate-400">
                     No inquiries matched the current search and filters.
                   </td>
                 </tr>
@@ -484,9 +447,6 @@ const SalesDevelopmentReportDataView: React.FC<SalesDevelopmentReportDataViewPro
                     </td>
                     <td className="min-w-[140px] max-w-[220px] px-4 sm:px-6 py-2 align-top text-sm text-slate-700 [overflow-wrap:anywhere] dark:text-slate-300">
                       {formatNoSaleReason(inquiry.no_sale_reason, inquiry.no_sale_reason_note) || <span className="text-slate-400 dark:text-slate-500">—</span>}
-                    </td>
-                    <td className="min-w-[160px] px-4 sm:px-6 py-2 align-top">
-                      <PurchaseStatusCell inquiry={inquiry} formatDate={formatDate} />
                     </td>
                     <td className="px-4 sm:px-6 py-2 text-center align-top">
                       <ModuleRecordLink
@@ -670,37 +630,6 @@ const SearchField: React.FC<{
     />
   </label>
 );
-
-const PurchaseStatusCell: React.FC<{
-  inquiry: InquiryRow;
-  formatDate: (dateString: string) => string;
-}> = ({ inquiry, formatDate }) => {
-  if (inquiry.purchase_status === 'bought_later') {
-    return (
-      <div className="flex flex-col gap-1">
-        <span className="inline-flex w-fit flex-shrink-0 whitespace-nowrap rounded-full bg-emerald-50 px-2 py-1 text-xs font-bold text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">
-          {PURCHASE_STATUS_LABEL.bought_later}
-        </span>
-        <span className="whitespace-nowrap text-xs font-medium text-slate-600 dark:text-slate-300">
-          {[inquiry.bought_later_doc_type, inquiry.bought_later_doc_no].filter(Boolean).join(' ')}
-        </span>
-        {inquiry.bought_later_date ? (
-          <span className="text-xs text-slate-500 dark:text-slate-400">{formatDate(inquiry.bought_later_date)}</span>
-        ) : null}
-      </div>
-    );
-  }
-
-  if (inquiry.purchase_status === 'never_bought') {
-    return (
-      <span className="inline-flex w-fit whitespace-nowrap rounded-full bg-rose-50 px-2 py-1 text-xs font-bold text-rose-700 dark:bg-rose-900/30 dark:text-rose-300">
-        {PURCHASE_STATUS_LABEL.never_bought}
-      </span>
-    );
-  }
-
-  return <span className="text-sm text-slate-400 dark:text-slate-500">—</span>;
-};
 
 const SortToggle: React.FC<{
   value: string;

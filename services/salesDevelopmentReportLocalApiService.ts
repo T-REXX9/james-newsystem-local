@@ -70,14 +70,6 @@ export const getSalesDevelopmentReportDataLocal = async (
       remark: String(row?.remark || ''),
       no_sale_reason: String(row?.no_sale_reason || ''),
       no_sale_reason_note: String(row?.no_sale_reason_note || ''),
-      // Case 184: whether the customer bought this item later on another invoice/order slip.
-      purchase_status:
-        row?.purchase_status === 'bought_later' || row?.purchase_status === 'never_bought'
-          ? row.purchase_status
-          : '',
-      bought_later_doc_type: String(row?.bought_later_doc_type || ''),
-      bought_later_doc_no: String(row?.bought_later_doc_no || ''),
-      bought_later_date: String(row?.bought_later_date || ''),
     }));
   } catch (err) {
     console.error('Error fetching sales development report data (local API):', err);
