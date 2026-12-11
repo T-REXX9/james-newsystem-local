@@ -138,6 +138,7 @@ describe('useStaffActivityTracking', () => {
     mocks.getLocalAuthSession.mockReturnValue({ token: 'tok' });
     rerender({ tab: 'home', user: 'u1' });
     expect(callsTo('/page-visits')).toHaveLength(1);
+    mocks.getLocalAuthSession.mockReturnValue(null);
     rerender({ tab: 'home', user: undefined });
     mocks.getLocalAuthSession.mockReturnValue({ token: 'tok2' });
     rerender({ tab: 'home', user: 'u2' });
