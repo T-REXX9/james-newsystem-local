@@ -88,6 +88,7 @@ import { ToastProvider } from './components/ToastProvider';
 import { NotificationProvider } from './components/NotificationProvider';
 import { CustomerStarProvider } from './components/CustomerStarIndicator';
 import CustomLoadingSpinner from './components/CustomLoadingSpinner';
+import { useStaffActivityTracking } from './hooks/useStaffActivityTracking';
 import { AVAILABLE_APP_MODULES, hasActionPermission, isCompanyOwnerRole, isMasterOnlyDashboardRoute, isMasterOnlyRoute, isMasterUserAccount, isMasterUserType, MODULE_ID_ALIASES, ROLE_NAMES } from './constants';
 import { hasBinaryModulePageAccess, getAccessPageLabel } from './utils/accessModules';
 import {
@@ -208,6 +209,7 @@ const App: React.FC = () => {
   const [appLoading, setAppLoading] = useState(true);
 
   const [activeTab, setActiveTab] = useState(initialRouteState.tab);
+  useStaffActivityTracking(activeTab);
   const [pageFontScale, setPageFontScale] = useState(getStoredPageFontScale);
   const [moduleContext, setModuleContext] = useState<Record<string, Record<string, string>>>(
     initialRouteState.payload ? { [initialRouteState.tab]: initialRouteState.payload } : {}
