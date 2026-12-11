@@ -49,6 +49,8 @@ interface DailyCallCustomerDetailExpansionProps {
   currentUser: UserProfile | null;
   initialTab?: DetailTabId;
   initialActivityRef?: string;
+  /** Deep link: item to bring into view on the opened tab (e.g. an incident report). */
+  initialFocusId?: string;
   viewOnlyDoNotContact?: boolean;
   vipConfig?: VipTierConfig;
 }
@@ -118,6 +120,7 @@ const DailyCallCustomerDetailExpansion: React.FC<DailyCallCustomerDetailExpansio
   currentUser,
   initialTab = 'overview',
   initialActivityRef,
+  initialFocusId,
   viewOnlyDoNotContact = false,
   vipConfig = DEFAULT_VIP_TIER_CONFIG,
 }) => {
@@ -310,7 +313,7 @@ const DailyCallCustomerDetailExpansion: React.FC<DailyCallCustomerDetailExpansio
       return <SalesReportTab contactId={customer.id} customerName={customer.shopName} currentUserId={currentUser?.id} />;
     }
     if (activeTab === 'item-issues') return <ItemIssueReportTab contactId={customer.id} />;
-    if (activeTab === 'incident') return <IncidentReportTab contactId={customer.id} currentUser={currentUser} />;
+    if (activeTab === 'incident') return <IncidentReportTab contactId={customer.id} currentUser={currentUser} initialFocusId={initialFocusId} />;
     if (activeTab === 'requests') return <CustomerRequestsTab
       contactId={customer.id}
       contact={customerProfileState?.customerId === customer.id ? customerProfileState.contact : null}
@@ -341,7 +344,7 @@ const DailyCallCustomerDetailExpansion: React.FC<DailyCallCustomerDetailExpansio
       );
     }
     return null;
-  }, [activeTab, activities, currentUser, customer, customerProfileState, initialActivityRef, overview, readOnly]);
+  }, [activeTab, activities, currentUser, customer, customerProfileState, initialActivityRef, initialFocusId, overview, readOnly]);
 
   return (
     <section className="overflow-hidden rounded-xl border border-slate-200 bg-white text-slate-900 shadow-sm">

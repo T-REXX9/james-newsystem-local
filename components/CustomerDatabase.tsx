@@ -21,7 +21,7 @@ import HighLevelDeleteModal from './HighLevelDeleteModal';
 import { requestCustomerUpdate } from '../services/customerWorkflowLocalApiService';
 
 import { shouldSuppressAuthError } from '../services/localApiAuth';
-const CustomerDatabase: React.FC<{ initialStatus?: string; initialContactId?: string; initialApprovalRequestId?: string; initialConversationType?: string; initialActivityRef?: string }> = ({ initialStatus = 'All', initialContactId, initialApprovalRequestId, initialConversationType, initialActivityRef }) => {
+const CustomerDatabase: React.FC<{ initialStatus?: string; initialContactId?: string; initialApprovalRequestId?: string; initialConversationType?: string; initialActivityRef?: string; initialDetailTab?: string }> = ({ initialStatus = 'All', initialContactId, initialApprovalRequestId, initialConversationType, initialActivityRef, initialDetailTab }) => {
     const { addToast } = useToast();
     // Data Fetching
     const { data: customers, setData: setCustomers, refetch: reload, isLoading: isContactsLoading } = useRealtimeList<Contact>({
@@ -527,6 +527,7 @@ const CustomerDatabase: React.FC<{ initialStatus?: string; initialContactId?: st
             initialData={customers.find(c => c.id === selectedCustomerId)}
             initialConversationType={initialConversationType}
             initialActivityRef={initialActivityRef}
+            initialDetailTab={selectedCustomerId === initialContactId ? initialDetailTab : undefined}
             onClose={() => setSelectedCustomerId(null)}
             onUpdate={handleUpdateContact}
             onEditContact={canEdit ? handleEditCustomer : undefined}

@@ -355,6 +355,11 @@ const purchaseHighlight = (row: DailyCallMasterCustomerRow) => {
   return { color: 'white' as const, row: 'bg-white hover:bg-slate-50', muted: 'text-slate-500', label: 'No purchase for 3+ months' };
 };
 
+/** Linked customers open on the requested tab; a message link (activityRef) means the Call Report. */
+const LINKABLE_DETAIL_TABS: readonly DetailTabId[] = ['overview', 'sales-report', 'sales', 'item-issues', 'incident', 'requests'];
+const linkedDetailTab = (tab?: string, activityRef?: string): DetailTabId =>
+  LINKABLE_DETAIL_TABS.find((candidate) => candidate === tab) ?? (activityRef || !tab ? 'sales-report' : 'overview');
+
 const masterRowFallback = (row: DailyCallMasterCustomerRow): DailyCallCustomerRow => ({
   id: row.id,
   source: 'Master List',
@@ -470,9 +475,12 @@ interface DailyCallMasterListViewProps {
   currentUser?: UserProfile | null;
   initialContactId?: string;
   initialActivityRef?: string;
+  /** Deep link: which customer tab to open and the item (e.g. incident report) to bring into view. */
+  initialDetailTab?: string;
+  initialFocusId?: string;
 }
 
-const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ currentUser, initialContactId, initialActivityRef }) => {
+const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ currentUser, initialContactId, initialActivityRef, initialDetailTab, initialFocusId }) => {
   const { addToast } = useToast();
   const { notes: listNotes, saveNote: saveListNote } = useDailyCallListNotes();
   const [callScripts, setCallScripts] = useState<Record<string, DailyCallScript>>({});
@@ -1003,7 +1011,7 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
   }, []);
 
   const linkedCustomer = initialContactId ? rows.find(row => row.id === initialContactId) : undefined;
-  const linkedDetailKey = linkedCustomer ? JSON.stringify([linkedCustomer.id, initialActivityRef]) : undefined;
+  const linkedDetailKey = linkedCustomer ? JSON.stringify([linkedCustomer.id, initialActivityRef, initialDetailTab, initialFocusId]) : undefined;
   const [dismissedLinkedDetail, setDismissedLinkedDetail] = useState<string>();
   useEffect(() => {
     setDismissedLinkedDetail(undefined);
@@ -3334,8 +3342,9 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
         currentUser={currentUser || null}
         callScript={detailCallScript}
         qaFolders={qaFolders}
-        initialTab={activeLinkedCustomer ? 'sales-report' : detailInitialTab}
+        initialTab={activeLinkedCustomer ? linkedDetailTab(initialDetailTab, initialActivityRef) : detailInitialTab}
         initialActivityRef={activeLinkedCustomer ? initialActivityRef : undefined}
+        initialFocusId={activeLinkedCustomer ? initialFocusId : undefined}
         viewOnlyDoNotContact={activeLinkedCustomer
           ? isBlockedDailyCallMasterRow(activeLinkedCustomer) || Boolean(activeLinkedCustomer.dataIntegrityException)
           : detailViewOnly}

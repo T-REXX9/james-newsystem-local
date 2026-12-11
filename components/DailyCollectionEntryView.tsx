@@ -27,6 +27,7 @@ import { canBackdatePosting, canPerformAction } from '../utils/actionPermissions
 import { canMutateDocumentDateField, localTodayYmd, validateDocumentDateWrite } from '../utils/backdatedPosting';
 
 import { shouldSuppressAuthError } from '../services/localApiAuth';
+import { focusWhenReady } from '../utils/focusTarget';
 const COLLECTION_TAB_ID = 'accounting-transactions-daily-collection-entry';
 
 const peso = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' });
@@ -77,10 +78,18 @@ const getStatusBadgeClasses = (status?: string): string => {
 const INPUT_CLASS = 'w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 focus:border-brand-blue focus:outline-none focus:ring-2 focus:ring-brand-blue/20 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200';
 const SELECT_CLASS = 'rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 focus:border-brand-blue focus:outline-none focus:ring-2 focus:ring-brand-blue/20 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200';
 
-const DailyCollectionEntryView: React.FC<{ initialCollectionRefNo?: string }> = ({ initialCollectionRefNo }) => {
+const DailyCollectionEntryView: React.FC<{
+  initialCollectionRefNo?: string;
+  /** Deep link (Staff Activity): payment line (lid) to bring into view once the report loads. */
+  initialFocusId?: string;
+}> = ({ initialCollectionRefNo, initialFocusId }) => {
   const [permissionRevision, setPermissionRevision] = useState(0);
   const [headers, setHeaders] = useState<DailyCollectionHeader[]>([]);
   const [selectedRefno, setSelectedRefno] = useState<string>(initialCollectionRefNo || '');
+  // A new deep link while the page is open switches to the linked report.
+  useEffect(() => {
+    if (initialCollectionRefNo) setSelectedRefno(initialCollectionRefNo);
+  }, [initialCollectionRefNo]);
   const [selectedHeader, setSelectedHeader] = useState<DailyCollectionHeader | null>(null);
   const [editingHeader, setEditingHeader] = useState(false);
   const [headerDraft, setHeaderDraft] = useState({ collectionNo: '', date: '' });
@@ -390,6 +399,17 @@ const DailyCollectionEntryView: React.FC<{ initialCollectionRefNo?: string }> = 
       setSavingBookmark(false);
     }
   };
+
+  // Deep link: once the linked report's lines load, bring the linked payment line into view.
+  const focusedLineRef = useRef('');
+  useEffect(() => {
+    const lineId = Number(initialFocusId);
+    if (!initialFocusId || !Number.isFinite(lineId) || detailLoading || selectedRefno !== initialCollectionRefNo) return undefined;
+    if (focusedLineRef.current === `${selectedRefno}:${initialFocusId}`) return undefined;
+    if (!items.some((item) => item.lid === lineId)) return undefined;
+    focusedLineRef.current = `${selectedRefno}:${initialFocusId}`;
+    return focusWhenReady(() => itemRowRefs.current.get(lineId));
+  }, [detailLoading, initialCollectionRefNo, initialFocusId, items, selectedRefno]);
 
   const scrollToBookmark = () => {
     if (!bookmarkedItemId) return;

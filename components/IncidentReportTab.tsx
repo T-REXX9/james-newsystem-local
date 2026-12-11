@@ -9,12 +9,15 @@ import { canPerformAction } from '../utils/actionPermissions';
 
 import { shouldSuppressAuthError } from '../services/localApiAuth';
 import { formatDate as formatSystemDate } from '../utils/formatUtils';
+import { focusSelector, focusWhenReady } from '../utils/focusTarget';
 interface IncidentReportTabProps {
   contactId: string;
   currentUser?: UserProfile | null;
+  /** Deep link (Staff Activity): the report to bring into view once the list loads. */
+  initialFocusId?: string;
 }
 
-const IncidentReportTab: React.FC<IncidentReportTabProps> = ({ contactId, currentUser }) => {
+const IncidentReportTab: React.FC<IncidentReportTabProps> = ({ contactId, currentUser, initialFocusId }) => {
   const [reports, setReports] = useState<IncidentReport[]>([]);
   const [loading, setLoading] = useState(true);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -31,6 +34,12 @@ const IncidentReportTab: React.FC<IncidentReportTabProps> = ({ contactId, curren
 
   const canReview = isMasterUserAccount(currentUser);
   const canEditMessage = canPerformAction('can_add');
+
+  const focusReady = !loading && reports.length > 0;
+  useEffect(() => {
+    if (!initialFocusId || !focusReady) return undefined;
+    return focusWhenReady(() => document.querySelector(focusSelector(initialFocusId)));
+  }, [focusReady, initialFocusId]);
 
   /** Order ref #s (DR / Invoice etc.) the report was filed against, shown beside the IR #. */
   const getOrderRefNumbers = (report: IncidentReport): string[] => Array.from(new Set(
@@ -203,7 +212,7 @@ const IncidentReportTab: React.FC<IncidentReportTabProps> = ({ contactId, curren
         const isEditingMessage = editingId === report.id;
         const showEditMessage = canEditMessage && report.record_source !== 'customer_log' && report.message_editable === true;
         return (
-        <div key={report.id} className="bg-white dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700 p-4">
+        <div key={report.id} data-focus-id={report.id} className="bg-white dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700 p-4 transition-shadow">
           <div className="flex items-start justify-between mb-3">
             <div className="flex-1">
               <div className="flex flex-wrap items-center gap-2 mb-2">

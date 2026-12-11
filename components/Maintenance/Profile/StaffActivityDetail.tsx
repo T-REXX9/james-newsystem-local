@@ -182,7 +182,7 @@ const TimelineRow: React.FC<{ event: StaffActivityEvent }> = ({ event }) => {
           <TimeCell at={event.at} />
           <Phone className={`${ICON_CLASS} text-blue-600 dark:text-blue-400`} aria-hidden="true" />
           <span className="min-w-0 break-words text-gray-900 dark:text-gray-100">
-            {describeCall(event)}
+            <RecordLink link={event.link ?? null}>{describeCall(event)}</RecordLink>
           </span>
         </li>
       );

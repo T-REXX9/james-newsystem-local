@@ -477,6 +477,12 @@ const App: React.FC = () => {
             currentUser={userProfile}
             initialContactId={context.contactId}
             initialActivityRef={context.activityRef}
+            initialDetailTab={context.detailTab}
+            initialFocusId={context.focusId}
+            initialWorkspace={context.workspace}
+            initialSubjectId={context.subjectId}
+            initialFolderId={context.folderId}
+            initialRequestId={context.requestId}
           />
         );
       }
@@ -688,6 +694,7 @@ const App: React.FC = () => {
               initialApprovalRequestId={context.approvalRequestId}
               initialConversationType={context.conversationType}
               initialActivityRef={context.activityRef}
+              initialDetailTab={context.detailTab}
             />
           </div>
         );
@@ -917,7 +924,10 @@ const App: React.FC = () => {
       case 'accounting-transactions-daily-collection-entry':
         return (
           <div className="h-full min-h-0 overflow-y-auto overscroll-contain">
-            <DailyCollectionEntryView initialCollectionRefNo={moduleContext['accounting-transactions-daily-collection-entry']?.collectionRefNo} />
+            <DailyCollectionEntryView
+              initialCollectionRefNo={moduleContext['accounting-transactions-daily-collection-entry']?.collectionRefNo}
+              initialFocusId={moduleContext['accounting-transactions-daily-collection-entry']?.focusId}
+            />
           </div>
         );
       case 'accounting-accounting-customer-ledger':
@@ -962,7 +972,7 @@ const App: React.FC = () => {
       case 'maintenance-customer-customer-group':
         return <CustomerGroups />;
       case 'maintenance-customer-payment-terms':
-        return <PaymentTerms />;
+        return <PaymentTerms initialFocusId={moduleContext['maintenance-customer-payment-terms']?.focusId} />;
       case 'maintenance-customer-vip-thresholds':
         return renderComingSoon(getModuleLabel('maintenance-customer-vip-thresholds'));
       case 'maintenance-product-suppliers':
@@ -1009,7 +1019,7 @@ const App: React.FC = () => {
       case 'maintenance-profile-server-maintenance':
         return (
           <div className="h-full overflow-y-auto">
-            <ServerMaintenanceView currentUser={userProfile} />
+            <ServerMaintenanceView currentUser={userProfile} initialSection={moduleContext['maintenance-profile-server-maintenance']?.section} />
           </div>
         );
       case 'maintenance-profile-system-access':

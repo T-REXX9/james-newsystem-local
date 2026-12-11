@@ -22,6 +22,8 @@ interface DailyCallCustomerDetailModalProps {
   footerActions?: React.ReactNode;
   initialTab?: DetailTabId;
   initialActivityRef?: string;
+  /** Deep link: item to bring into view on the opened tab (e.g. an incident report). */
+  initialFocusId?: string;
   viewOnlyDoNotContact?: boolean;
   /** The owner's call script for this customer's list and color, if one is set. */
   callScript?: DailyCallScript | null;
@@ -41,6 +43,7 @@ const DailyCallCustomerDetailModal: React.FC<DailyCallCustomerDetailModalProps> 
   footerActions,
   initialTab = 'overview',
   initialActivityRef,
+  initialFocusId,
   viewOnlyDoNotContact = false,
   callScript = null,
   qaFolders,
@@ -178,6 +181,7 @@ const DailyCallCustomerDetailModal: React.FC<DailyCallCustomerDetailModalProps> 
             currentUser={currentUser}
             initialTab={initialTab}
             initialActivityRef={initialActivityRef}
+            initialFocusId={initialFocusId}
             viewOnlyDoNotContact={viewOnlyDoNotContact}
             vipConfig={vipConfig}
           />

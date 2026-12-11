@@ -35,7 +35,11 @@ interface CustomerDetailPanelProps {
     currentUser?: UserProfile | null;
     initialConversationType?: string;
     initialActivityRef?: string;
+    /** Deep link (Staff Activity): tab to open, e.g. 'profile' or 'financials'. */
+    initialDetailTab?: string;
 }
+
+const LINKABLE_PANEL_TABS = ['overview', 'history', 'calls', 'inquiries', 'incidents', 'returns', 'financials', 'profile', 'sales-report'] as const;
 
 interface CustomerTermsRow {
     id: string;
@@ -79,6 +83,7 @@ const CustomerDetailPanel: React.FC<CustomerDetailPanelProps> = ({
     currentUser,
     initialConversationType,
     initialActivityRef,
+    initialDetailTab,
 }) => {
     const [activeTab, setActiveTab] = useState<'overview' | 'history' | 'calls' | 'inquiries' | 'incidents' | 'returns' | 'financials' | 'profile' | 'sales-report'>('overview');
     const [transactions, setTransactions] = useState<any[]>([]);
@@ -99,6 +104,11 @@ const CustomerDetailPanel: React.FC<CustomerDetailPanelProps> = ({
     useEffect(() => {
         if (initialConversationType === 'agent_sales_report') setActiveTab('sales-report');
     }, [initialConversationType, contactId]);
+
+    useEffect(() => {
+        const tab = LINKABLE_PANEL_TABS.find((candidate) => candidate === initialDetailTab);
+        if (tab) setActiveTab(tab);
+    }, [initialDetailTab, contactId]);
 
     useEffect(() => {
         setRecordImageFailed(false);

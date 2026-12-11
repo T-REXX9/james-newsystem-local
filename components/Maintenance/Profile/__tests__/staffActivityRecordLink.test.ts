@@ -47,3 +47,17 @@ describe('readable text', () => {
     expect(readableDetail('ABC Motors - ID: 1', ['ABC Motors'])).toBe('');
   });
 });
+
+describe('exact links from the server', () => {
+  it('prefers the server link: Call Report tab at the exact message', () => {
+    const link = { tab: 'home', payload: { contactId: 'C1', detailTab: 'sales-report', activityRef: '8650' } };
+    expect(resolveStaffActivityRecordLink({ page: 'Daily Call Monitoring Dashboard', refno: 'C1', link })).toEqual(link);
+  });
+
+  it('hides row IDs and payment-line IDs from the text', () => {
+    expect(readableRef('13')).toBe('');
+    expect(readableRef('DCR-01253')).toBe('DCR-01253');
+    expect(readableDetail('Payment line 40709')).toBe('');
+    expect(readableDetail('merge=23 survivor=132025090504133161321 duplicate=12202512281108581787')).toBe('');
+  });
+});

@@ -28,6 +28,12 @@ export interface StaffActivitySummary {
   idle_gaps: StaffActivityIdleGap[];
 }
 
+/** Where an entry leads, placed by the server: module tab plus its deep-link payload. */
+export interface StaffActivityLink {
+  tab: string;
+  payload: Record<string, string>;
+}
+
 /** One record view or search inside a collapsed "views" group. */
 export interface StaffActivityViewItem {
   kind?: 'view';
@@ -39,14 +45,16 @@ export interface StaffActivityViewItem {
   ref_label?: string;
   /** 'customer' when `refno` is a customer ID the server recognised. */
   ref_type?: string;
+  /** Exact place to open (record, tab, item), when the server could place it. */
+  link?: StaffActivityLink;
 }
 
 export type StaffActivityEvent =
   | { kind: 'page'; at: string; page: string }
   | { kind: 'print'; at: string; page: string }
-  | { kind: 'action'; at: string; page: string; action: string; refno: string; detail: string; label: string; ref_label?: string; ref_type?: string; /** Internal ID of a Sales Order/Inquiry found from its number. */ record_id?: string }
+  | { kind: 'action'; at: string; page: string; action: string; refno: string; detail: string; label: string; ref_label?: string; ref_type?: string; /** Internal ID of a Sales Order/Inquiry found from its number. */ record_id?: string; link?: StaffActivityLink }
   /** `action` is the call direction, `refno` the phone number, `detail` the duration in seconds. */
-  | { kind: 'call'; at: string; page?: string; action: string; refno: string; detail: string }
+  | { kind: 'call'; at: string; page?: string; action: string; refno: string; detail: string; link?: StaffActivityLink }
   | { kind: 'idle'; at: string; to: string; minutes: number }
   | { kind: 'views'; at: string; to: string; page: string; count: number; items: StaffActivityViewItem[] };
 

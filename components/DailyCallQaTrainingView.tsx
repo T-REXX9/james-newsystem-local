@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, CheckCircle2, FolderPlus, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import ConfirmModal from './ConfirmModal';
 import { DailyCallQaAttachmentList, DailyCallQaAttachmentPicker, useDailyCallQaAttachmentUploads } from './DailyCallQaAttachments';
@@ -20,6 +20,7 @@ import {
   updateDailyCallQaSubject,
 } from '../services/dailyCallQaService';
 import { formatDateTime } from '../utils/formatUtils';
+import { focusSelector, focusWhenReady } from '../utils/focusTarget';
 
 const errorMessage = (error: unknown, fallback: string) => (error instanceof Error && error.message ? error.message : fallback);
 
@@ -200,6 +201,7 @@ const SubjectCard: React.FC<SubjectCardProps> = ({
   return (
     <li
       data-testid={`qa-subject-${subject.id}`}
+      data-focus-id={`subject-${subject.id}`}
       className={`flex min-w-0 flex-col gap-2 rounded-lg border bg-white p-3 dark:bg-slate-900 ${!canEdit && isRead ? 'border-emerald-200 dark:border-emerald-900' : 'border-slate-200 dark:border-slate-700'}`}
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -255,9 +257,13 @@ type PendingDelete = { kind: 'folder'; id: number; label: string } | { kind: 'su
 interface DailyCallQaTrainingViewProps {
   /** Master users write the Q&A; everyone else reads it and marks answers as read. */
   canEdit: boolean;
+  /** Deep link (Staff Activity): open the folder holding this subject and bring the subject into view. */
+  initialSubjectId?: string;
+  /** Deep link: open this folder. */
+  initialFolderId?: string;
 }
 
-const DailyCallQaTrainingView: React.FC<DailyCallQaTrainingViewProps> = ({ canEdit }) => {
+const DailyCallQaTrainingView: React.FC<DailyCallQaTrainingViewProps> = ({ canEdit, initialSubjectId, initialFolderId }) => {
   const [folders, setFolders] = useState<DailyCallQaFolder[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -298,6 +304,22 @@ const DailyCallQaTrainingView: React.FC<DailyCallQaTrainingViewProps> = ({ canEd
   }, []);
 
   const selectedFolder = folders.find((folder) => folder.id === selectedFolderId) ?? folders[0] ?? null;
+
+  // Deep link: select the linked folder (or the one holding the linked subject), then flash the target.
+  const linkedFolderId = useMemo(() => {
+    if (initialSubjectId) {
+      return folders.find((folder) => folder.subjects.some((subject) => String(subject.id) === initialSubjectId))?.id ?? null;
+    }
+    return initialFolderId ? folders.find((folder) => String(folder.id) === initialFolderId)?.id ?? null : null;
+  }, [folders, initialFolderId, initialSubjectId]);
+  useEffect(() => {
+    if (linkedFolderId !== null) setSelectedFolderId(linkedFolderId);
+  }, [linkedFolderId]);
+  useEffect(() => {
+    if (linkedFolderId === null) return undefined;
+    const target = initialSubjectId ? `subject-${initialSubjectId}` : `folder-${linkedFolderId}`;
+    return focusWhenReady(() => document.querySelector(focusSelector(target)));
+  }, [initialSubjectId, linkedFolderId]);
   const selectedFolderIndex = selectedFolder ? folders.indexOf(selectedFolder) : -1;
   const totalSubjects = folders.reduce((sum, folder) => sum + folder.subjects.length, 0);
   const totalRead = folders.reduce((sum, folder) => sum + folder.subjects.filter((subject) => subject.readAt).length, 0);
@@ -397,7 +419,7 @@ const DailyCallQaTrainingView: React.FC<DailyCallQaTrainingViewProps> = ({ canEd
                 const readCount = folder.subjects.filter((subject) => subject.readAt).length;
                 const isComplete = !canEdit && folder.subjects.length > 0 && readCount === folder.subjects.length;
                 return (
-                  <li key={folder.id}>
+                  <li key={folder.id} data-focus-id={`folder-${folder.id}`} className="rounded-lg">
                     <button
                       type="button"
                       onClick={() => selectFolder(folder.id)}

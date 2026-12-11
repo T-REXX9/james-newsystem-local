@@ -10,6 +10,7 @@ import {
 } from '../../../services/paymentTermLocalApiService';
 import { canPerformAction } from '../../../utils/actionPermissions';
 import { shouldSuppressAuthError } from '../../../services/localApiAuth';
+import { focusSelector, focusWhenReady } from '../../../utils/focusTarget';
 
 const PaymentTermForm: React.FC<{
   initialData?: PaymentTermRecord | null;
@@ -92,7 +93,8 @@ const PaymentTermForm: React.FC<{
   );
 };
 
-export default function PaymentTerms() {
+/** `initialFocusId`: deep link (Staff Activity) to the term to bring into view. */
+export default function PaymentTerms({ initialFocusId }: { initialFocusId?: string } = {}) {
   const canAdd = canPerformAction('can_add');
   const canEdit = canPerformAction('can_edit');
   const canDelete = canPerformAction('can_delete');
@@ -101,6 +103,11 @@ export default function PaymentTerms() {
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<PaymentTermRecord | null>(null);
+
+  useEffect(() => {
+    if (!initialFocusId || loading) return undefined;
+    return focusWhenReady(() => document.querySelector(focusSelector(`term-${initialFocusId}`)), 3000);
+  }, [initialFocusId, loading]);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -203,7 +210,7 @@ export default function PaymentTerms() {
                   </tr>
                 ) : (
                   data.map((term) => (
-                    <tr key={term.id} className="transition-colors hover:bg-gray-50 dark:hover:bg-gray-700/50">
+                    <tr key={term.id} data-focus-id={`term-${term.id}`} className="transition-colors hover:bg-gray-50 dark:hover:bg-gray-700/50">
                       <td className="break-words px-6 py-4 text-sm text-gray-900 dark:text-gray-100">{term.name}</td>
                       <td className="px-6 py-4 text-right text-sm font-medium">
                         <div className="flex justify-end gap-2">

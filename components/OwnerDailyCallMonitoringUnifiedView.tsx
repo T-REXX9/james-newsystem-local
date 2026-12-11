@@ -18,6 +18,14 @@ interface OwnerDailyCallMonitoringUnifiedViewProps {
   currentUser: UserProfile | null;
   initialContactId?: string;
   initialActivityRef?: string;
+  /** Deep link (Staff Activity): customer detail tab and the item to bring into view. */
+  initialDetailTab?: string;
+  initialFocusId?: string;
+  /** Deep link: open a workspace (training, scripts, approvals) at a subject, folder or request. */
+  initialWorkspace?: string;
+  initialSubjectId?: string;
+  initialFolderId?: string;
+  initialRequestId?: string;
 }
 
 interface LocalErrorBoundaryProps {
@@ -229,9 +237,33 @@ class LocalErrorBoundary extends Component<LocalErrorBoundaryProps, LocalErrorBo
   }
 }
 
-const OwnerDailyCallMonitoringUnifiedView: React.FC<OwnerDailyCallMonitoringUnifiedViewProps> = ({ currentUser, initialContactId, initialActivityRef }) => {
+const OwnerDailyCallMonitoringUnifiedView: React.FC<OwnerDailyCallMonitoringUnifiedViewProps> = ({
+  currentUser,
+  initialContactId,
+  initialActivityRef,
+  initialDetailTab,
+  initialFocusId,
+  initialWorkspace,
+  initialSubjectId,
+  initialFolderId,
+  initialRequestId,
+}) => {
   const canReviewCustomerRequests = isMasterUserAccount(currentUser);
-  const [activeWorkspace, setActiveWorkspace] = useState<DailyCallWorkspace>(() => readWorkspaceHistory(window.history.state).workspace);
+  // A deep link picks the workspace: a customer opens on the Master List.
+  const linkedWorkspace: DailyCallWorkspace | undefined = initialContactId
+    ? 'customers'
+    : initialWorkspace === 'customers' ? 'customers' : DAILY_CALL_SUB_WORKSPACES.find((workspace) => workspace === initialWorkspace);
+  const [activeWorkspace, setActiveWorkspace] = useState<DailyCallWorkspace>(() => linkedWorkspace ?? readWorkspaceHistory(window.history.state).workspace);
+  useEffect(() => {
+    if (!linkedWorkspace) return;
+    setActiveWorkspace(linkedWorkspace);
+    // Record it on this history entry so Back/refresh return to the same workspace.
+    window.history.replaceState(
+      { ...historyStateRecord(window.history.state), [DAILY_CALL_WORKSPACE_HISTORY_KEY]: linkedWorkspace, [DAILY_CALL_WORKSPACE_DEPTH_HISTORY_KEY]: 0 },
+      '',
+      window.location.href,
+    );
+  }, [linkedWorkspace, initialContactId, initialSubjectId, initialFolderId, initialRequestId]);
   const canEditMonthlyTarget = isMasterUserType(currentUser);
   // Staff read scripts in the Customer Detail popup; only master users manage them here.
   const canManageCallScripts = isMasterUserType(currentUser);
@@ -558,7 +590,7 @@ const OwnerDailyCallMonitoringUnifiedView: React.FC<OwnerDailyCallMonitoringUnif
           <div className="min-h-0 flex-1 overflow-hidden">
             {activeWorkspace === 'approvals' && canReviewCustomerRequests ? (
               <section className="h-full min-h-0 overflow-y-auto rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
-                <ApprovalRequestsView currentUser={currentUser} />
+                <ApprovalRequestsView currentUser={currentUser} initialRequestId={initialRequestId} />
               </section>
             ) : activeWorkspace === 'scripts' && canManageCallScripts ? (
               <section className="h-full min-h-0 overflow-y-auto rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
@@ -566,7 +598,7 @@ const OwnerDailyCallMonitoringUnifiedView: React.FC<OwnerDailyCallMonitoringUnif
               </section>
             ) : activeWorkspace === 'training' ? (
               <section className="h-full min-h-0 overflow-y-auto rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
-                <DailyCallQaTrainingView canEdit={canManageCallScripts} />
+                <DailyCallQaTrainingView canEdit={canManageCallScripts} initialSubjectId={initialSubjectId} initialFolderId={initialFolderId} />
               </section>
             ) : activeWorkspace === 'training-progress' && canManageCallScripts ? (
               <section className="h-full min-h-0 overflow-y-auto rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
@@ -579,6 +611,8 @@ const OwnerDailyCallMonitoringUnifiedView: React.FC<OwnerDailyCallMonitoringUnif
                     currentUser={currentUser}
                     initialContactId={initialContactId}
                     initialActivityRef={initialActivityRef}
+                    initialDetailTab={initialDetailTab}
+                    initialFocusId={initialFocusId}
                   />
                 </LocalErrorBoundary>
               </section>

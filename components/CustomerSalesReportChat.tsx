@@ -18,6 +18,7 @@ import { optimizeRecordImage, RECORD_IMAGE_ACCEPT, validateRecordImageFile } fro
 import { shouldSuppressAuthError } from '../services/localApiAuth';
 import { requestCustomerUpdate } from '../services/customerWorkflowLocalApiService';
 import { formatDate as formatSystemDate } from '../utils/formatUtils';
+import { flashFocusTarget } from '../utils/focusTarget';
 interface CustomerSalesReportChatProps {
   contactId: string;
   currentUser: UserProfile | null;
@@ -203,9 +204,18 @@ const CustomerSalesReportChat: React.FC<CustomerSalesReportChatProps> = ({
     }
   }, [autoScroll, compact, messages.length]);
 
+  // Deep link: bring the linked message into view and flash it once it has loaded.
+  const flashedActivityRef = useRef('');
   useEffect(() => {
     if (!initialActivityRef || compact) return;
-    activityRefs.current[initialActivityRef]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const target = activityRefs.current[initialActivityRef];
+    if (!target) return;
+    if (flashedActivityRef.current === initialActivityRef) {
+      target.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    flashedActivityRef.current = initialActivityRef;
+    flashFocusTarget(target);
   }, [compact, initialActivityRef, messages]);
 
   const handlePickImage = async (file: File | null) => {
