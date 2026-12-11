@@ -15,6 +15,8 @@ export interface StaffActivitySummary {
   first_at: string | null;
   last_at: string | null;
   active_minutes: number;
+  /** Minutes of keyboard/mouse activity in each hour 0-23. */
+  active_by_hour?: number[];
   page_count: number;
   view_count: number;
   action_count: number;
@@ -58,6 +60,33 @@ export interface StaffActivityPage {
   /** Newest day first. */
   days: StaffActivityDay[];
   next_before: string | null;
+}
+
+/** The newest thing a staff member did: a timeline event, or a single record view. */
+export type StaffActivityLastEvent = StaffActivityEvent | (StaffActivityViewItem & { kind: 'view' });
+
+export interface StaffActivityOverviewItem extends StaffActivityUser {
+  /** Null when the staff member has no activity that day. */
+  summary: StaffActivitySummary | null;
+  last_event: StaffActivityLastEvent | null;
+}
+
+export interface StaffActivityOverview {
+  /** YYYY-MM-DD */
+  date: string;
+  /** Server clock "YYYY-MM-DD HH:MM:SS", same clock as every activity time. */
+  server_now: string;
+  items: StaffActivityOverviewItem[];
+}
+
+export async function fetchStaffActivityOverview(date?: string): Promise<StaffActivityOverview> {
+  const query = date ? `?${new URLSearchParams({ date }).toString()}` : '';
+  const result = await requestLocalApi<StaffActivityOverview>(`/staff-activity/overview${query}`, 'GET');
+  return {
+    date: result?.date || date || '',
+    server_now: result?.server_now || '',
+    items: Array.isArray(result?.items) ? result.items : [],
+  };
 }
 
 export async function fetchStaffActivityUsers(): Promise<StaffActivityUser[]> {
