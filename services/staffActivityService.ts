@@ -18,8 +18,10 @@ export interface StaffActivitySummary {
   page_count: number;
   view_count: number;
   action_count: number;
+  /** Connected (inbound/outbound) calls only; missed calls are in `missed_call_count`. */
   call_count: number;
   call_seconds: number;
+  missed_call_count: number;
   print_count: number;
   idle_gaps: StaffActivityIdleGap[];
 }
@@ -31,6 +33,8 @@ export interface StaffActivityViewItem {
   page: string;
   refno?: string;
   detail?: string;
+  /** Customer name for customer record views; show instead of `refno` when present. */
+  ref_label?: string;
 }
 
 export type StaffActivityEvent =

@@ -94,6 +94,23 @@ const formatCallLength = (seconds: number | string): string => {
 
 const formatCount = (value: number) => (Number(value) || 0).toLocaleString();
 
+const hasText = (value?: string | null): value is string => Boolean(value && value.trim());
+
+const describeCall = (event: Extract<StaffActivityEvent, { kind: 'call' }>): string => {
+  const number = event.refno || 'unknown number';
+  const direction = (event.action || '').trim().toLowerCase();
+  const text = direction === 'missed'
+    ? `Missed call from ${number}`
+    : direction === 'inbound' ? `Call from ${number}` : `Called ${number}`;
+  return Number(event.detail) > 0 ? `${text} · ${formatCallLength(event.detail)}` : text;
+};
+
+const formatCalls = (summary: StaffActivityDay['summary']): string => {
+  const calls = summary.call_count ? `${formatCount(summary.call_count)} · ${formatCallLength(summary.call_seconds)}` : '0';
+  const missed = Number(summary.missed_call_count) || 0;
+  return missed > 0 ? `${calls} · ${formatCount(missed)} missed` : calls;
+};
+
 const errorMessage = (error: unknown, fallback: string): string =>
   error instanceof Error && error.message.trim() ? error.message.trim() : fallback;
 
@@ -145,7 +162,10 @@ const ViewsRow: React.FC<{ event: Extract<StaffActivityEvent, { kind: 'views' }>
   const [open, setOpen] = useState(false);
   const listId = useId();
   const count = Number(event.count) || event.items.length;
-  const summary = `Viewed ${event.page || 'a page'} — ${count} ${count === 1 ? 'record' : 'records'} · ${formatTimeRange(event.at, event.to, '–')}`;
+  const singleName = count === 1 ? event.items[0]?.ref_label : undefined;
+  const summary = hasText(singleName)
+    ? `Viewed ${event.page || 'a page'} · ${singleName} · ${formatTimeRange(event.at, event.to, '–')}`
+    : `Viewed ${event.page || 'a page'} — ${count} ${count === 1 ? 'record' : 'records'} · ${formatTimeRange(event.at, event.to, '–')}`;
 
   return (
     <li className={ROW_CLASS}>
@@ -168,7 +188,7 @@ const ViewsRow: React.FC<{ event: Extract<StaffActivityEvent, { kind: 'views' }>
               <li key={`${item.at}-${index}`} className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 text-gray-500 dark:text-gray-400">
                 <TimeCell at={item.at} />
                 <span className="min-w-0 break-words">
-                  {[item.refno, item.detail].filter((part) => part && String(part).trim()).join(' · ') || 'List'}
+                  {[hasText(item.ref_label) ? item.ref_label : item.refno, item.detail].filter(hasText).join(' · ') || 'List'}
                 </span>
               </li>
             ))}
@@ -216,18 +236,21 @@ const TimelineRow: React.FC<{ event: StaffActivityEvent }> = ({ event }) => {
           <TimeCell at={event.at} />
           <Phone className={`${ICON_CLASS} text-blue-600 dark:text-blue-400`} aria-hidden="true" />
           <span className="min-w-0 break-words text-gray-900 dark:text-gray-100">
-            {`Called ${event.refno || 'unknown number'} · ${event.action || 'call'} · ${formatCallLength(event.detail)}`}
+            {describeCall(event)}
           </span>
         </li>
       );
     case 'action': {
-      const meta = [event.page, event.refno].filter((part) => part && part.trim()).join(' · ');
+      const label = event.label || event.action || 'Saved a record';
+      // Skip the page when the label already names it; the audit detail is often the customer.
+      const page = hasText(event.page) && !label.includes(event.page.trim()) ? event.page : '';
+      const meta = [page, event.refno, event.detail].filter(hasText).join(' · ');
       return (
         <li className={ROW_CLASS}>
           <TimeCell at={event.at} />
           <PencilLine className={`${ICON_CLASS} text-blue-600 dark:text-blue-400`} aria-hidden="true" />
           <div className="min-w-0">
-            <p className="break-words text-gray-900 dark:text-gray-100">{event.label || event.action || 'Saved a record'}</p>
+            <p className="break-words text-gray-900 dark:text-gray-100">{label}</p>
             {meta ? <p className="break-words text-xs text-gray-500 dark:text-gray-400">{meta}</p> : null}
           </div>
         </li>
@@ -247,7 +270,7 @@ const DaySection = memo(function DaySection({ day }: { day: StaffActivityDay }) 
     { label: 'First – last', value: formatTimeRange(summary.first_at, summary.last_at) },
     { label: 'Active', value: formatMinutes(summary.active_minutes) },
     { label: 'Actions', value: formatCount(summary.action_count) },
-    { label: 'Calls', value: summary.call_count ? `${formatCount(summary.call_count)} · ${formatCallLength(summary.call_seconds)}` : '0' },
+    { label: 'Calls', value: formatCalls(summary) },
     { label: 'Pages', value: formatCount(summary.page_count) },
     { label: 'Records viewed', value: formatCount(summary.view_count) },
     {

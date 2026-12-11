@@ -22,6 +22,7 @@ const emptySummary = {
   action_count: 0,
   call_count: 0,
   call_seconds: 0,
+  missed_call_count: 0,
   print_count: 0,
   idle_gaps: [],
 };
@@ -37,6 +38,7 @@ const fullDay: StaffActivityDay = {
     action_count: 38,
     call_count: 2,
     call_seconds: 185,
+    missed_call_count: 2,
     print_count: 1,
     idle_gaps: [{ from: '2026-12-10 13:05:00', to: '2026-12-10 14:55:00', minutes: 110 }],
   },
@@ -49,7 +51,7 @@ const fullDay: StaffActivityDay = {
       page: 'Customer Database',
       count: 2,
       items: [
-        { kind: 'view', at: '2026-12-10 09:20:00', page: 'Customer Database', refno: 'ABC Trading', detail: '' },
+        { kind: 'view', at: '2026-12-10 09:20:00', page: 'Customer Database', refno: 'C-100', detail: '', ref_label: 'ABC Trading' },
         { kind: 'view', at: '2026-12-10 09:41:00', page: 'Customer Database', refno: '', detail: "search: 'juan'" },
       ],
     },
@@ -59,10 +61,21 @@ const fullDay: StaffActivityDay = {
       page: 'Call Report',
       action: 'Create',
       refno: 'DCR-0354',
-      detail: '',
+      detail: 'Juan Dela Cruz',
       label: 'Created Call Report record',
     },
+    {
+      kind: 'action',
+      at: '2026-12-10 10:20:00',
+      page: 'Sales Order',
+      action: 'Approve',
+      refno: 'SO-1',
+      detail: '',
+      label: 'Approve',
+    },
     { kind: 'call', at: '2026-12-10 11:00:00', page: '', action: 'outbound', refno: '09171234567', detail: '130' },
+    { kind: 'call', at: '2026-12-10 11:10:00', page: '', action: 'inbound', refno: '09180000000', detail: '0' },
+    { kind: 'call', at: '2026-12-10 11:20:00', page: '', action: 'missed', refno: '09190000000', detail: '0' },
     { kind: 'print', at: '2026-12-10 12:30:00', page: 'Sales Report' },
     { kind: 'idle', at: '2026-12-10 13:05:00', to: '2026-12-10 14:55:00', minutes: 110 },
   ],
@@ -116,13 +129,17 @@ describe('StaffActivity', () => {
     expect(within(summary).getByText('38')).toBeInTheDocument();
     expect(within(summary).getByText('61')).toBeInTheDocument();
     expect(within(summary).getByText('14')).toBeInTheDocument();
-    expect(within(summary).getByText('2 · 3m 5s')).toBeInTheDocument();
+    expect(within(summary).getByText('2 · 3m 5s · 2 missed')).toBeInTheDocument();
     expect(within(summary).getByText('1h 50m (1:05 PM – 2:55 PM)')).toBeInTheDocument();
 
     expect(screen.getByText('Opened Sales Report')).toBeInTheDocument();
     expect(screen.getByText('Created Call Report record')).toBeInTheDocument();
-    expect(screen.getByText('Call Report · DCR-0354')).toBeInTheDocument();
-    expect(screen.getByText('Called 09171234567 · outbound · 2m 10s')).toBeInTheDocument();
+    // The page is already in the label; the audit detail (often the customer) is shown instead.
+    expect(screen.getByText('DCR-0354 · Juan Dela Cruz')).toBeInTheDocument();
+    expect(screen.getByText('Sales Order · SO-1')).toBeInTheDocument();
+    expect(screen.getByText('Called 09171234567 · 2m 10s')).toBeInTheDocument();
+    expect(screen.getByText('Call from 09180000000')).toBeInTheDocument();
+    expect(screen.getByText('Missed call from 09190000000')).toBeInTheDocument();
     expect(screen.getByText('Printed from Sales Report')).toBeInTheDocument();
   });
 
@@ -138,7 +155,37 @@ describe('StaffActivity', () => {
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText('ABC Trading')).toBeInTheDocument();
+    expect(screen.queryByText('C-100')).not.toBeInTheDocument();
     expect(screen.getByText("search: 'juan'")).toBeInTheDocument();
+  });
+
+  it('shows_single_customer_view_by_name_and_falls_back_to_id', async () => {
+    fetchStaffActivity.mockResolvedValue({
+      days: [{
+        date: '2026-12-10',
+        summary: { ...emptySummary, first_at: '2026-12-10 09:00:00', last_at: '2026-12-10 09:30:00', view_count: 2, call_count: 1, call_seconds: 30 },
+        events: [
+          {
+            kind: 'views', at: '2026-12-10 09:00:00', to: '2026-12-10 09:00:00', page: 'Customer Database', count: 1,
+            items: [{ kind: 'view', at: '2026-12-10 09:00:00', page: 'Customer Database', refno: 'C-100', detail: '', ref_label: 'ABC Trading' }],
+          },
+          { kind: 'page', at: '2026-12-10 09:10:00', page: 'Invoice' },
+          {
+            kind: 'views', at: '2026-12-10 09:30:00', to: '2026-12-10 09:30:00', page: 'Customer Database', count: 1,
+            items: [{ kind: 'view', at: '2026-12-10 09:30:00', page: 'Customer Database', refno: 'C-200', detail: '' }],
+          },
+        ],
+      }],
+      next_before: null,
+    });
+    render(<StaffActivity initialUserId="7" initialDate="2026-12-10" />);
+
+    expect(await screen.findByRole('button', { name: 'Viewed Customer Database · ABC Trading · 9:00 AM' })).toBeInTheDocument();
+    const fallback = screen.getByRole('button', { name: 'Viewed Customer Database — 1 record · 9:30 AM' });
+    fireEvent.click(fallback);
+    expect(screen.getByText('C-200')).toBeInTheDocument();
+    const summary = screen.getByRole('list', { name: 'Summary for Thu, Dec 10, 2026' });
+    expect(within(summary).getByText('1 · 0m 30s')).toBeInTheDocument();
   });
 
   it('empty_period_message', async () => {
