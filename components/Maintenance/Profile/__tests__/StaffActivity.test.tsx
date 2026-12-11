@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import StaffActivity from '../StaffActivity';
+import { statusFor } from '../StaffActivityOverview';
 import type { StaffActivityDay } from '../../../../services/staffActivityService';
 
 const { fetchStaffActivity, fetchStaffActivityUsers, fetchStaffActivityOverview } = vi.hoisted(() => ({
@@ -170,6 +171,19 @@ describe('StaffActivity', () => {
     const absent = screen.getByRole('region', { name: 'No activity today (1)' });
     expect(within(absent).getByRole('button', { name: /Cara Lim/ })).toHaveTextContent('No activity today');
     expect(screen.getByText(/of 3 staff active today/)).toHaveTextContent('2 of 3 staff active today');
+  });
+
+  it('stops counting idle time at 9 PM office close', () => {
+    const at = (lastAt: string) => ({ user_id: '1', name: 'X', summary: { ...emptySummary, first_at: lastAt, last_at: lastAt }, last_event: null });
+    // Left at 5:36 PM, viewed at 11:15 PM: idle only until 9 PM.
+    expect(statusFor(at('2026-12-11 17:36:00'), true, '2026-12-11 23:15:00')).toEqual({ tone: 'idle', label: 'Idle 3h 24m' });
+    // Before 9 PM the idle clock still runs normally.
+    expect(statusFor(at('2026-12-11 17:36:00'), true, '2026-12-11 19:00:00')).toEqual({ tone: 'idle', label: 'Idle 1h 24m' });
+    // Working past 9 PM is never called idle.
+    expect(statusFor(at('2026-12-11 21:30:00'), true, '2026-12-11 23:00:00')).toEqual({ tone: 'away', label: 'Last active 1h 30m ago' });
+    // Under 45 idle minutes before close.
+    expect(statusFor(at('2026-12-11 20:30:00'), true, '2026-12-11 21:30:00')).toEqual({ tone: 'away', label: 'Last active 1h ago' });
+    expect(statusFor(at('2026-12-11 22:55:00'), true, '2026-12-11 23:00:00')).toEqual({ tone: 'active', label: 'Active now' });
   });
 
   it('opens a card\'s timeline and All staff goes back to the cards', async () => {

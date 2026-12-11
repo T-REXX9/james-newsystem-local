@@ -26,6 +26,8 @@ import { ErrorNotice, StateMessage } from './StaffActivityShared';
 export const ACTIVE_NOW_MINUTES = 10;
 /** Same threshold the server uses for idle gaps. */
 export const IDLE_MINUTES = 45;
+/** Office closes at 9 PM: idle time stops counting there. */
+export const OFFICE_END_HOUR = 21;
 const REFRESH_MS = 60_000;
 
 interface StaffActivityOverviewProps {
@@ -60,8 +62,12 @@ export const statusFor = (item: StaffActivityOverviewItem, isToday: boolean, ser
   const last = parseServerTime(lastAt);
   const minutes = now !== null && last !== null ? Math.max(0, Math.floor((now - last) / 60_000)) : 0;
   if (minutes <= ACTIVE_NOW_MINUTES) return { tone: 'active', label: 'Active now' };
-  if (minutes >= IDLE_MINUTES) return { tone: 'idle', label: `Idle ${formatMinutes(minutes)}` };
-  return { tone: 'away', label: `Last active ${minutes}m ago` };
+  // Idle time stops at office close; work after 9 PM is never called idle.
+  const officeEnd = parseServerTime(`${lastAt.slice(0, 10)} ${String(OFFICE_END_HOUR).padStart(2, '0')}:00:00`);
+  const idleUntil = now !== null && officeEnd !== null ? Math.min(now, officeEnd) : now;
+  const idleMinutes = idleUntil !== null && last !== null ? Math.floor((idleUntil - last) / 60_000) : 0;
+  if (idleMinutes >= IDLE_MINUTES) return { tone: 'idle', label: `Idle ${formatMinutes(idleMinutes)}` };
+  return { tone: 'away', label: `Last active ${formatMinutes(minutes)} ago` };
 };
 
 const levelClass = (minutes: number): string => {
