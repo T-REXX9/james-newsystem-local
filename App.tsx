@@ -406,8 +406,8 @@ const App: React.FC = () => {
       return isMasterUserAccount(userProfile);
     }
 
-    // Step 1: Check if the user's role grants access
-    if (isCompanyOwnerRole(userProfile.role)) return true;
+    // Step 1: Only the Master User account (user_type 1) bypasses page checks
+    if (isMasterUserType(userProfile)) return true;
 
     const rights = userProfile.access_rights || [];
     const hasExplicitRights = rights.length > 0;
