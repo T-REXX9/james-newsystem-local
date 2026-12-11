@@ -244,6 +244,41 @@ describe('StaffActivity', () => {
     expect(screen.getByText('Printed from Sales Report')).toBeInTheDocument();
   });
 
+  it('hides long IDs and opens the record from a timeline row', async () => {
+    fetchStaffActivity.mockResolvedValue({
+      days: [{
+        date: '2026-12-10',
+        summary: { ...emptySummary, first_at: '2026-12-10 09:07:00', last_at: '2026-12-10 09:09:00', action_count: 2 },
+        events: [
+          {
+            kind: 'action', at: '2026-12-10 09:07:00', page: 'Daily Call Monitoring Dashboard', action: 'Add Customers Sales Report Messages',
+            refno: '102026112816092253581', detail: 'ID: 102026112816092253581', label: 'Add Customers Sales Report Messages',
+            ref_label: 'ABC Motors', ref_type: 'customer',
+          },
+          { kind: 'action', at: '2026-12-10 09:09:00', page: 'Invoice', action: 'Create', refno: 'TT-1573', detail: '', label: 'Created Invoice record' },
+        ],
+      }],
+      next_before: null,
+    });
+    const navigate = vi.fn();
+    window.addEventListener('workflow:navigate', navigate);
+    render(<StaffActivity initialUserId="7" initialDate="2026-12-10" />);
+
+    const customerLink = await screen.findByRole('button', { name: 'Add Customers Sales Report Messages' });
+    expect(screen.getByText('Daily Call Monitoring Dashboard · ABC Motors')).toBeInTheDocument();
+    expect(screen.queryByText(/102026112816092253581/)).not.toBeInTheDocument();
+
+    fireEvent.click(customerLink);
+    expect(navigate).toHaveBeenCalledTimes(1);
+    expect((navigate.mock.calls[0][0] as CustomEvent).detail).toEqual({
+      tab: 'sales-database-customer-database', payload: { contactId: '102026112816092253581' }, mode: 'push',
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Created Invoice record' }));
+    expect((navigate.mock.calls[1][0] as CustomEvent).detail).toMatchObject({ tab: 'sales-transaction-invoice', payload: { invoiceRefNo: 'TT-1573' } });
+    window.removeEventListener('workflow:navigate', navigate);
+  });
+
   it('views_group_expands', async () => {
     render(<StaffActivity initialUserId="7" initialDate="2026-12-10" />);
 

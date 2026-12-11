@@ -1,5 +1,5 @@
 import React, { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Activity, ArrowLeft, ChevronRight, Eye, FileText, PencilLine, Phone, Printer } from 'lucide-react';
+import { Activity, ArrowLeft, ArrowUpRight, ChevronRight, Eye, FileText, PencilLine, Phone, Printer } from 'lucide-react';
 import SearchableSelect, { SearchableSelectOption } from '../../SearchableSelect';
 import {
   fetchStaffActivity,
@@ -23,6 +23,8 @@ import {
   toIsoDate,
 } from './staffActivityFormat';
 import { ErrorNotice, StateMessage } from './StaffActivityShared';
+import { readableDetail, readableRef, resolveStaffActivityRecordLink, StaffActivityRecordLink } from './staffActivityRecordLink';
+import { navigateWorkflow } from '../../../utils/workflowNavigate';
 
 export type Period = 'today' | 'week' | 'month' | 'date';
 
@@ -86,6 +88,21 @@ const TimeCell: React.FC<{ at: string }> = ({ at }) => (
 const ROW_CLASS = 'grid grid-cols-[4.5rem_1rem_minmax(0,1fr)] items-start gap-x-3 px-4 py-2 text-sm';
 const ICON_CLASS = 'mt-0.5 h-4 w-4 shrink-0';
 
+/** Text that opens the record it names; plain text when there is no record to open. */
+const RecordLink: React.FC<{ link: StaffActivityRecordLink | null; className?: string; children: React.ReactNode }> = ({ link, className = '', children }) => {
+  if (!link) return <span className={className}>{children}</span>;
+  return (
+    <button
+      type="button"
+      onClick={() => navigateWorkflow(link.tab, link.payload, 'push')}
+      className={`-mx-1 inline-flex max-w-full items-start gap-1 rounded px-1 text-left text-blue-700 underline-offset-2 transition hover:text-blue-900 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-300 dark:hover:text-blue-100 ${className}`}
+    >
+      <span className="min-w-0 break-words">{children}</span>
+      <ArrowUpRight className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+    </button>
+  );
+};
+
 const ViewsRow: React.FC<{ event: Extract<StaffActivityEvent, { kind: 'views' }> }> = ({ event }) => {
   const [open, setOpen] = useState(false);
   const listId = useId();
@@ -115,9 +132,10 @@ const ViewsRow: React.FC<{ event: Extract<StaffActivityEvent, { kind: 'views' }>
             {event.items.map((item, index) => (
               <li key={`${item.at}-${index}`} className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 text-gray-500 dark:text-gray-400">
                 <TimeCell at={item.at} />
-                <span className="min-w-0 break-words">
-                  {[hasText(item.ref_label) ? item.ref_label : item.refno, item.detail].filter(hasText).join(' · ') || 'List'}
-                </span>
+                <RecordLink link={resolveStaffActivityRecordLink(item)} className="min-w-0 break-words">
+                  {[readableRef(item.refno, item.ref_label), readableDetail(item.detail, [item.ref_label || '', item.refno || ''])]
+                    .filter(hasText).join(' · ') || (hasText(item.refno) ? 'Record' : 'List')}
+                </RecordLink>
               </li>
             ))}
           </ul>
@@ -172,13 +190,16 @@ const TimelineRow: React.FC<{ event: StaffActivityEvent }> = ({ event }) => {
       const label = event.label || event.action || 'Saved a record';
       // Skip the page when the label already names it; the audit detail is often the customer.
       const page = hasText(event.page) && !label.includes(event.page.trim()) ? event.page : '';
-      const meta = [page, event.refno, event.detail].filter(hasText).join(' · ');
+      const ref = readableRef(event.refno, event.ref_label);
+      const meta = [page, ref, readableDetail(event.detail, [ref, event.refno])].filter(hasText).join(' · ');
       return (
         <li className={ROW_CLASS}>
           <TimeCell at={event.at} />
           <PencilLine className={`${ICON_CLASS} text-blue-600 dark:text-blue-400`} aria-hidden="true" />
           <div className="min-w-0">
-            <p className="break-words text-gray-900 dark:text-gray-100">{label}</p>
+            <p className="break-words text-gray-900 dark:text-gray-100">
+              <RecordLink link={resolveStaffActivityRecordLink(event)}>{label}</RecordLink>
+            </p>
             {meta ? <p className="break-words text-xs text-gray-500 dark:text-gray-400">{meta}</p> : null}
           </div>
         </li>

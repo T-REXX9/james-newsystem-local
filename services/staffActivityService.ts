@@ -37,12 +37,14 @@ export interface StaffActivityViewItem {
   detail?: string;
   /** Customer name for customer record views; show instead of `refno` when present. */
   ref_label?: string;
+  /** 'customer' when `refno` is a customer ID the server recognised. */
+  ref_type?: string;
 }
 
 export type StaffActivityEvent =
   | { kind: 'page'; at: string; page: string }
   | { kind: 'print'; at: string; page: string }
-  | { kind: 'action'; at: string; page: string; action: string; refno: string; detail: string; label: string }
+  | { kind: 'action'; at: string; page: string; action: string; refno: string; detail: string; label: string; ref_label?: string; ref_type?: string; /** Internal ID of a Sales Order/Inquiry found from its number. */ record_id?: string }
   /** `action` is the call direction, `refno` the phone number, `detail` the duration in seconds. */
   | { kind: 'call'; at: string; page?: string; action: string; refno: string; detail: string }
   | { kind: 'idle'; at: string; to: string; minutes: number }

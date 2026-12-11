@@ -1,3 +1,4 @@
+import { isInternalId } from './staffActivityRecordLink';
 import type {
   StaffActivityDay,
   StaffActivityEvent,
@@ -90,11 +91,13 @@ export const describeLastEvent = (event: StaffActivityLastEvent): string => {
       return `Printed from ${page}`;
     case 'call':
       return describeCall(event);
-    case 'action':
-      return event.label || event.action || 'Saved a record';
+    case 'action': {
+      const label = event.label || event.action || 'Saved a record';
+      return hasText(event.ref_label) ? `${label}: ${event.ref_label}` : label;
+    }
     case 'view': {
       if (hasText(event.ref_label)) return `Viewed ${page}: ${event.ref_label}`;
-      if (hasText(event.refno)) return `Viewed ${page} record ${event.refno}`;
+      if (hasText(event.refno) && !isInternalId(event.refno)) return `Viewed ${page} record ${event.refno}`;
       return hasText(event.detail) ? `${page}: ${event.detail}` : `Viewed ${page}`;
     }
     case 'views':
