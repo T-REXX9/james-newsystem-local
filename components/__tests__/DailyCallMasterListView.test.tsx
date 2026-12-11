@@ -1332,6 +1332,33 @@ describe('DailyCallMasterListView', () => {
     expect(screen.queryByRole('status', { name: 'Priority Override Shop override to Recovery List' })).not.toBeInTheDocument();
   });
 
+  it('lets the Master User undo an override from the All Customers tab', async () => {
+    const user = userEvent.setup();
+    const overriddenRow = {
+      id: 'all-tab-override-1', shopName: 'All Tab Override Shop', province: 'Manila', city: 'Manila',
+      contactNumber: '0931', assignedTo: 'Joan Jerusalem', customerStatus: 1, debtType: 'Good',
+      lastPurchaseDate: 'May 26, 2026', lastPurchaseDateRaw: '2026-05-26', purchaseCount: 1,
+      priorityTransactionCount: 1, ledgerTransactionCount: 1, listCategory: 'priority' as const,
+      totalSales: 5000, currentMonthSales: 0, averageMonthlySales: 0, averageMonthlySalesMonthCount: 0,
+      recentThreeMonthSales: 0, previousThreeMonthSales: 0, salesTrendPercent: 0, daysSinceLastPurchase: 20,
+      monthsSinceLastPurchase: 0, purchaseAgeGroup: 'two_weeks_to_one_month' as const,
+      isOverridden: true, overrideReason: 'Customer not interested',
+    };
+    vi.mocked(fetchDailyCallMasterList)
+      .mockResolvedValueOnce({ meta: { fromDate: '2025-10-01', toDate: '2026-06-15', count: 1 }, pendingDuplicateProspects: [], items: [overriddenRow] })
+      .mockResolvedValue({ meta: { fromDate: '2025-10-01', toDate: '2026-06-15', count: 1 }, pendingDuplicateProspects: [], items: [{ ...overriddenRow, isOverridden: false, overrideReason: '' }] });
+
+    render(<DailyCallMasterListView currentUser={masterUser} />);
+    await user.click(await screen.findByRole('button', { name: /^All Customers \(1\)$/ }));
+    await user.click(await screen.findByRole('button', { name: 'Remove Recovery List override for All Tab Override Shop' }));
+
+    await waitFor(() => expect(sendSalesReportMessage).toHaveBeenLastCalledWith(expect.objectContaining({
+      contactId: 'all-tab-override-1',
+      body: 'Priority List Override: Removed',
+    })));
+    await waitFor(() => expect(screen.queryByRole('status', { name: 'All Tab Override Shop override to Recovery List' })).not.toBeInTheDocument());
+  });
+
   it('shows the Do Not Call badge and remove action for flagged customers in the master list', async () => {
     window.history.replaceState({}, '', window.location.href);
     vi.mocked(fetchDailyCallMasterList).mockResolvedValue({

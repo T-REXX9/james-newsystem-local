@@ -2616,7 +2616,7 @@ const DailyCallMasterListView: React.FC<DailyCallMasterListViewProps> = ({ curre
                       && isProspectRow(row) && !isVerifiedByWorkflow(row) && !viewOnlyRow;
                     const canVerifyProspect = activeCategory.id === 'unverified' && showMasterActions && isProspectRow(row) && !isVerifiedByWorkflow(row);
                     const canUndoOverride = !viewOnlyRow && canEditCustomerDatabase && isMasterUserType(currentUser)
-                      && activeCategory.id === 'recovery' && Boolean(row.isOverridden);
+                      && Boolean(row.isOverridden);
                     const canBlacklist = !viewOnlyRow && canEditCustomerDatabase;
                     const canRemoveBlacklist = rowBlocked && !row.dataIntegrityException && canEditCustomerDatabase;
                     const isBookmarked = row.id === bookmarkedContactId;
