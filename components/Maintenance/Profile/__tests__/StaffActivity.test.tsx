@@ -231,6 +231,14 @@ describe('StaffActivity', () => {
     expect(screen.getByText('No activity recorded for this period')).toBeInTheDocument();
   });
 
+  it('shows no skeleton when the session ended during loading', async () => {
+    fetchStaffActivity.mockRejectedValueOnce(new Error('Token expired'));
+    render(<StaffActivity initialUserId="7" initialDate="2026-12-10" />);
+    await waitFor(() => expect(fetchStaffActivity).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole('status', { name: 'Loading activity' })).not.toBeInTheDocument());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('shows errors inline with a Retry button', async () => {
     fetchStaffActivity
       .mockRejectedValueOnce(new Error('Server is busy'))

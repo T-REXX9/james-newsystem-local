@@ -286,7 +286,8 @@ const DaySection = memo(function DaySection({ day }: { day: StaffActivityDay }) 
   );
 });
 
-type LoadStatus = 'idle' | 'loading' | 'ready' | 'error';
+// 'ended': the session ended mid-load; the app shows login, so render nothing here.
+type LoadStatus = 'idle' | 'loading' | 'ready' | 'error' | 'ended';
 
 export default function StaffActivity({ initialUserId, initialDate }: StaffActivityProps) {
   const [view, setView] = useState<StaffActivityView>(() => {
@@ -356,7 +357,7 @@ export default function StaffActivity({ initialUserId, initialDate }: StaffActiv
     } catch (err) {
       if (seq !== requestSeqRef.current) return;
       if (shouldSuppressAuthError(err)) {
-        setStatus('idle');
+        setStatus('ended');
         return;
       }
       setError(errorMessage(err, 'Could not load activity.'));
@@ -449,7 +450,9 @@ export default function StaffActivity({ initialUserId, initialDate }: StaffActiv
   };
 
   let body: React.ReactNode;
-  if (!userId) {
+  if (status === 'ended') {
+    body = null;
+  } else if (!userId) {
     body = <StateMessage>Choose an employee to see their activity.</StateMessage>;
   } else if (status === 'loading' || status === 'idle') {
     body = <LoadingSkeleton />;

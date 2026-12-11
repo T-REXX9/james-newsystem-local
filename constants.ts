@@ -58,7 +58,6 @@ export const DEFAULT_STAFF_ACCESS_RIGHTS = [
   'maintenance-profile-team',
   'maintenance-profile-approver',
   'maintenance-profile-activity-logs',
-  'maintenance-profile-staff-activity',
   'maintenance-profile-system-access',
   'maintenance-profile-recycle-bin',
 ];
