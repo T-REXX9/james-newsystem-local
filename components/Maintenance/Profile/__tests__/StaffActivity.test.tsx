@@ -1,16 +1,19 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import StaffActivity from '../StaffActivity';
+import { statusFor } from '../StaffActivityOverview';
 import type { StaffActivityDay } from '../../../../services/staffActivityService';
 
-const { fetchStaffActivity, fetchStaffActivityUsers } = vi.hoisted(() => ({
+const { fetchStaffActivity, fetchStaffActivityUsers, fetchStaffActivityOverview } = vi.hoisted(() => ({
   fetchStaffActivity: vi.fn(),
   fetchStaffActivityUsers: vi.fn(),
+  fetchStaffActivityOverview: vi.fn(),
 }));
 
 vi.mock('../../../../services/staffActivityService', () => ({
   fetchStaffActivity,
   fetchStaffActivityUsers,
+  fetchStaffActivityOverview,
 }));
 
 const emptySummary = {
@@ -92,6 +95,39 @@ const users = [
   { user_id: '9', name: 'Ben Reyes' },
 ];
 
+const overview = {
+  date: '2026-12-11',
+  server_now: '2026-12-11 10:00:00',
+  items: [
+    {
+      user_id: '7',
+      name: 'Anna Cruz',
+      summary: {
+        ...emptySummary,
+        first_at: '2026-12-11 07:02:00',
+        last_at: '2026-12-11 09:55:00',
+        active_minutes: 95,
+        action_count: 12,
+        call_count: 4,
+        missed_call_count: 1,
+        view_count: 30,
+        active_by_hour: Array.from({ length: 24 }, (_, hour) => (hour >= 7 && hour <= 9 ? 30 : 0)),
+        idle_gaps: [{ from: '2026-12-11 07:10:00', to: '2026-12-11 08:00:00', minutes: 50 }],
+      },
+      last_event: {
+        kind: 'action', at: '2026-12-11 09:55:00', page: 'Call Report', action: 'Create', refno: 'DCR-1', detail: '', label: 'Created Call Report record',
+      },
+    },
+    {
+      user_id: '9',
+      name: 'Ben Reyes',
+      summary: { ...emptySummary, first_at: '2026-12-11 08:00:00', last_at: '2026-12-11 08:30:00', view_count: 2 },
+      last_event: { kind: 'view', at: '2026-12-11 08:30:00', page: 'Customer Database', refno: 'C-1', detail: '', ref_label: 'ABC Trading' },
+    },
+    { user_id: '11', name: 'Cara Lim', summary: null, last_event: null },
+  ],
+};
+
 const pickEmployee = async (name: string) => {
   fireEvent.click(screen.getByRole('button', { name: /employee/i }));
   fireEvent.click(await screen.findByRole('button', { name }));
@@ -104,6 +140,7 @@ describe('StaffActivity', () => {
     window.history.replaceState({ other: 'keep' }, '', window.location.href);
     fetchStaffActivityUsers.mockResolvedValue(users);
     fetchStaffActivity.mockResolvedValue({ days: [fullDay], next_before: null });
+    fetchStaffActivityOverview.mockResolvedValue(overview);
   });
 
   afterEach(() => {
@@ -112,11 +149,75 @@ describe('StaffActivity', () => {
     vi.clearAllMocks();
   });
 
-  it('prompts_before_employee_selected', async () => {
+  it('opens on every staff member\'s cards without choosing anyone', async () => {
     render(<StaffActivity />);
-    expect(await screen.findByText('Choose an employee to see their activity.')).toBeInTheDocument();
-    await waitFor(() => expect(fetchStaffActivityUsers).toHaveBeenCalled());
+
+    const working = await screen.findByRole('list', { name: 'Staff with activity' });
+    await waitFor(() => expect(fetchStaffActivityOverview).toHaveBeenCalledWith('2026-12-11'));
     expect(fetchStaffActivity).not.toHaveBeenCalled();
+
+    const anna = within(working).getByRole('button', { name: /Anna Cruz/ });
+    expect(within(anna).getByText('Active now')).toBeInTheDocument();
+    expect(within(anna).getByText('7:02 AM to 9:55 AM')).toBeInTheDocument();
+    expect(within(anna).getByText('1h 35m')).toBeInTheDocument();
+    expect(within(anna).getByText('1 missed')).toBeInTheDocument();
+    expect(within(anna).getByText('Longest idle 50m, 7:10 AM to 8:00 AM')).toBeInTheDocument();
+    expect(within(anna).getByText('Created Call Report record')).toBeInTheDocument();
+
+    const ben = within(working).getByRole('button', { name: /Ben Reyes/ });
+    expect(within(ben).getByText('Idle 1h 30m')).toBeInTheDocument();
+    expect(within(ben).getByText('Viewed Customer Database: ABC Trading')).toBeInTheDocument();
+
+    const absent = screen.getByRole('region', { name: 'No activity today (1)' });
+    expect(within(absent).getByRole('button', { name: /Cara Lim/ })).toHaveTextContent('No activity today');
+    expect(screen.getByText(/of 3 staff active today/)).toHaveTextContent('2 of 3 staff active today');
+  });
+
+  it('stops counting idle time at 9 PM office close', () => {
+    const at = (lastAt: string) => ({ user_id: '1', name: 'X', summary: { ...emptySummary, first_at: lastAt, last_at: lastAt }, last_event: null });
+    // Left at 5:36 PM, viewed at 11:15 PM: idle only until 9 PM.
+    expect(statusFor(at('2026-12-11 17:36:00'), true, '2026-12-11 23:15:00')).toEqual({ tone: 'idle', label: 'Idle 3h 24m' });
+    // Before 9 PM the idle clock still runs normally.
+    expect(statusFor(at('2026-12-11 17:36:00'), true, '2026-12-11 19:00:00')).toEqual({ tone: 'idle', label: 'Idle 1h 24m' });
+    // Working past 9 PM is never called idle.
+    expect(statusFor(at('2026-12-11 21:30:00'), true, '2026-12-11 23:00:00')).toEqual({ tone: 'away', label: 'Last active 1h 30m ago' });
+    // Under 45 idle minutes before close.
+    expect(statusFor(at('2026-12-11 20:30:00'), true, '2026-12-11 21:30:00')).toEqual({ tone: 'away', label: 'Last active 1h ago' });
+    expect(statusFor(at('2026-12-11 22:55:00'), true, '2026-12-11 23:00:00')).toEqual({ tone: 'active', label: 'Active now' });
+  });
+
+  it('opens a card\'s timeline and All staff goes back to the cards', async () => {
+    render(<StaffActivity />);
+    fireEvent.click(await screen.findByRole('button', { name: /Anna Cruz/ }));
+
+    await waitFor(() => expect(fetchStaffActivity).toHaveBeenCalledWith({
+      userId: '7', dateFrom: '2026-12-11', dateTo: '2026-12-11',
+    }));
+    expect(window.history.state.staffActivity).toMatchObject({ mode: 'detail', pushed: true, view: { userId: '7', period: 'today' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'All staff' }));
+    expect(await screen.findByRole('list', { name: 'Staff with activity' })).toBeInTheDocument();
+    expect(window.history.state).toMatchObject({ other: 'keep', staffActivity: { mode: 'overview', date: '2026-12-11' } });
+  });
+
+  it('previous day loads that day and has no live status', async () => {
+    render(<StaffActivity />);
+    await screen.findByRole('list', { name: 'Staff with activity' });
+    fetchStaffActivityOverview.mockResolvedValue({ ...overview, date: '2026-12-10' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Previous day' }));
+    await waitFor(() => expect(fetchStaffActivityOverview).toHaveBeenLastCalledWith('2026-12-10'));
+    expect(await screen.findByText('Thu, Dec 10, 2026')).toBeInTheDocument();
+    expect(screen.queryByText('Active now')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Next day' })).toBeEnabled();
+  });
+
+  it('shows overview errors with Retry', async () => {
+    fetchStaffActivityOverview.mockRejectedValueOnce(new Error('Server is busy'));
+    render(<StaffActivity />);
+    expect(await screen.findByText('Server is busy')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByRole('list', { name: 'Staff with activity' })).toBeInTheDocument();
   });
 
   it('renders_summary_and_idle_line', async () => {
@@ -224,7 +325,7 @@ describe('StaffActivity', () => {
   });
 
   it('period buttons set the date range and picking an employee loads today', async () => {
-    render(<StaffActivity />);
+    render(<StaffActivity initialUserId="7" />);
     await pickEmployee('Ben Reyes');
     await waitFor(() => expect(fetchStaffActivity).toHaveBeenLastCalledWith({
       userId: '9', dateFrom: '2026-12-11', dateTo: '2026-12-11',
@@ -245,12 +346,12 @@ describe('StaffActivity', () => {
   });
 
   it('keeps the view in history state and restores it', async () => {
-    const { unmount } = render(<StaffActivity />);
+    const { unmount } = render(<StaffActivity initialUserId="7" />);
     await pickEmployee('Ben Reyes');
     fireEvent.click(screen.getByRole('button', { name: 'This week' }));
-    await waitFor(() => expect(window.history.state).toEqual({
+    await waitFor(() => expect(window.history.state).toMatchObject({
       other: 'keep',
-      staffActivity: { userId: '9', period: 'week', date: '' },
+      staffActivity: { mode: 'detail', view: { userId: '9', period: 'week', date: '' } },
     }));
     unmount();
 
