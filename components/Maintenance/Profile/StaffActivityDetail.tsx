@@ -232,7 +232,7 @@ const DaySection = memo(function DaySection({ day }: { day: StaffActivityDay }) 
     <section aria-labelledby={headingId} className="space-y-2">
       <h2
         id={headingId}
-        className="sticky top-0 z-10 -mx-1 bg-gray-50/95 px-1 py-2 text-sm font-semibold text-gray-900 backdrop-blur-sm dark:bg-gray-900/95 dark:text-white"
+        className="pt-2 text-sm font-semibold text-gray-900 dark:text-white"
       >
         {label}
       </h2>
