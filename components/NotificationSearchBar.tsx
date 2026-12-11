@@ -75,23 +75,22 @@ const Chip: React.FC<{ icon?: React.ReactNode; label: string; onRemove: () => vo
 const DatePopover: React.FC<{
   value: NotificationDateFilter;
   onPick: (date: NotificationDateFilter) => void;
-  onClose: () => void;
-}> = ({ value, onPick, onClose }) => {
+}> = ({ value, onPick }) => {
   const today = toIsoDay(new Date());
   const [from, setFrom] = useState(value && 'from' in value ? value.from : '');
   const [to, setTo] = useState(value && 'to' in value ? value.to : '');
   const canApply = Boolean(from && from <= today && (!to || to <= today));
+  const firstButtonRef = useRef<HTMLButtonElement>(null);
+
+  // Move focus into the picker so keyboard users land on the presets.
+  useEffect(() => {
+    firstButtonRef.current?.focus();
+  }, []);
 
   return (
     <div
       role="dialog"
       aria-label="Filter by date"
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') {
-          event.stopPropagation();
-          onClose();
-        }
-      }}
       className="absolute right-0 top-full z-20 mt-1 w-64 rounded-lg border border-slate-200 bg-white p-3 shadow-lg dark:border-slate-700 dark:bg-slate-900"
     >
       <div className="grid grid-cols-2 gap-1.5">
@@ -100,6 +99,7 @@ const DatePopover: React.FC<{
           return (
             <button
               key={preset}
+              ref={preset === 'today' ? firstButtonRef : undefined}
               type="button"
               aria-pressed={active}
               onClick={() => onPick({ preset })}
@@ -177,6 +177,7 @@ export const NotificationSearchBar: React.FC<NotificationSearchBarProps> = ({
   const [dateOpen, setDateOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const dateButtonRef = useRef<HTMLButtonElement>(null);
   const listboxId = useId();
   const optionId = (index: number) => `${listboxId}-option-${index}`;
 
@@ -242,7 +243,18 @@ export const NotificationSearchBar: React.FC<NotificationSearchBarProps> = ({
   let lastKind: NotificationSuggestion['kind'] | null = null;
 
   return (
-    <div ref={wrapperRef} className="relative">
+    <div
+      ref={wrapperRef}
+      className="relative"
+      onKeyDown={(event) => {
+        // Escape closes the date picker from anywhere in the search area, then returns focus to its button.
+        if (event.key === 'Escape' && dateOpen) {
+          event.stopPropagation();
+          setDateOpen(false);
+          dateButtonRef.current?.focus();
+        }
+      }}
+    >
       <div className="flex items-start gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 transition focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/30 dark:border-slate-700 dark:bg-slate-900">
         <Search className="mt-1 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
@@ -294,6 +306,7 @@ export const NotificationSearchBar: React.FC<NotificationSearchBarProps> = ({
         </div>
         <button
           type="button"
+          ref={dateButtonRef}
           aria-label="Filter by date"
           aria-expanded={dateOpen}
           onClick={() => {
@@ -358,7 +371,6 @@ export const NotificationSearchBar: React.FC<NotificationSearchBarProps> = ({
       {dateOpen ? (
         <DatePopover
           value={search.date}
-          onClose={() => setDateOpen(false)}
           onPick={(date) => {
             onSearchChange({ ...search, date });
             setDateOpen(false);
@@ -376,7 +388,10 @@ interface NotificationFavoritesRowProps {
   onApply: (favorite: NotificationFavorite) => void;
 }
 
-/** Up to 5 saved searches, always on one line; long names shrink with an ellipsis. */
+/**
+ * Up to 5 saved searches as one row of equal tiles. A name may use two short
+ * lines so most names show in full; longer ones end with an ellipsis (full name on hover).
+ */
 export const NotificationFavoritesRow: React.FC<NotificationFavoritesRowProps> = ({ favorites, counts, activeId, onApply }) => {
   if (favorites.length === 0) {
     return (
@@ -388,7 +403,12 @@ export const NotificationFavoritesRow: React.FC<NotificationFavoritesRowProps> =
   }
 
   return (
-    <div role="group" aria-label="Favourite filters" className="flex min-w-0 flex-nowrap items-center gap-1.5 overflow-hidden">
+    <div
+      role="group"
+      aria-label="Favourite filters"
+      className="grid gap-1 pt-1.5 sm:gap-1.5"
+      style={{ gridTemplateColumns: `repeat(${favorites.length}, minmax(0, 1fr))` }}
+    >
       {favorites.map((favorite, index) => {
         const active = favorite.id === activeId;
         const unread = counts[index] || 0;
@@ -399,18 +419,17 @@ export const NotificationFavoritesRow: React.FC<NotificationFavoritesRowProps> =
             aria-pressed={active}
             title={favorite.name}
             onClick={() => onApply(favorite)}
-            className={`inline-flex min-w-0 shrink items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+            className={`relative flex min-h-[2.5rem] min-w-0 items-center rounded-lg border px-1.5 py-1 text-left sm:px-2 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 active:scale-[0.98] motion-reduce:active:scale-100 ${
               active
                 ? 'border-blue-500 bg-blue-600 text-white dark:border-blue-400'
                 : 'border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800'
             }`}
           >
-            <span className="min-w-0 truncate">{favorite.name}</span>
+            <span className="min-w-0 flex-1 break-words hyphens-auto text-[11px] font-medium leading-tight tracking-tight line-clamp-2 sm:tracking-normal">{favorite.name}</span>
+            {/* The count sits on the corner so the name keeps the tile's full width. */}
             {unread > 0 ? (
               <span
-                className={`shrink-0 rounded-full px-1.5 text-[11px] font-semibold leading-4 ${
-                  active ? 'bg-white/25 text-white' : 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-200'
-                }`}
+                className="absolute -right-1 -top-1.5 rounded-full bg-blue-600 px-1 text-[10px] font-semibold leading-4 text-white ring-2 ring-white dark:ring-slate-900"
                 aria-label={`${unread} unread`}
               >
                 {unread > 99 ? '99+' : unread}

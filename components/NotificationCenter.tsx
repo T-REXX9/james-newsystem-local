@@ -20,7 +20,7 @@ import {
   fetchNotificationFavorites,
   fetchNotificationFilterCounts,
   fetchNotificationJobTypes,
-  fetchNotificationProfiles,
+  fetchNotificationPeople,
   fetchNotifications as fetchNotificationsApi,
   markAllAsRead as markAllAsReadApi,
   NotificationJobTypeSummary,
@@ -183,12 +183,7 @@ const NotificationCenter: React.FC = () => {
     void fetchNotificationFavorites<NotificationFavorite>({ signal: controller.signal }).then((rows) => {
       if (rows) setFavorites(rows.map((row) => ({ ...row, filter: normalizeSearch(row.filter) })).slice(0, MAX_FAVORITES));
     });
-    void fetchNotificationProfiles().then((profiles) => {
-      setStaffOptions(profiles
-        .map((profile) => ({ id: String(profile.id), name: String(profile.full_name || profile.email || '').trim() }))
-        .filter((person) => person.id && person.name)
-        .sort((a, b) => a.name.localeCompare(b.name)));
-    });
+    void fetchNotificationPeople({ signal: controller.signal }).then(setStaffOptions);
     return () => controller.abort();
   }, [isOpen, userId]);
 
@@ -460,7 +455,7 @@ const NotificationCenter: React.FC = () => {
 
       {/* Dropdown Panel */}
       {isOpen && (
-        <div className="fixed inset-x-2 top-16 sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-2 sm:w-[28rem] bg-white dark:bg-slate-900 rounded-lg shadow-xl border border-slate-200 dark:border-slate-700 z-50 flex flex-col max-h-[min(36rem,80vh)]">
+        <div className="fixed inset-x-2 top-16 sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-2 sm:w-[32rem] bg-white dark:bg-slate-900 rounded-lg shadow-xl border border-slate-200 dark:border-slate-700 z-50 flex flex-col max-h-[min(36rem,80vh)]">
           {/* Header */}
           <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 dark:border-slate-700">
             <h3 className="text-sm font-semibold text-slate-900 dark:text-white">

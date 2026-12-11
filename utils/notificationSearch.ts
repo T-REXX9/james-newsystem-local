@@ -116,7 +116,8 @@ export const searchToFilter = (
 /** Readable favourite name built from the chips, e.g. "Jenny Mae + Daily Collection Entry". */
 export const searchName = (search: NotificationSearch): string => {
   const parts = [
-    ...search.staff.map((person) => person.name),
+    // First names keep favourite chips short ("Jenny + Daily Collection Entry").
+    ...search.staff.map((person) => person.name.trim().split(/\s+/)[0] || person.name),
     ...search.types.map((type) => notificationJobTypeLabel(type)),
     ...(search.text.trim() ? [`"${search.text.trim()}"`] : []),
     ...(search.date ? [dateFilterLabel(search.date)] : []),

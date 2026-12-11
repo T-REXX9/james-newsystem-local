@@ -17,7 +17,7 @@ const triggerInventoryAlertScanMock = vi.fn();
 const fetchNotificationJobTypesMock = vi.fn();
 const fetchNotificationFavoritesMock = vi.fn();
 const fetchNotificationFilterCountsMock = vi.fn();
-const fetchNotificationProfilesMock = vi.fn();
+const fetchNotificationPeopleMock = vi.fn();
 const saveNotificationFavoritesMock = vi.fn();
 
 vi.mock('../../services/notificationLocalApiService', () => ({
@@ -32,7 +32,7 @@ vi.mock('../../services/notificationLocalApiService', () => ({
   fetchNotificationJobTypes: (...args: unknown[]) => fetchNotificationJobTypesMock(...args),
   fetchNotificationFavorites: (...args: unknown[]) => fetchNotificationFavoritesMock(...args),
   fetchNotificationFilterCounts: (...args: unknown[]) => fetchNotificationFilterCountsMock(...args),
-  fetchNotificationProfiles: (...args: unknown[]) => fetchNotificationProfilesMock(...args),
+  fetchNotificationPeople: (...args: unknown[]) => fetchNotificationPeopleMock(...args),
   saveNotificationFavorites: (...args: unknown[]) => saveNotificationFavoritesMock(...args),
 }));
 
@@ -84,10 +84,10 @@ describe('NotificationCenter', () => {
     fetchNotificationFavoritesMock.mockResolvedValue([]);
     fetchNotificationFilterCountsMock.mockReset();
     fetchNotificationFilterCountsMock.mockImplementation((_user: string, filters: unknown[]) => Promise.resolve(filters.map(() => 0)));
-    fetchNotificationProfilesMock.mockReset();
-    fetchNotificationProfilesMock.mockResolvedValue([
-      { id: '71', email: 'jenny@example.test', full_name: 'Jenny Mae' },
-      { id: '72', email: 'colleen@example.test', full_name: 'Colleen Ramos' },
+    fetchNotificationPeopleMock.mockReset();
+    fetchNotificationPeopleMock.mockResolvedValue([
+      { id: '71', name: 'Jenny Mae' },
+      { id: '72', name: 'Colleen Ramos' },
     ]);
     saveNotificationFavoritesMock.mockReset();
     saveNotificationFavoritesMock.mockImplementation((rows: unknown[]) => Promise.resolve(rows));
@@ -171,6 +171,28 @@ describe('NotificationCenter', () => {
 
     await user.click(screen.getByRole('button', { name: 'Clear search' }));
     expect(screen.queryByRole('button', { name: 'Remove Jenny Mae' })).not.toBeInTheDocument();
+  });
+
+  it('filters by a date preset and Escape closes the date picker', async () => {
+    fetchNotificationsMock.mockResolvedValue([]);
+    getUnreadCountMock.mockResolvedValue(0);
+    const user = userEvent.setup();
+    renderNotificationCenter();
+    await user.click(await screen.findByTitle('Notifications'));
+
+    await user.click(screen.getByRole('button', { name: 'Filter by date' }));
+    expect(screen.getByRole('button', { name: 'Today' })).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Filter by date' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Filter by date' })).toHaveFocus();
+
+    await user.click(screen.getByRole('button', { name: 'Filter by date' }));
+    await user.click(screen.getByRole('button', { name: 'Last 7 days' }));
+    expect(screen.getByRole('button', { name: 'Remove Last 7 days' })).toBeInTheDocument();
+    await waitFor(() => expect(fetchNotificationsMock).toHaveBeenLastCalledWith('user-1', 100, undefined, expect.anything(), expect.objectContaining({
+      dateFrom: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      dateTo: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+    })));
   });
 
   it('saves up to five favourites to the account and applies them in one row', async () => {

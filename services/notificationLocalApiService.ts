@@ -312,6 +312,28 @@ export async function fetchNotificationFavorites<T>(options?: NotificationReques
   }
 }
 
+/** Company accounts (owner and staff) the bell can search by; empty when unavailable. */
+export async function fetchNotificationPeople(options?: NotificationRequestOptions): Promise<Array<{ id: string; name: string }>> {
+  try {
+    const response = await fetch(`${API_BASE_URL}/notifications/people`, {
+      headers: getAuthHeaders(),
+      signal: options?.signal,
+    });
+    if (!response.ok) {
+      throw new Error(await parseApiErrorMessage(response));
+    }
+    const rows = extractApiData<Array<{ id: unknown; name: unknown }>>(await response.json());
+    return Array.isArray(rows)
+      ? rows.map((row) => ({ id: String(row.id ?? ''), name: String(row.name ?? '').trim() })).filter((row) => row.id && row.name)
+      : [];
+  } catch (error) {
+    if ((error as Error)?.name !== 'AbortError' && !isAuthSessionEndedError(error)) {
+      console.error('Error fetching notification people:', error);
+    }
+    return [];
+  }
+}
+
 /** Replaces the user's favourites; resolves to the saved list, or throws the API's message. */
 export async function saveNotificationFavorites<T>(favorites: T[]): Promise<T[]> {
   const response = await fetch(`${API_BASE_URL}/notifications/favorites`, {

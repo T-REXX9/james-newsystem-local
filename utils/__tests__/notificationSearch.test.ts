@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  type NotificationSearch,
   applySuggestion,
   buildSuggestions,
   EMPTY_SEARCH,
@@ -62,7 +63,7 @@ describe('notification search', () => {
 
   it('names, compares and converts a search', () => {
     const search = { types: ['daily_collection'], staff: [staff[0]], text: ' paid ', date: { preset: 'today' as const } };
-    expect(searchName(search)).toBe('Jenny Mae + Daily Collection Entry + "paid" + Today');
+    expect(searchName(search)).toBe('Jenny + Daily Collection Entry + "paid" + Today');
     expect(sameSearch(search, { ...search, text: 'PAID', types: ['daily_collection'] })).toBe(true);
     expect(sameSearch(search, { ...search, date: null })).toBe(false);
     expect(searchToFilter(search, 'notification', today)).toEqual({
@@ -77,8 +78,8 @@ describe('notification search', () => {
   });
 
   it('removes the newest chip first', () => {
-    const search = { types: ['invoice'], staff: [staff[0]], text: 'x', date: { preset: 'today' as const } };
-    const steps = [search];
+    const search: NotificationSearch = { types: ['invoice'], staff: [staff[0]], text: 'x', date: { preset: 'today' } };
+    const steps: NotificationSearch[] = [search];
     for (let i = 0; i < 4; i += 1) steps.push(removeLastChip(steps[steps.length - 1]));
     expect(steps[1].text).toBe('');
     expect(steps[2].date).toBeNull();
