@@ -54,11 +54,36 @@ export interface NotificationRequestOptions {
   signal?: AbortSignal;
 }
 
-/** Narrow the bell list to one tab and/or one job type (case 70). */
+/** Narrow the bell list to one tab, job types (case 70) and the bell search. */
 export interface NotificationListFilter {
   jobType?: string;
+  /** Any of these job types (OR). */
+  jobTypes?: string[];
   category?: NotificationCategory;
+  /** Text in the title or message. */
+  q?: string;
+  /** Staff: actor ids, or names found in the message (OR together). */
+  actorIds?: string[];
+  actorNames?: string[];
+  /** YYYY-MM-DD; a date also searches past the usual 10-day window. */
+  dateFrom?: string;
+  dateTo?: string;
 }
+
+/** Same filter in the API's parameter names. */
+const filterToApi = (filter?: NotificationListFilter): Record<string, string> => {
+  const out: Record<string, string> = {};
+  if (!filter) return out;
+  const jobTypes = [...(filter.jobType ? [filter.jobType] : []), ...(filter.jobTypes || [])];
+  if (jobTypes.length) out.job_type = jobTypes.join(',');
+  if (filter.category) out.category = filter.category;
+  if (filter.q?.trim()) out.q = filter.q.trim();
+  if (filter.actorIds?.length) out.actor_id = filter.actorIds.join(',');
+  if (filter.actorNames?.length) out.actor_name = filter.actorNames.join(',');
+  if (filter.dateFrom) out.date_from = filter.dateFrom;
+  if (filter.dateTo) out.date_to = filter.dateTo;
+  return out;
+};
 
 export interface NotificationJobTypeSummary {
   category: NotificationCategory;
@@ -176,8 +201,7 @@ export async function fetchNotifications(
       limit: String(limit),
       max_age_days: String(maxAgeDays),
     });
-    if (filter?.jobType) params.set('job_type', filter.jobType);
-    if (filter?.category) params.set('category', filter.category);
+    Object.entries(filterToApi(filter)).forEach(([key, value]) => params.set(key, value));
 
     const response = await fetch(`${API_BASE_URL}/notifications?${params.toString()}`, {
       headers: getAuthHeaders(),
@@ -239,6 +263,67 @@ export async function fetchNotificationJobTypes(
     }
     return [];
   }
+}
+
+/** Unread count for each saved bell filter, in order; zeros when the API is unreachable. */
+export async function fetchNotificationFilterCounts(
+  userId: string | undefined,
+  filters: NotificationListFilter[],
+  options?: NotificationRequestOptions
+): Promise<number[]> {
+  if (filters.length === 0) return [];
+  try {
+    const response = await fetch(`${API_BASE_URL}/notifications/filter-counts`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      signal: options?.signal,
+      body: JSON.stringify({ user_id: getEffectiveUserId(userId), filters: filters.map(filterToApi) }),
+    });
+    if (!response.ok) {
+      throw new Error(await parseApiErrorMessage(response));
+    }
+    const counts = extractApiData<number[]>(await response.json());
+    return filters.map((_, index) => Number(Array.isArray(counts) ? counts[index] : 0) || 0);
+  } catch (error) {
+    if ((error as Error)?.name !== 'AbortError' && !isAuthSessionEndedError(error)) {
+      console.error('Error fetching notification filter counts:', error);
+    }
+    return filters.map(() => 0);
+  }
+}
+
+/** The signed-in user's saved bell searches (stored on the account). */
+export async function fetchNotificationFavorites<T>(options?: NotificationRequestOptions): Promise<T[] | null> {
+  try {
+    const response = await fetch(`${API_BASE_URL}/notifications/favorites`, {
+      headers: getAuthHeaders(),
+      signal: options?.signal,
+    });
+    if (!response.ok) {
+      throw new Error(await parseApiErrorMessage(response));
+    }
+    const rows = extractApiData<T[]>(await response.json());
+    return Array.isArray(rows) ? rows : [];
+  } catch (error) {
+    if ((error as Error)?.name !== 'AbortError' && !isAuthSessionEndedError(error)) {
+      console.error('Error fetching notification favourites:', error);
+    }
+    return null;
+  }
+}
+
+/** Replaces the user's favourites; resolves to the saved list, or throws the API's message. */
+export async function saveNotificationFavorites<T>(favorites: T[]): Promise<T[]> {
+  const response = await fetch(`${API_BASE_URL}/notifications/favorites`, {
+    method: 'PATCH',
+    headers: getAuthHeaders(),
+    body: JSON.stringify({ favorites }),
+  });
+  if (!response.ok) {
+    throw new Error(await parseApiErrorMessage(response));
+  }
+  const rows = extractApiData<T[]>(await response.json());
+  return Array.isArray(rows) ? rows : favorites;
 }
 
 export async function createNotification(input: CreateNotificationInput): Promise<Notification | null> {
@@ -366,8 +451,7 @@ export async function markAllAsRead(userId?: string, filter?: NotificationListFi
       headers: getAuthHeaders(),
       body: JSON.stringify({
         user_id: effectiveUserId,
-        job_type: filter?.jobType || undefined,
-        category: filter?.category || undefined,
+        ...filterToApi(filter),
       }),
     });
 

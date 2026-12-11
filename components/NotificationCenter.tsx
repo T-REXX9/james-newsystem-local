@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import {
   Bell,
   BellDot,
@@ -11,15 +11,38 @@ import {
 import { useNotifications } from './NotificationProvider';
 import { Notification, NotificationCategory } from '../types';
 import { formatDate as formatSystemDate } from '../utils/formatUtils';
-import { canonicalNotificationJobType, notificationJobTypeLabel } from '../utils/notificationJobTypes';
 import {
+  canonicalNotificationJobType,
+  NOTIFICATION_JOB_TYPE_KEYS,
+  notificationJobTypeLabel,
+} from '../utils/notificationJobTypes';
+import {
+  fetchNotificationFavorites,
+  fetchNotificationFilterCounts,
   fetchNotificationJobTypes,
+  fetchNotificationProfiles,
   fetchNotifications as fetchNotificationsApi,
   markAllAsRead as markAllAsReadApi,
   NotificationJobTypeSummary,
+  saveNotificationFavorites,
 } from '../services/notificationLocalApiService';
+import {
+  EMPTY_SEARCH,
+  isSearchEmpty,
+  MAX_FAVORITES,
+  newFavoriteId,
+  normalizeSearch,
+  NotificationFavorite,
+  NotificationSearch,
+  NotificationStaffFilter,
+  sameSearch,
+  searchName,
+  searchToFilter,
+} from '../utils/notificationSearch';
+import { NotificationFavoritesRow, NotificationSearchBar } from './NotificationSearchBar';
 
-const JOB_TYPE_LIST_LIMIT = 100;
+const SEARCH_LIST_LIMIT = 100;
+const DRAFT_DEBOUNCE_MS = 300;
 
 const NOTIFICATION_TABS: Array<{
   id: NotificationCategory;
@@ -87,13 +110,20 @@ const NotificationCenter: React.FC = () => {
   } = useNotifications();
   const [isOpen, setIsOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<NotificationCategory>('notification');
-  // Case 70: narrow the bell to one job type (Sales Inquiry, Daily Collection Entry, ...).
-  const [jobType, setJobType] = useState<string | null>(null);
+  // Bell search: chips (types, staff, date, text) plus text still being typed.
+  const [search, setSearch] = useState<NotificationSearch>(EMPTY_SEARCH);
+  const [draft, setDraft] = useState('');
+  const [debouncedDraft, setDebouncedDraft] = useState('');
   const [jobTypeSummary, setJobTypeSummary] = useState<NotificationJobTypeSummary[]>([]);
-  const [jobTypeNotifications, setJobTypeNotifications] = useState<Notification[]>([]);
-  const [isJobTypeLoading, setIsJobTypeLoading] = useState(false);
+  const [searchResults, setSearchResults] = useState<Notification[]>([]);
+  const [isSearchLoading, setIsSearchLoading] = useState(false);
+  const [staffOptions, setStaffOptions] = useState<NotificationStaffFilter[]>([]);
+  const [favorites, setFavorites] = useState<NotificationFavorite[]>([]);
+  const [favoriteCounts, setFavoriteCounts] = useState<number[]>([]);
+  const [favoriteMessage, setFavoriteMessage] = useState('');
+  const favoritesLoadedFor = useRef<string | null>(null);
   const summaryRequestId = useRef(0);
-  const jobTypeRequestId = useRef(0);
+  const searchRequestId = useRef(0);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const lastNotificationClick = useRef<{ id: string; at: number } | null>(null);
   const lastOpenedNotification = useRef<{ id: string; at: number } | null>(null);
@@ -133,30 +163,71 @@ const NotificationCenter: React.FC = () => {
     return () => controller.abort();
   }, [isOpen, notifications, userId]);
 
-  const loadJobTypeNotifications = useCallback(async (selectedJobType: string, category: NotificationCategory, signal?: AbortSignal) => {
-    const requestId = ++jobTypeRequestId.current;
-    setIsJobTypeLoading(true);
-    const rows = await fetchNotificationsApi(userId, JOB_TYPE_LIST_LIMIT, undefined, { signal }, {
-      jobType: selectedJobType,
-      category,
-    });
-    if (requestId !== jobTypeRequestId.current) return;
-    setJobTypeNotifications(rows);
-    setIsJobTypeLoading(false);
-  }, [userId]);
+  // The search the list uses: typed text counts once the user pauses.
+  const effectiveSearch = useMemo<NotificationSearch>(
+    () => (debouncedDraft.trim() ? { ...search, text: debouncedDraft.trim() } : search),
+    [debouncedDraft, search]
+  );
+  const isSearching = !isSearchEmpty(effectiveSearch);
 
-  // The provider only holds the newest notifications, so a job type is loaded from the server.
   useEffect(() => {
-    if (!isOpen || !jobType) {
-      jobTypeRequestId.current += 1;
-      setJobTypeNotifications([]);
-      setIsJobTypeLoading(false);
+    const timer = setTimeout(() => setDebouncedDraft(draft), DRAFT_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [draft]);
+
+  // Favourites and the staff list load once per user, the first time the panel opens.
+  useEffect(() => {
+    if (!isOpen || favoritesLoadedFor.current === userId) return;
+    favoritesLoadedFor.current = userId;
+    const controller = new AbortController();
+    void fetchNotificationFavorites<NotificationFavorite>({ signal: controller.signal }).then((rows) => {
+      if (rows) setFavorites(rows.map((row) => ({ ...row, filter: normalizeSearch(row.filter) })).slice(0, MAX_FAVORITES));
+    });
+    void fetchNotificationProfiles().then((profiles) => {
+      setStaffOptions(profiles
+        .map((profile) => ({ id: String(profile.id), name: String(profile.full_name || profile.email || '').trim() }))
+        .filter((person) => person.id && person.name)
+        .sort((a, b) => a.name.localeCompare(b.name)));
+    });
+    return () => controller.abort();
+  }, [isOpen, userId]);
+
+  // Unread count per favourite for the active tab, refreshed with the bell.
+  useEffect(() => {
+    if (!isOpen || favorites.length === 0) {
+      setFavoriteCounts([]);
       return;
     }
     const controller = new AbortController();
-    void loadJobTypeNotifications(jobType, activeTab, controller.signal);
+    void fetchNotificationFilterCounts(
+      userId,
+      favorites.map((favorite) => searchToFilter(favorite.filter, activeTab)),
+      { signal: controller.signal }
+    ).then((counts) => {
+      if (!controller.signal.aborted) setFavoriteCounts(counts);
+    });
     return () => controller.abort();
-  }, [isOpen, jobType, activeTab, notifications, loadJobTypeNotifications]);
+  }, [isOpen, favorites, activeTab, notifications, userId]);
+
+  // The provider only holds the newest notifications, so a search runs on the server.
+  useEffect(() => {
+    if (!isOpen || !isSearching) {
+      searchRequestId.current += 1;
+      setSearchResults([]);
+      setIsSearchLoading(false);
+      return;
+    }
+    const requestId = ++searchRequestId.current;
+    const controller = new AbortController();
+    setIsSearchLoading(true);
+    void fetchNotificationsApi(userId, SEARCH_LIST_LIMIT, undefined, { signal: controller.signal }, searchToFilter(effectiveSearch, activeTab))
+      .then((rows) => {
+        if (requestId !== searchRequestId.current) return;
+        setSearchResults(rows);
+        setIsSearchLoading(false);
+      });
+    return () => controller.abort();
+  }, [isOpen, isSearching, effectiveSearch, activeTab, notifications, userId]);
 
   const getTypeIcon = (type: Notification['type']) => {
     switch (type) {
@@ -282,17 +353,22 @@ const NotificationCenter: React.FC = () => {
   );
 
   const activeTabConfig = NOTIFICATION_TABS.find((tab) => tab.id === activeTab) || NOTIFICATION_TABS[0];
-  const activeJobTypes = jobTypeSummary.filter((row) => row.category === activeTab);
-  const selectedJobTypeSummary = jobType ? activeJobTypes.find((row) => row.job_type === jobType) : undefined;
-  const activeNotifications = jobType ? jobTypeNotifications : notificationsByTab[activeTab];
+  // Types the user has notifications for come first in suggestions, then every known type.
+  const suggestionTypes = useMemo(() => {
+    const present = jobTypeSummary.map((row) => canonicalNotificationJobType(row.job_type));
+    return Array.from(new Set([...present, ...NOTIFICATION_JOB_TYPE_KEYS]));
+  }, [jobTypeSummary]);
+  const activeNotifications = isSearching ? searchResults : notificationsByTab[activeTab];
   const unreadNotifications = activeNotifications.filter((notification) => !notification.is_read);
   const readNotifications = activeNotifications.filter((notification) => notification.is_read);
-  const hasUnreadInView = unreadNotifications.length > 0 || (selectedJobTypeSummary?.unread ?? 0) > 0;
+  const activeFavoriteIndex = favorites.findIndex((favorite) => sameSearch(favorite.filter, effectiveSearch));
+  const activeFavorite = activeFavoriteIndex >= 0 ? favorites[activeFavoriteIndex] : null;
+  const hasUnreadInView = unreadNotifications.length > 0 || (activeFavorite ? (favoriteCounts[activeFavoriteIndex] ?? 0) > 0 : false);
 
   const handleMarkTabAsRead = async () => {
-    if (jobType) {
-      // Covers every unread of this job type, not only the loaded page.
-      if (await markAllAsReadApi(userId, { jobType, category: activeTab })) {
+    if (isSearching) {
+      // Covers every unread match on the server, not only the loaded page.
+      if (await markAllAsReadApi(userId, searchToFilter(effectiveSearch, activeTab))) {
         await refreshNotifications();
       }
       return;
@@ -302,11 +378,60 @@ const NotificationCenter: React.FC = () => {
 
   const handleTabChange = (tabId: NotificationCategory) => {
     setActiveTab(tabId);
-    setJobType(null);
+  };
+
+  const clearSearch = () => {
+    setSearch(EMPTY_SEARCH);
+    setDraft('');
+    setDebouncedDraft('');
+  };
+
+  const persistFavorites = async (next: NotificationFavorite[], previous: NotificationFavorite[]) => {
+    setFavorites(next);
+    try {
+      const saved = await saveNotificationFavorites(next);
+      setFavorites(saved.map((row) => ({ ...row, filter: normalizeSearch(row.filter) })));
+    } catch (error) {
+      setFavorites(previous);
+      setFavoriteMessage(error instanceof Error && error.message ? error.message : 'Could not save favourites.');
+    }
+  };
+
+  const handleToggleFavorite = () => {
+    setFavoriteMessage('');
+    // Text still being typed becomes part of what is saved.
+    const current = draft.trim() ? { ...search, text: draft.trim() } : search;
+    if (isSearchEmpty(current)) return;
+    if (draft.trim()) {
+      setSearch(current);
+      setDraft('');
+      setDebouncedDraft('');
+    }
+    const existing = favorites.find((favorite) => sameSearch(favorite.filter, current));
+    if (existing) {
+      void persistFavorites(favorites.filter((favorite) => favorite.id !== existing.id), favorites);
+      return;
+    }
+    if (favorites.length >= MAX_FAVORITES) {
+      setFavoriteMessage(`You can keep up to ${MAX_FAVORITES} favourites. Remove one first.`);
+      return;
+    }
+    void persistFavorites([...favorites, { id: newFavoriteId(), name: searchName(current), filter: current }], favorites);
+  };
+
+  const handleApplyFavorite = (favorite: NotificationFavorite) => {
+    setFavoriteMessage('');
+    if (activeFavorite?.id === favorite.id) {
+      clearSearch();
+      return;
+    }
+    setSearch(favorite.filter);
+    setDraft('');
+    setDebouncedDraft('');
   };
 
   const renderJobTypeTag = (notification: Notification) => (
-    jobType ? null : (
+    effectiveSearch.types.length === 1 ? null : (
       <span className="block text-[11px] font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400 truncate">
         {notificationJobTypeLabel(notification.metadata?.entity_type)}
       </span>
@@ -339,9 +464,7 @@ const NotificationCenter: React.FC = () => {
           {/* Header */}
           <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 dark:border-slate-700">
             <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-              {jobType
-                ? `${activeTabConfig.label} · ${notificationJobTypeLabel(jobType)}`
-                : activeTabConfig.label}
+              {activeTabConfig.label}
             </h3>
             {hasUnreadInView && (
               <button
@@ -379,51 +502,49 @@ const NotificationCenter: React.FC = () => {
             })}
           </div>
 
-          {activeJobTypes.length > 1 && (
-            <div
-              role="group"
-              aria-label="Filter by job type"
-              className="flex flex-wrap gap-1.5 px-4 py-2 border-b border-slate-200 dark:border-slate-700"
-            >
-              {[{ key: null as string | null, label: 'All', unread: 0 }, ...activeJobTypes.map((row) => ({
-                key: row.job_type as string | null,
-                label: notificationJobTypeLabel(row.job_type),
-                unread: row.unread,
-              }))].map((chip) => {
-                const isSelected = chip.key === jobType;
-                return (
-                  <button
-                    key={chip.key ?? 'all'}
-                    type="button"
-                    aria-pressed={isSelected}
-                    onClick={() => setJobType(chip.key)}
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
-                      isSelected
-                        ? 'border-blue-500 bg-blue-600 text-white dark:border-blue-400'
-                        : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800'
-                    }`}
-                  >
-                    <span>{chip.label}</span>
-                    {chip.unread > 0 && (
-                      <span
-                        className={`rounded-full px-1.5 text-[11px] font-semibold leading-4 ${
-                          isSelected ? 'bg-white/25 text-white' : 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-200'
-                        }`}
-                        aria-label={`${chip.unread} unread`}
-                      >
-                        {chip.unread > 99 ? '99+' : chip.unread}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          )}
+          <div className="space-y-2 border-b border-slate-200 px-4 py-3 dark:border-slate-700">
+            <NotificationSearchBar
+              search={search}
+              onSearchChange={(next) => {
+                setFavoriteMessage('');
+                setSearch(next);
+              }}
+              draft={draft}
+              onDraftChange={(value) => {
+                setDraft(value);
+                if (!value.trim()) setDebouncedDraft('');
+              }}
+              types={suggestionTypes}
+              staff={staffOptions}
+              isFavorite={Boolean(activeFavorite) && !draft.trim()}
+              onToggleFavorite={handleToggleFavorite}
+            />
+            <NotificationFavoritesRow
+              favorites={favorites}
+              counts={favoriteCounts}
+              activeId={activeFavorite?.id ?? null}
+              onApply={handleApplyFavorite}
+            />
+            {favoriteMessage ? (
+              <p role="alert" className="text-xs text-rose-600 dark:text-rose-300">{favoriteMessage}</p>
+            ) : null}
+          </div>
 
           {/* Notifications List */}
-          <div className="overflow-y-auto flex-1" aria-busy={isJobTypeLoading}>
-            {isJobTypeLoading && activeNotifications.length === 0 ? (
+          <div className="overflow-y-auto flex-1" aria-busy={isSearchLoading}>
+            {isSearchLoading && activeNotifications.length === 0 ? (
               <div className="px-4 py-8 text-center text-sm text-slate-500 dark:text-slate-400">Loading…</div>
+            ) : activeNotifications.length === 0 && isSearching ? (
+              <div className="px-4 py-8 text-center">
+                <p className="text-sm text-slate-500 dark:text-slate-400">No notifications match this search.</p>
+                <button
+                  type="button"
+                  onClick={clearSearch}
+                  className="mt-2 rounded px-2 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-400 dark:hover:bg-blue-900/20"
+                >
+                  Clear search
+                </button>
+              </div>
             ) : activeNotifications.length === 0 ? (
               <div className="px-4 py-8 text-center">
                 <Bell className="w-8 h-8 mx-auto mb-2 text-slate-300 dark:text-slate-700" />

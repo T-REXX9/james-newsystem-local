@@ -52,3 +52,6 @@ export const notificationJobTypeLabel = (value: unknown): string => {
   const key = canonicalNotificationJobType(value);
   return JOB_TYPE_LABELS[key] || toTitleCase(key);
 };
+
+/** Every job type the bell has a name for (search suggestions). */
+export const NOTIFICATION_JOB_TYPE_KEYS: string[] = Object.keys(JOB_TYPE_LABELS);

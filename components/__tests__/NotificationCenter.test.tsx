@@ -15,6 +15,10 @@ const markAllAsReadMock = vi.fn();
 const deleteNotificationMock = vi.fn();
 const triggerInventoryAlertScanMock = vi.fn();
 const fetchNotificationJobTypesMock = vi.fn();
+const fetchNotificationFavoritesMock = vi.fn();
+const fetchNotificationFilterCountsMock = vi.fn();
+const fetchNotificationProfilesMock = vi.fn();
+const saveNotificationFavoritesMock = vi.fn();
 
 vi.mock('../../services/notificationLocalApiService', () => ({
   fetchNotifications: (...args: unknown[]) => fetchNotificationsMock(...args),
@@ -26,6 +30,10 @@ vi.mock('../../services/notificationLocalApiService', () => ({
   deleteNotification: (...args: unknown[]) => deleteNotificationMock(...args),
   triggerInventoryAlertScan: (...args: unknown[]) => triggerInventoryAlertScanMock(...args),
   fetchNotificationJobTypes: (...args: unknown[]) => fetchNotificationJobTypesMock(...args),
+  fetchNotificationFavorites: (...args: unknown[]) => fetchNotificationFavoritesMock(...args),
+  fetchNotificationFilterCounts: (...args: unknown[]) => fetchNotificationFilterCountsMock(...args),
+  fetchNotificationProfiles: (...args: unknown[]) => fetchNotificationProfilesMock(...args),
+  saveNotificationFavorites: (...args: unknown[]) => saveNotificationFavoritesMock(...args),
 }));
 
 const renderNotificationCenter = () =>
@@ -72,6 +80,17 @@ describe('NotificationCenter', () => {
     triggerInventoryAlertScanMock.mockReset();
     fetchNotificationJobTypesMock.mockReset();
     fetchNotificationJobTypesMock.mockResolvedValue([]);
+    fetchNotificationFavoritesMock.mockReset();
+    fetchNotificationFavoritesMock.mockResolvedValue([]);
+    fetchNotificationFilterCountsMock.mockReset();
+    fetchNotificationFilterCountsMock.mockImplementation((_user: string, filters: unknown[]) => Promise.resolve(filters.map(() => 0)));
+    fetchNotificationProfilesMock.mockReset();
+    fetchNotificationProfilesMock.mockResolvedValue([
+      { id: '71', email: 'jenny@example.test', full_name: 'Jenny Mae' },
+      { id: '72', email: 'colleen@example.test', full_name: 'Colleen Ramos' },
+    ]);
+    saveNotificationFavoritesMock.mockReset();
+    saveNotificationFavoritesMock.mockImplementation((rows: unknown[]) => Promise.resolve(rows));
 
     getNotificationApiAvailabilityMock.mockReturnValue({
       isReachable: true,
@@ -88,7 +107,7 @@ describe('NotificationCenter', () => {
     cleanup();
   });
 
-  it('filters the bell by job type from the server and marks only that job type as read (case 70)', async () => {
+  it('searches by type from a suggestion on the server and marks only the matches as read', async () => {
     const inquiry = createNotification({
       id: 'si-1', title: 'Sales Inquiry Created', category: 'notification', type: 'info',
       metadata: { entity_type: 'sales_inquiry', entity_id: 'SI-1' },
@@ -101,34 +120,118 @@ describe('NotificationCenter', () => {
       id: 'dc-2', title: 'Older collection beyond the bell page', category: 'notification', type: 'info',
       metadata: { entity_type: 'daily_collection', entity_id: 'DC-2' },
     });
-    fetchNotificationsMock.mockImplementation((_user, _limit, _age, _opts, filter?: { jobType?: string }) =>
-      Promise.resolve(filter?.jobType === 'daily_collection' ? [collection, olderCollection] : [inquiry, collection]));
+    fetchNotificationsMock.mockImplementation((_user, _limit, _age, _opts, filter?: { jobTypes?: string[] }) =>
+      Promise.resolve(filter?.jobTypes?.includes('daily_collection') ? [collection, olderCollection] : [inquiry, collection]));
     getUnreadCountMock.mockResolvedValue(2);
-    fetchNotificationJobTypesMock.mockResolvedValue([
-      { category: 'notification', job_type: 'sales_inquiry', total: 1, unread: 1, latest_at: '2026-04-04T00:00:00Z' },
-      { category: 'notification', job_type: 'daily_collection', total: 2, unread: 2, latest_at: '2026-04-04T00:00:00Z' },
-      { category: 'alert', job_type: 'inventory', total: 5, unread: 5, latest_at: '2026-04-04T00:00:00Z' },
-    ]);
 
     const user = userEvent.setup();
     renderNotificationCenter();
     await user.click(await screen.findByTitle('Notifications'));
 
-    const group = await screen.findByRole('group', { name: 'Filter by job type' });
-    expect(within(group).queryByText('Inventory Stock')).not.toBeInTheDocument();
-    expect(screen.getAllByText('Sales Inquiry').length).toBeGreaterThan(0);
+    // The old wall of job-type chips is gone.
+    expect(screen.queryByRole('group', { name: 'Filter by job type' })).not.toBeInTheDocument();
 
-    await user.click(within(group).getByRole('button', { name: /Daily Collection Entry/ }));
+    await user.type(screen.getByRole('combobox', { name: 'Search notifications' }), 'dce');
+    await user.click(await screen.findByRole('option', { name: /Daily Collection Entry/ }));
 
     expect(await screen.findByText('Older collection beyond the bell page')).toBeInTheDocument();
     expect(screen.queryByText('Sales Inquiry Created')).not.toBeInTheDocument();
-    expect(fetchNotificationsMock).toHaveBeenCalledWith('user-1', 100, undefined, expect.anything(), {
-      jobType: 'daily_collection',
+    expect(screen.getByRole('button', { name: 'Remove Daily Collection Entry' })).toBeInTheDocument();
+    expect(fetchNotificationsMock).toHaveBeenCalledWith('user-1', 100, undefined, expect.anything(), expect.objectContaining({
       category: 'notification',
-    });
+      jobTypes: ['daily_collection'],
+    }));
 
     await user.click(screen.getByRole('button', { name: 'Mark all as read' }));
-    expect(markAllAsReadMock).toHaveBeenCalledWith('user-1', { jobType: 'daily_collection', category: 'notification' });
+    expect(markAllAsReadMock).toHaveBeenCalledWith('user-1', expect.objectContaining({
+      category: 'notification',
+      jobTypes: ['daily_collection'],
+    }));
+  });
+
+  it('searches by staff and by typed text', async () => {
+    fetchNotificationsMock.mockResolvedValue([]);
+    getUnreadCountMock.mockResolvedValue(0);
+    const user = userEvent.setup();
+    renderNotificationCenter();
+    await user.click(await screen.findByTitle('Notifications'));
+
+    const input = screen.getByRole('combobox', { name: 'Search notifications' });
+    await user.type(input, 'jen');
+    await user.click(await screen.findByRole('option', { name: 'Jenny Mae' }));
+    await user.type(input, 'paid{Enter}');
+
+    await waitFor(() => expect(fetchNotificationsMock).toHaveBeenLastCalledWith('user-1', 100, undefined, expect.anything(), expect.objectContaining({
+      actorIds: ['71'],
+      actorNames: ['Jenny Mae'],
+      q: 'paid',
+    })));
+    expect(screen.getByRole('button', { name: 'Remove "paid"' })).toBeInTheDocument();
+    expect(await screen.findByText('No notifications match this search.')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(screen.queryByRole('button', { name: 'Remove Jenny Mae' })).not.toBeInTheDocument();
+  });
+
+  it('saves up to five favourites to the account and applies them in one row', async () => {
+    fetchNotificationsMock.mockResolvedValue([]);
+    getUnreadCountMock.mockResolvedValue(0);
+    const saved = ['invoice', 'sales_order', 'order_slip', 'purchase_request'].map((type, index) => ({
+      id: `f${index}`, name: type, filter: { types: [type], staff: [], text: '', date: null },
+    }));
+    fetchNotificationFavoritesMock.mockResolvedValue(saved);
+    fetchNotificationFilterCountsMock.mockResolvedValue([3, 0, 0, 0]);
+
+    const user = userEvent.setup();
+    renderNotificationCenter();
+    await user.click(await screen.findByTitle('Notifications'));
+
+    const row = await screen.findByRole('group', { name: 'Favourite filters' });
+    expect(within(row).getAllByRole('button')).toHaveLength(4);
+    expect(await within(row).findByLabelText('3 unread')).toBeInTheDocument();
+
+    const input = screen.getByRole('combobox', { name: 'Search notifications' });
+    await user.type(input, 'dce');
+    await user.click(await screen.findByRole('option', { name: /Daily Collection Entry/ }));
+    await user.click(screen.getByRole('button', { name: 'Save as favourite' }));
+
+    await waitFor(() => expect(saveNotificationFavoritesMock).toHaveBeenCalledTimes(1));
+    const savedList = saveNotificationFavoritesMock.mock.calls[0][0];
+    expect(savedList).toHaveLength(5);
+    expect(savedList[4]).toEqual(expect.objectContaining({ name: 'Daily Collection Entry', filter: expect.objectContaining({ types: ['daily_collection'] }) }));
+    expect(await screen.findByRole('button', { name: 'Remove from favourites' })).toHaveAttribute('aria-pressed', 'true');
+
+    // A sixth is refused with a message.
+    await user.click(screen.getByRole('button', { name: 'Remove Daily Collection Entry' }));
+    await user.type(input, 'jen');
+    await user.click(await screen.findByRole('option', { name: 'Jenny Mae' }));
+    await user.click(screen.getByRole('button', { name: 'Save as favourite' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('You can keep up to 5 favourites. Remove one first.');
+    expect(saveNotificationFavoritesMock).toHaveBeenCalledTimes(1);
+
+    // Clicking a favourite replaces the search; clicking it again clears it.
+    await user.click(within(row).getByRole('button', { name: /invoice/ }));
+    expect(screen.getByRole('button', { name: 'Remove Invoice' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Remove Jenny Mae' })).not.toBeInTheDocument();
+    await user.click(within(row).getByRole('button', { name: /invoice/ }));
+    expect(screen.queryByRole('button', { name: 'Remove Invoice' })).not.toBeInTheDocument();
+  });
+
+  it('puts a failed favourite save back and says why', async () => {
+    fetchNotificationsMock.mockResolvedValue([]);
+    getUnreadCountMock.mockResolvedValue(0);
+    saveNotificationFavoritesMock.mockRejectedValue(new Error('Server is busy'));
+    const user = userEvent.setup();
+    renderNotificationCenter();
+    await user.click(await screen.findByTitle('Notifications'));
+
+    expect(await screen.findByText('Star a search to pin it here')).toBeInTheDocument();
+    await user.type(screen.getByRole('combobox', { name: 'Search notifications' }), 'invoice');
+    await user.click(await screen.findByRole('option', { name: 'Invoice' }));
+    await user.click(screen.getByRole('button', { name: 'Save as favourite' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Server is busy');
+    expect(screen.getByText('Star a search to pin it here')).toBeInTheDocument();
   });
 
   it('uses the loaded unread total when the fetched notification list is complete', async () => {
