@@ -1045,6 +1045,7 @@ deploy_production_files() {
     --exclude='/storage/automatic-backup-scheduler.json' \
     --exclude='/storage/automatic-backup.log' \
     --exclude='/storage/customer-status-sync.log' \
+    --exclude='/storage/staff-activity-summary.log' \
     --exclude='/storage/google-drive-backup.json' \
     "$API_DIR/" "$PRODUCTION_API_DIR/"
   # Never copy a workstation's node_modules to production. Native/platform
@@ -1244,6 +1245,23 @@ EOF
   sudo systemctl enable --now cron >/dev/null 2>&1 || true
 }
 
+write_staff_activity_summary_cron() {
+  local service_user cron_path php_bin
+  service_user="${SERVICE_USER:-www-data}"
+  cron_path="/etc/cron.d/james-staff-activity-summary"
+  php_bin="$(command -v php || echo /usr/bin/php)"
+
+  # Daily at 8 PM: Staff Activity summary notifications, then cleanup of
+  # activity rows older than 12 months.
+  sudo tee "$cron_path" >/dev/null <<EOF
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+0 20 * * * ${service_user} flock -n /tmp/james-staff-activity-summary.lock ${php_bin} ${PRODUCTION_API_DIR}/scripts/run-staff-activity-summary.php >> ${PRODUCTION_API_DIR}/storage/staff-activity-summary.log 2>&1
+EOF
+  sudo chmod 0644 "$cron_path"
+  sudo systemctl enable --now cron >/dev/null 2>&1 || true
+}
+
 restart_production_services() {
   local php_fpm_service="$1"
 
@@ -1351,6 +1369,7 @@ run_production_mode() {
   sudo nginx -t
   write_automatic_backup_cron
   write_customer_status_sync_cron
+  write_staff_activity_summary_cron
 
   step "Printing production initialization command"
   print_production_init_commands "$php_fpm_service"
@@ -1403,6 +1422,7 @@ run_production_update_mode() {
   sudo nginx -t
   write_automatic_backup_cron
   write_customer_status_sync_cron
+  write_staff_activity_summary_cron
 
   step "Restarting and verifying production services"
   restart_production_services "$php_fpm_service"
