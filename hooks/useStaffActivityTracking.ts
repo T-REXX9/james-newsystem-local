@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { AVAILABLE_APP_MODULES, MODULE_ID_ALIASES } from '../constants';
+import { getLocalAuthSession } from '../services/localAuthService';
 import { recordHeartbeat, recordPageVisit } from '../services/pageActivityService';
 
 const FIVE_MINUTES_MS = 5 * 60 * 1000;
@@ -17,6 +18,8 @@ export const useStaffActivityTracking = (activeTab: string): void => {
 
   useEffect(() => {
     if (!moduleId) return;
+    // Only stamp visits that can actually be sent; otherwise a pre-login mount would suppress the first real open.
+    if (!getLocalAuthSession()?.token) return;
     const now = Date.now();
     const lastVisitAt = lastVisitAtRef.current[moduleId];
     if (lastVisitAt !== undefined && now - lastVisitAt < FIVE_MINUTES_MS) return;

@@ -101,6 +101,34 @@ describe('useStaffActivityTracking', () => {
     warnSpy.mockRestore();
   });
 
+  it('does_not_stamp_visit_when_no_token', () => {
+    mocks.getLocalAuthSession.mockReturnValue(null);
+    const { rerender } = renderHook(({ tab }) => useStaffActivityTracking(tab), {
+      initialProps: { tab: 'home' },
+    });
+    expect(callsTo('/page-visits')).toHaveLength(0);
+    mocks.getLocalAuthSession.mockReturnValue({ token: 'tok' });
+    rerender({ tab: 'warehouse-inventory-stock-movement' });
+    rerender({ tab: 'home' });
+    const modules = callsTo('/page-visits').map((call) => call[2].module_id);
+    expect(modules).toEqual(['warehouse-inventory-stock-movement', 'home']);
+  });
+
+  it('heartbeat_and_print_use_latest_module', () => {
+    const { rerender } = renderHook(({ tab }) => useStaffActivityTracking(tab), {
+      initialProps: { tab: 'home' },
+    });
+    rerender({ tab: 'warehouse-inventory-stock-movement' });
+    window.dispatchEvent(new Event('keydown'));
+    vi.advanceTimersByTime(FIVE_MIN - 1000);
+    window.dispatchEvent(new Event('keydown'));
+    vi.advanceTimersByTime(1000);
+    expect(callsTo('/page-visits/heartbeat')[0][2]).toEqual({ module_id: 'warehouse-inventory-stock-movement' });
+    window.dispatchEvent(new Event('beforeprint'));
+    const last = callsTo('/page-visits').at(-1);
+    expect(last?.[2]).toMatchObject({ module_id: 'warehouse-inventory-stock-movement', kind: 'print' });
+  });
+
   it('removes_listeners_and_timer_on_unmount', () => {
     const { unmount } = renderHook(() => useStaffActivityTracking('home'));
     unmount();
