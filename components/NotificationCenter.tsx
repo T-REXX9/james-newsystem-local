@@ -59,6 +59,14 @@ const resolveNotificationCategory = (notification: Notification): NotificationCa
 
 const notificationPayload = (entityType: string, recordId: string): Record<string, string> | undefined => {
   if (!recordId) return undefined;
+  if (entityType === 'staff_activity') {
+    // entity_id is "<user id>|<date>"; "none" marks the no-activity roll-up.
+    const [staffUserId = '', date = ''] = recordId.split('|');
+    return {
+      ...(staffUserId && staffUserId !== 'none' ? { staffUserId } : {}),
+      ...(date ? { date } : {}),
+    };
+  }
   const key = ({
     sales_inquiry: 'inquiryId', sales_order: 'orderId', order_slip: 'orderSlipId', invoice: 'invoiceId',
     purchase_request: 'prId', purchase_order: 'poId', receiving_report: 'rrId',

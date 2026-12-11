@@ -17,6 +17,7 @@ import {
   HardDrive,
   GitCompareArrows,
   Receipt,
+  Activity,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -458,6 +459,12 @@ export const TOPBAR_MENU_CONFIG: TopbarMainMenu[] = [
             label: 'Activity Logs',
             route: 'maintenance-profile-activity-logs',
             icon: FileText,
+          },
+          {
+            id: 'maintenance-profile-staff-activity',
+            label: 'Staff Activity',
+            route: 'maintenance-profile-staff-activity',
+            icon: Activity,
           },
           {
             id: 'maintenance-profile-system-access',

@@ -14,7 +14,7 @@ export interface AccessPage {
   supportedActions?: ActionPermissionName[];
 }
 
-const READ_ONLY_ROUTE_PARTS = ['report', 'dashboard', 'audit', 'activity-logs', 'call-records', 'sales-map', 'recycle-bin'];
+const READ_ONLY_ROUTE_PARTS = ['report', 'dashboard', 'audit', 'activity-logs', 'staff-activity', 'call-records', 'sales-map', 'recycle-bin'];
 
 /**
  * Pages that hold records belonging to individual staff. Without this toggle a

@@ -72,6 +72,7 @@ import { CustomerData } from './components/Maintenance/Customer/CustomerData';
 const DuplicateCustomersView = React.lazy(() => import('./components/Maintenance/Customer/DuplicateCustomersView'));
 import SpecialPrice from './components/Maintenance/Product/SpecialPrice';
 import ActivityLogs from './components/Maintenance/Profile/ActivityLogs';
+import StaffActivity from './components/Maintenance/Profile/StaffActivity';
 import OperationsDashboard from './components/OperationsDashboard';
 import CallRecordsView from './components/CallRecordsView';
 
@@ -985,6 +986,17 @@ const App: React.FC = () => {
       case 'maintenance-profile-activity-logs': {
         const context = moduleContext['maintenance-profile-activity-logs'] || {};
         return <ActivityLogs initialDateFrom={context.dashboardDate} initialDateTo={context.dashboardDate} />;
+      }
+      case 'maintenance-profile-staff-activity': {
+        const context = moduleContext['maintenance-profile-staff-activity'] || {};
+        // Remount when a bell link opens a different employee/day while the page is already open.
+        return (
+          <StaffActivity
+            key={`${context.staffUserId || ''}|${context.date || ''}`}
+            initialUserId={context.staffUserId}
+            initialDate={context.date}
+          />
+        );
       }
       case 'recyclebin':
       case 'maintenance-profile-recycle-bin':

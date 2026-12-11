@@ -58,6 +58,7 @@ export const DEFAULT_STAFF_ACCESS_RIGHTS = [
   'maintenance-profile-team',
   'maintenance-profile-approver',
   'maintenance-profile-activity-logs',
+  'maintenance-profile-staff-activity',
   'maintenance-profile-system-access',
   'maintenance-profile-recycle-bin',
 ];
@@ -367,6 +368,7 @@ export const AVAILABLE_APP_MODULES = [
   { id: 'maintenance-profile-team', label: 'Team' },
   { id: 'maintenance-profile-approver', label: 'Approver' },
   { id: 'maintenance-profile-activity-logs', label: 'Activity Logs' },
+  { id: 'maintenance-profile-staff-activity', label: 'Staff Activity' },
   { id: 'maintenance-profile-system-access', label: 'System Access' },
   { id: 'maintenance-profile-recycle-bin', label: 'Recycle Bin' },
   { id: 'maintenance-profile-server-maintenance', label: 'Server Maintenance' },

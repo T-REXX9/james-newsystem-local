@@ -350,6 +350,36 @@ describe('NotificationCenter', () => {
     window.removeEventListener('workflow:navigate', navigationHandler);
   });
 
+  it.each([
+    ['7|2026-12-10', { staffUserId: '7', date: '2026-12-10' }],
+    ['none|2026-12-10', { date: '2026-12-10' }],
+  ])('notification_payload_staff_activity opens Staff Activity for %s (case 193)', async (entityId, payload) => {
+    fetchNotificationsMock.mockResolvedValue([
+      createNotification({
+        id: 'staff-activity-1',
+        category: 'notification',
+        type: 'info',
+        title: 'Anna Cruz — Dec 10',
+        action_url: 'maintenance-profile-staff-activity',
+        metadata: { entity_type: 'staff_activity', entity_id: entityId, category: 'notification' },
+      }),
+    ]);
+    getUnreadCountMock.mockResolvedValue(1);
+    markAsReadMock.mockResolvedValue(true);
+    const navigationHandler = vi.fn();
+    window.addEventListener('workflow:navigate', navigationHandler);
+
+    const user = userEvent.setup();
+    renderNotificationCenter();
+    await user.click(screen.getByTitle('Notifications'));
+    await user.dblClick(screen.getByText('Anna Cruz — Dec 10'));
+
+    expect(navigationHandler).toHaveBeenCalledWith(expect.objectContaining({
+      detail: { tab: 'maintenance-profile-staff-activity', payload },
+    }));
+    window.removeEventListener('workflow:navigate', navigationHandler);
+  });
+
   // The API stores long entity types cut to 24 characters ("prospect_customer_commen").
   it.each(['prospect_customer_comment', 'prospect_customer_commen'])('opens the exact prospect in Customer Data for its unified conversation comment (%s)', async (entityType) => {
     fetchNotificationsMock.mockResolvedValue([

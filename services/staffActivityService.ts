@@ -1,0 +1,77 @@
+import { requestLocalApi } from './localApiClient';
+
+export interface StaffActivityUser {
+  user_id: string;
+  name: string;
+}
+
+export interface StaffActivityIdleGap {
+  from: string;
+  to: string;
+  minutes: number;
+}
+
+export interface StaffActivitySummary {
+  first_at: string | null;
+  last_at: string | null;
+  active_minutes: number;
+  page_count: number;
+  view_count: number;
+  action_count: number;
+  call_count: number;
+  call_seconds: number;
+  print_count: number;
+  idle_gaps: StaffActivityIdleGap[];
+}
+
+/** One record view or search inside a collapsed "views" group. */
+export interface StaffActivityViewItem {
+  kind?: 'view';
+  at: string;
+  page: string;
+  refno?: string;
+  detail?: string;
+}
+
+export type StaffActivityEvent =
+  | { kind: 'page'; at: string; page: string }
+  | { kind: 'print'; at: string; page: string }
+  | { kind: 'action'; at: string; page: string; action: string; refno: string; detail: string; label: string }
+  /** `action` is the call direction, `refno` the phone number, `detail` the duration in seconds. */
+  | { kind: 'call'; at: string; page?: string; action: string; refno: string; detail: string }
+  | { kind: 'idle'; at: string; to: string; minutes: number }
+  | { kind: 'views'; at: string; to: string; page: string; count: number; items: StaffActivityViewItem[] };
+
+export interface StaffActivityDay {
+  /** YYYY-MM-DD */
+  date: string;
+  summary: StaffActivitySummary;
+  /** Oldest first. */
+  events: StaffActivityEvent[];
+}
+
+export interface StaffActivityPage {
+  /** Newest day first. */
+  days: StaffActivityDay[];
+  next_before: string | null;
+}
+
+export async function fetchStaffActivityUsers(): Promise<StaffActivityUser[]> {
+  const result = await requestLocalApi<{ items: StaffActivityUser[] }>('/staff-activity/users', 'GET');
+  return Array.isArray(result?.items) ? result.items : [];
+}
+
+export async function fetchStaffActivity(p: {
+  userId: string;
+  dateFrom: string;
+  dateTo: string;
+  before?: string;
+}): Promise<StaffActivityPage> {
+  const params = new URLSearchParams({ user_id: p.userId, date_from: p.dateFrom, date_to: p.dateTo });
+  if (p.before) params.set('before', p.before);
+  const result = await requestLocalApi<StaffActivityPage>(`/staff-activity?${params.toString()}`, 'GET');
+  return {
+    days: Array.isArray(result?.days) ? result.days : [],
+    next_before: result?.next_before ?? null,
+  };
+}

@@ -29,6 +29,8 @@ interface SearchableSelectProps {
     onInputKeyDown?: React.KeyboardEventHandler<HTMLInputElement>;
     autoFocus?: boolean;
     inputAriaLabel?: string;
+    /** Id of a visible label; the button is named "<label> <selected value>". */
+    ariaLabelledBy?: string;
 }
 
 const SearchableSelect: React.FC<SearchableSelectProps> = ({
@@ -52,6 +54,7 @@ const SearchableSelect: React.FC<SearchableSelectProps> = ({
     onInputKeyDown,
     autoFocus = false,
     inputAriaLabel,
+    ariaLabelledBy,
 }) => {
     const selectId = useId().replace(/:/g, '-');
     const wrapperRef = useRef<HTMLDivElement>(null);
@@ -196,6 +199,8 @@ const SearchableSelect: React.FC<SearchableSelectProps> = ({
             <button
                 ref={buttonRef}
                 type="button"
+                id={ariaLabelledBy ? `${selectId}-button` : undefined}
+                aria-labelledby={ariaLabelledBy ? `${ariaLabelledBy} ${selectId}-button` : undefined}
                 disabled={disabled}
                 onClick={() => {
                     if (disabled) return;
