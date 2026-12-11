@@ -9,7 +9,7 @@ const INPUT_EVENTS = ['keydown', 'pointerdown', 'mousemove', 'wheel', 'scroll'] 
 const getModuleLabel = (moduleId: string): string =>
   AVAILABLE_APP_MODULES.find((module) => module.id === moduleId)?.label ?? moduleId;
 
-export const useStaffActivityTracking = (activeTab: string): void => {
+export const useStaffActivityTracking = (activeTab: string, userId?: string | null): void => {
   const moduleId = MODULE_ID_ALIASES[activeTab] || activeTab;
   const moduleIdRef = useRef(moduleId);
   moduleIdRef.current = moduleId;
@@ -18,14 +18,16 @@ export const useStaffActivityTracking = (activeTab: string): void => {
 
   useEffect(() => {
     if (!moduleId) return;
+    // userId re-runs this after login/user switch on the same tab.
     // Only stamp visits that can actually be sent; otherwise a pre-login mount would suppress the first real open.
     if (!getLocalAuthSession()?.token) return;
+    const visitKey = `${userId ?? ''}:${moduleId}`;
     const now = Date.now();
-    const lastVisitAt = lastVisitAtRef.current[moduleId];
+    const lastVisitAt = lastVisitAtRef.current[visitKey];
     if (lastVisitAt !== undefined && now - lastVisitAt < FIVE_MINUTES_MS) return;
-    lastVisitAtRef.current[moduleId] = now;
+    lastVisitAtRef.current[visitKey] = now;
     void recordPageVisit(moduleId, getModuleLabel(moduleId), 'open');
-  }, [moduleId]);
+  }, [moduleId, userId]);
 
   useEffect(() => {
     const markInput = () => {

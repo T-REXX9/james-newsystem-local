@@ -129,6 +129,21 @@ describe('useStaffActivityTracking', () => {
     expect(last?.[2]).toMatchObject({ module_id: 'warehouse-inventory-stock-movement', kind: 'print' });
   });
 
+  it('records_first_open_after_login_on_same_tab', () => {
+    mocks.getLocalAuthSession.mockReturnValue(null);
+    const { rerender } = renderHook(({ tab, user }) => useStaffActivityTracking(tab, user), {
+      initialProps: { tab: 'home', user: undefined as string | undefined },
+    });
+    expect(callsTo('/page-visits')).toHaveLength(0);
+    mocks.getLocalAuthSession.mockReturnValue({ token: 'tok' });
+    rerender({ tab: 'home', user: 'u1' });
+    expect(callsTo('/page-visits')).toHaveLength(1);
+    rerender({ tab: 'home', user: undefined });
+    mocks.getLocalAuthSession.mockReturnValue({ token: 'tok2' });
+    rerender({ tab: 'home', user: 'u2' });
+    expect(callsTo('/page-visits')).toHaveLength(2);
+  });
+
   it('removes_listeners_and_timer_on_unmount', () => {
     const { unmount } = renderHook(() => useStaffActivityTracking('home'));
     unmount();

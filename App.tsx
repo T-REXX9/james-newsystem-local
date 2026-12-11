@@ -209,7 +209,7 @@ const App: React.FC = () => {
   const [appLoading, setAppLoading] = useState(true);
 
   const [activeTab, setActiveTab] = useState(initialRouteState.tab);
-  useStaffActivityTracking(activeTab);
+  useStaffActivityTracking(activeTab, userProfile?.id);
   const [pageFontScale, setPageFontScale] = useState(getStoredPageFontScale);
   const [moduleContext, setModuleContext] = useState<Record<string, Record<string, string>>>(
     initialRouteState.payload ? { [initialRouteState.tab]: initialRouteState.payload } : {}
