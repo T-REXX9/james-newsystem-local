@@ -655,7 +655,7 @@ const AccessControlSettings: React.FC = () => {
                                                 ['can_view_all_records', 'See all records'],
                                               ] as const).filter(([permission]) => pageActions.includes(permission)).map(([permission, label]) => {
                                                 const displayedLabel = pageItem.id === 'home' && permission === 'can_add'
-                                                  ? 'Add Prospect'
+                                                  ? 'Add Records'
                                                   : label;
                                                 return (
                                                 <label key={permission} className="flex items-center gap-1 text-[11px] text-slate-600 dark:text-slate-300">
