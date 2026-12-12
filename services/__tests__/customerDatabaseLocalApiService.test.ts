@@ -2,7 +2,7 @@ import { CustomerStatus } from '../../types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchDailyCallMasterList, invalidateDailyCallMasterListCache } from '../dailyCallMonitoringService';
 import { fetchStarredCustomerIds } from '../customerStarService';
-import { bulkUpdateContacts, deleteCustomer, fetchContactById, fetchContactForDailyCall, fetchContacts, mapApiCustomerToContact, mapContactPayloadToApi, mapContactUpdatesToApi, setCustomerStarred, updateContact } from '../customerDatabaseLocalApiService';
+import { bulkUpdateContacts, fetchContactTransactions, deleteCustomer, fetchContactById, fetchContactForDailyCall, fetchContacts, mapApiCustomerToContact, mapContactPayloadToApi, mapContactUpdatesToApi, setCustomerStarred, updateContact } from '../customerDatabaseLocalApiService';
 
 const reloadStanding = (patch: Record<string, unknown>) =>
   mapApiCustomerToContact({
@@ -685,5 +685,35 @@ describe('customer standing round-trip', () => {
     });
 
     expect(reloadStanding(payload)).toBe(CustomerStatus.ACTIVE);
+  });
+});
+
+describe('incident report transaction refs', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('collapses purchase-history item lines into one entry per document', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      headers: { get: () => 'application/json' },
+      json: async () => ({
+        data: {
+          items: [
+            { source_type: 'ORDER SLIP', source_refno: 'R1', source_no: 'N-D39375', ldate: '2026-10-20', lqty: 1, lprice: 2300, line_id: 1 },
+            { source_type: 'ORDER SLIP', source_refno: 'R1', source_no: 'N-D39375', ldate: '2026-10-20', lqty: 2, lprice: 1840, line_id: 2 },
+            { source_type: 'ORDER SLIP', source_refno: 'R1', source_no: 'N-D39375', ldate: '2026-10-20', lqty: 1, lprice: 7000, line_id: 3 },
+            { source_type: 'INVOICE', source_refno: 'R2', source_no: 'INV-1', ldate: '2026-10-19', lqty: 1, lprice: 500, line_id: 4 },
+          ],
+        },
+      }),
+    } as unknown as Response);
+
+    const transactions = await fetchContactTransactions('customer-1');
+
+    expect(transactions).toEqual([
+      expect.objectContaining({ number: 'N-D39375', type: 'order_slip', amount: 12980 }),
+      expect.objectContaining({ number: 'INV-1', type: 'invoice', amount: 500 }),
+    ]);
   });
 });

@@ -963,23 +963,35 @@ export const fetchContactTransactions = async (contactId: string): Promise<Conta
       `${API_BASE_URL}/customers/${encodeURIComponent(String(contactId))}/purchase-history`
     );
     const rows = Array.isArray(payload?.data?.items) ? payload.data.items : [];
-    return rows.map((row: ApiTransactionRow, index: number) => {
+    // Purchase history returns one row per item line; collapse lines into one
+    // entry per source document and total their amounts.
+    const byDocument = new Map<string, ContactTransaction>();
+    rows.forEach((row: ApiTransactionRow, index: number) => {
       const sourceType = String(row?.source_type || '').toUpperCase();
       const txType: ContactTransaction['type'] = sourceType === 'INVOICE' ? 'invoice' : 'order_slip';
       const amount = toNumber(row?.lqty, 0) * toNumber(row?.lprice, 0);
       const sourceRefNo = String(row?.source_refno || '').trim();
       const sourceNo = String(row?.source_no || '').trim();
       const lineId = String(row?.line_id ?? row?.id ?? row?.lid ?? '').trim();
-      return {
-        id: [sourceType || 'TX', sourceRefNo || sourceNo || 'na', lineId || String(index)].join(':'),
+      const documentKey = sourceRefNo || sourceNo;
+      const id = documentKey
+        ? [sourceType || 'TX', documentKey].join(':')
+        : [sourceType || 'TX', 'na', lineId || String(index)].join(':');
+      const existing = byDocument.get(id);
+      if (existing) {
+        existing.amount += amount;
+        return;
+      }
+      byDocument.set(id, {
+        id,
         type: txType,
         number: sourceNo,
         date: String(row?.ldate || ''),
         amount,
-        status: 'finalized',
         label: `${sourceType || 'TRANSACTION'} ${row?.source_no || ''}`.trim(),
-      };
+      });
     });
+    return Array.from(byDocument.values());
   } catch (err) {
     console.error('Error fetching contact transactions via local API:', err);
     return [];
