@@ -4,9 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 
 import CreateIncidentReportModal from '../CreateIncidentReportModal';
 import { createDailyCallIncidentReport } from '../../services/dailyCallCustomerDetailService';
-import { syncIncidentReportItem } from '../../services/incidentItemSyncService';
 
-const fetchContactTransactionsMock = vi.fn();
 const uploadIncidentAttachmentMock = vi.fn();
 const addToastMock = vi.fn();
 
@@ -14,15 +12,28 @@ vi.mock('../../services/dailyCallCustomerDetailService', () => ({
   createDailyCallIncidentReport: vi.fn(),
 }));
 
-vi.mock('../../services/customerDatabaseLocalApiService', () => ({
-  fetchContactTransactions: (...args: unknown[]) => fetchContactTransactionsMock(...args),
-  fetchPurchasedItems: vi.fn(async () => []),
-  purchasedItemToProduct: vi.fn(),
-}));
-
-vi.mock('../../services/incidentItemSyncService', () => ({
-  syncIncidentReportItem: vi.fn(),
-}));
+// The order + parts picker is covered by its own tests; here a stub picks DR D24116 with one part.
+vi.mock('../IncidentOrderPartsPicker', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../IncidentOrderPartsPicker')>();
+  return {
+    ...actual,
+    default: ({ onChange, error }: { onChange: (next: any) => void; error?: string }) => (
+      <div>
+        <button
+          type="button"
+          onClick={() => onChange({
+            order: { type: 'order_slip', refno: 'dr-1', doc_no: 'D24116', date: '2026-08-30' },
+            lines: [{ source_item_id: '1', linv_refno: 'inv-1', item_code: 'IC-1', part_no: 'PN-100', brand: '', description: 'Injector', unit_price: 100, unit: 'PC', qty: 4 }],
+            picked: { 'inv-1|IC-1': '2' },
+          })}
+        >
+          Pick order D24116
+        </button>
+        {error && <p>{error}</p>}
+      </div>
+    ),
+  };
+});
 
 vi.mock('../../services/incidentAttachmentService', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../services/incidentAttachmentService')>()),
@@ -33,13 +44,6 @@ vi.mock('../ToastProvider', () => ({
   useToast: () => ({ addToast: addToastMock }),
 }));
 
-vi.mock('../ProductAutocomplete', () => ({
-  default: () => <div>Product search</div>,
-}));
-
-vi.mock('../TransactionAutocomplete', () => ({
-  default: () => <div>Transaction search</div>,
-}));
 
 const localDateValue = (date: Date) => [
   date.getFullYear(),
@@ -50,7 +54,6 @@ const localDateValue = (date: Date) => [
 describe('CreateIncidentReportModal', () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    fetchContactTransactionsMock.mockResolvedValue([]);
   });
 
   afterEach(() => {
@@ -143,8 +146,38 @@ describe('CreateIncidentReportModal', () => {
       done_by: 'Master User',
       approval_status: 'pending',
     } as any);
-    vi.mocked(syncIncidentReportItem).mockResolvedValue({ id: 'item-1', created: true } as any);
 
+    render(
+      <CreateIncidentReportModal
+        contactId="contact-1"
+        isOpen
+        onClose={vi.fn()}
+        onSuccess={vi.fn()}
+        currentUser={{ full_name: 'Master User' } as any}
+      />
+    );
+
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'other' } });
+    fireEvent.change(screen.getByPlaceholderText(/Describe the incident/), {
+      target: { value: 'Package arrived with missing items.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Pick order D24116' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create Report' }));
+
+    await waitFor(() => {
+      expect(addToastMock).toHaveBeenCalledWith(expect.objectContaining({
+        type: 'success',
+        description: expect.stringContaining('IR-2601'),
+      }));
+    });
+    expect(createDailyCallIncidentReport).toHaveBeenCalledWith(expect.objectContaining({
+      order: { type: 'order_slip', refno: 'dr-1' },
+      items: [{ linv_refno: 'inv-1', item_code: 'IC-1', quantity: 2 }],
+    }));
+  });
+
+  it('requires the order ref # before saving', async () => {
+    vi.useRealTimers();
     render(
       <CreateIncidentReportModal
         contactId="contact-1"
@@ -161,18 +194,13 @@ describe('CreateIncidentReportModal', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Create Report' }));
 
-    await waitFor(() => {
-      expect(addToastMock).toHaveBeenCalledWith(expect.objectContaining({
-        type: 'success',
-        description: expect.stringContaining('IR-2601'),
-      }));
-    });
+    expect((await screen.findAllByText('Select the order ref # (DR / Invoice) for this incident report.')).length).toBeGreaterThan(0);
+    expect(createDailyCallIncidentReport).not.toHaveBeenCalled();
   });
 
   describe('picture/video evidence (case 188)', () => {
     const mockSavedReport = () => {
       vi.mocked(createDailyCallIncidentReport).mockResolvedValue({ id: 'incident-uuid-2', ir_number: 'IR-2602' } as any);
-      vi.mocked(syncIncidentReportItem).mockResolvedValue({ id: 'item-2', created: true } as any);
     };
     const renderModal = () => render(
       <CreateIncidentReportModal
@@ -188,6 +216,7 @@ describe('CreateIncidentReportModal', () => {
       fireEvent.change(screen.getByPlaceholderText(/Describe the incident/), {
         target: { value: 'Customer sent a photo of the cracked part.' },
       });
+      fireEvent.click(screen.getByRole('button', { name: 'Pick order D24116' }));
     };
 
     beforeEach(() => {

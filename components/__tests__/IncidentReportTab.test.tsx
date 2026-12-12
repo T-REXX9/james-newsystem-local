@@ -13,6 +13,9 @@ vi.mock('../../services/dailyCallCustomerDetailService', () => ({
   fetchDailyCallIncidentReports: (...args: unknown[]) => fetchReportsMock(...args),
   reviewDailyCallIncidentReport: (...args: unknown[]) => reviewReportMock(...args),
   updateDailyCallIncidentReportMessage: (...args: unknown[]) => updateMessageMock(...args),
+  setDailyCallIncidentReportOrder: vi.fn(),
+  fetchIncidentOrders: vi.fn(async () => []),
+  fetchIncidentOrderLines: vi.fn(async () => []),
 }));
 
 vi.mock('../../utils/actionPermissions', () => ({
@@ -35,7 +38,9 @@ const pendingReport = {
   reported_by: 'Sales Agent',
   done_by: 'Sales Agent',
   attachments: [],
-  related_transactions: [],
+  related_transactions: [
+    { transaction_type: 'invoice', transaction_id: 'inv-1', transaction_number: 'INV-7002', transaction_date: '2026-08-30' },
+  ],
   approval_status: 'pending',
   product_id: 'product-1',
   part_no: 'PN-100',
@@ -68,11 +73,13 @@ describe('IncidentReportTab approval workflow', () => {
     expect(screen.getByText('5')).toBeInTheDocument();
     expect(screen.getByText('8')).toBeInTheDocument();
     await user.click(screen.getByText('Return to factory'));
-    await user.click(screen.getByRole('button', { name: 'Approve Sales Return' }));
+    await user.type(screen.getByRole('textbox', { name: 'Reason for incident IR-2601' }), 'Factory defect confirmed.');
+    await user.click(screen.getByRole('button', { name: 'Approve' }));
 
     await waitFor(() => expect(reviewReportMock).toHaveBeenCalledWith('incident-1', expect.objectContaining({
       decision: 'approved',
       disposition: 'return_to_factory',
+      note: 'Factory defect confirmed.',
     })));
   });
 
@@ -84,12 +91,68 @@ describe('IncidentReportTab approval workflow', () => {
     const user = userEvent.setup();
 
     render(<IncidentReportTab contactId="customer-1" currentUser={{ id: 'master-1', role: 'Master User', full_name: 'Master User' } as any} />);
-    await user.click(await screen.findByRole('button', { name: 'Reject' }));
+    await user.type(await screen.findByRole('textbox', { name: 'Reason for incident IR-2601' }), 'Not covered.');
+    await user.click(screen.getByRole('button', { name: 'Disapprove' }));
 
     await waitFor(() => expect(reviewReportMock).toHaveBeenCalledWith('incident-1', expect.objectContaining({
       decision: 'rejected',
       disposition: undefined,
+      note: 'Not covered.',
     })));
+  });
+
+  it('requires a reason before approving or disapproving', async () => {
+    fetchReportsMock.mockResolvedValueOnce([pendingReport]);
+    const user = userEvent.setup();
+
+    render(<IncidentReportTab contactId="customer-1" currentUser={{ id: 'master-1', role: 'Master User' } as any} />);
+    await user.click(await screen.findByRole('button', { name: 'Disapprove' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter the reason for disapproving this incident report.');
+    await user.click(screen.getByRole('button', { name: 'Approve' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter the reason for approving this incident report.');
+    expect(reviewReportMock).not.toHaveBeenCalled();
+  });
+
+  it('blocks approval and offers to set the order ref # when the report has none', async () => {
+    fetchReportsMock.mockResolvedValueOnce([{ ...pendingReport, related_transactions: [] }]);
+
+    render(<IncidentReportTab contactId="customer-1" currentUser={{ id: 'master-1', role: 'Master User' } as any} />);
+
+    expect(await screen.findByText('No order ref # yet')).toBeInTheDocument();
+    expect(screen.getByText('Set the order ref # and parts before approving.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Disapprove' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /Set Order Ref # & Parts/ })).toBeInTheDocument();
+  });
+
+  it('lists every part of the report', async () => {
+    fetchReportsMock.mockResolvedValueOnce([{
+      ...pendingReport,
+      items: [
+        { id: '1', item_code: 'IC-1', part_no: 'PN-100', description: 'Injector assembly', quantity: 2 },
+        { id: '2', item_code: 'IC-2', part_no: 'PN-200', description: 'Nozzle', quantity: 1 },
+      ],
+    }]);
+
+    render(<IncidentReportTab contactId="customer-1" currentUser={{ id: 'staff-1', role: 'Sales Agent' } as any} />);
+
+    expect(await screen.findByText('PN-100')).toBeInTheDocument();
+    expect(screen.getByText('PN-200')).toBeInTheDocument();
+    expect(screen.getByText('Nozzle')).toBeInTheDocument();
+  });
+
+  it('opens the print preview with the report details', async () => {
+    fetchReportsMock.mockResolvedValueOnce([pendingReport]);
+    const user = userEvent.setup();
+
+    render(<IncidentReportTab contactId="customer-1" customerName="W. Mandal Diesel" currentUser={{ id: 'staff-1', role: 'Sales Agent' } as any} />);
+    await user.click(await screen.findByRole('button', { name: /Print \/ Image/ }));
+
+    const preview = screen.getByRole('dialog', { name: 'Incident Report print preview' });
+    expect(preview).toHaveTextContent('INCIDENT REPORT');
+    expect(preview).toHaveTextContent('W. Mandal Diesel');
+    expect(preview).toHaveTextContent('Invoice INV-7002');
+    expect(screen.getByRole('button', { name: /Export JPEG/ })).toBeInTheDocument();
   });
 
   it('shows approved return authorization details', async () => {
@@ -107,9 +170,9 @@ describe('IncidentReportTab approval workflow', () => {
 
     render(<IncidentReportTab contactId="customer-1" currentUser={{ id: 'agent-1', role: 'Sales Agent' } as any} />);
 
-    expect(await screen.findByText('Sales return accepted')).toBeInTheDocument();
+    expect(await screen.findByText('Approved - sales return allowed')).toBeInTheDocument();
     expect(screen.getByText('Disposition: Return to stock')).toBeInTheDocument();
-    expect(screen.getByText(/Authorization IRA-123/)).toBeInTheDocument();
+    expect(screen.queryByText(/IRA-123/)).not.toBeInTheDocument();
   });
 
   it('shows rejected incident-only details without review actions', async () => {
@@ -117,10 +180,10 @@ describe('IncidentReportTab approval workflow', () => {
 
     render(<IncidentReportTab contactId="customer-1" currentUser={{ id: 'agent-1', role: 'Sales Agent' } as any} />);
 
-    expect(await screen.findByText('Rejected - incident record only')).toBeInTheDocument();
+    expect(await screen.findByText('Disapproved - incident record only')).toBeInTheDocument();
     expect(screen.getByText('No sales return, stock movement, or factory-return action was created.')).toBeInTheDocument();
-    expect(screen.getByText('Not covered.')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Approve Sales Return' })).not.toBeInTheDocument();
+    expect(screen.getByText('Reason: Not covered.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
   });
 
   it('uses numeric Master User type to allow review actions', async () => {
@@ -128,8 +191,8 @@ describe('IncidentReportTab approval workflow', () => {
 
     render(<IncidentReportTab contactId="customer-1" currentUser={{ id: 'master-1', user_type: 1, full_name: 'Owner' } as any} />);
 
-    expect(await screen.findByRole('button', { name: 'Approve Sales Return' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Reject' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Approve' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Disapprove' })).toBeInTheDocument();
   });
 
   it('shows awaiting approval for non-Master users', async () => {
@@ -138,7 +201,7 @@ describe('IncidentReportTab approval workflow', () => {
     render(<IncidentReportTab contactId="customer-1" currentUser={{ id: 'agent-1', role: 'Sales Agent' } as any} />);
 
     expect(await screen.findByText('Awaiting Master User approval.')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Approve Sales Return' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
   });
 
   it('shows a load error instead of claiming there are no incidents', async () => {
@@ -155,8 +218,8 @@ describe('IncidentReportTab approval workflow', () => {
 
     render(<IncidentReportTab contactId="customer-1" currentUser={{ id: 'master-1', role: 'Master User' } as any} />);
 
-    expect(await screen.findByRole('button', { name: 'Approve Sales Return' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Reject' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Approve' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Disapprove' })).toBeInTheDocument();
   });
 
   it('requires an affected item before enabling approval', async () => {
@@ -164,8 +227,8 @@ describe('IncidentReportTab approval workflow', () => {
 
     render(<IncidentReportTab contactId="customer-1" currentUser={{ id: 'master-1', role: 'Master User' } as any} />);
 
-    expect(await screen.findByText('An affected item is required before a sales return can be approved.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Approve Sales Return' })).toBeDisabled();
+    expect(await screen.findByText('Add at least one affected part before approving.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();
   });
 
   it('lets the approver pick return to factory even when the item has no supplier yet (case 190/192)', async () => {
@@ -182,7 +245,8 @@ describe('IncidentReportTab approval workflow', () => {
     await user.click(screen.getByRole('radio', { name: /Return to stock/ }));
     expect(screen.getByRole('radio', { name: /Return to stock/ })).toBeChecked();
     await user.click(factory);
-    await user.click(screen.getByRole('button', { name: 'Approve Sales Return' }));
+    await user.type(screen.getByRole('textbox', { name: 'Reason for incident IR-2601' }), 'Send back to supplier.');
+    await user.click(screen.getByRole('button', { name: 'Approve' }));
     expect(reviewReportMock).toHaveBeenCalledWith('incident-1', expect.objectContaining({ decision: 'approved', disposition: 'return_to_factory' }));
   });
 
@@ -192,10 +256,11 @@ describe('IncidentReportTab approval workflow', () => {
     const user = userEvent.setup();
 
     render(<IncidentReportTab contactId="customer-1" currentUser={{ id: 'master-1', role: 'Master User', full_name: 'Master User' } as any} />);
-    await user.click(await screen.findByRole('button', { name: 'Approve Sales Return' }));
+    await user.type(await screen.findByRole('textbox', { name: 'Reason for incident IR-2601' }), 'Covered by warranty.');
+    await user.click(screen.getByRole('button', { name: 'Approve' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Only the Master User can approve or reject incident returns');
-    expect(screen.getByRole('button', { name: 'Approve Sales Return' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeInTheDocument();
   });
 
   it('shows the order ref # beside the incident report #', async () => {
@@ -223,11 +288,11 @@ describe('IncidentReportTab approval workflow', () => {
 
     render(<IncidentReportTab contactId="customer-1" currentUser={{ id: 'staff-1', role: 'Sales Agent' } as any} />);
 
-    expect(await screen.findAllByRole('button', { name: /Edit/ })).toHaveLength(1);
+    expect(await screen.findAllByRole('button', { name: 'Edit' })).toHaveLength(1);
     expect(screen.getAllByText('Awaiting Master User approval.')).toHaveLength(2);
-    expect(screen.queryByRole('button', { name: 'Approve Sales Return' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /Edit/ }));
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
     const description = screen.getByRole('textbox', { name: 'Description for incident IR-2601' });
     await user.clear(description);
     await user.type(description, 'Corrected message.');
@@ -244,6 +309,6 @@ describe('IncidentReportTab approval workflow', () => {
     render(<IncidentReportTab contactId="customer-1" currentUser={{ id: 'staff-1', role: 'Sales Agent' } as any} />);
 
     expect(await screen.findByText('PN-100')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Edit/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
   });
 });

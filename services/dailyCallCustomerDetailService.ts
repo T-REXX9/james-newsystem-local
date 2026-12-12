@@ -1,5 +1,5 @@
 import { getLocalAuthSession } from './localAuthService';
-import { CreateIncidentReportInput, IncidentReport } from '../types';
+import { CreateIncidentReportInput, IncidentOrder, IncidentOrderLine, IncidentOrderSelection, IncidentReport } from '../types';
 import type { CustomerLedgerResponse } from './customerLedgerService';
 import { ledgerRowsToContactTransactions } from './customerLedgerService';
 import type { LocalCustomerMetrics } from './customerDatabaseLocalApiService';
@@ -72,6 +72,62 @@ export const fetchDailyCallSalesReports = async (contactId: string) =>
 
 export const fetchDailyCallIncidentReports = async (contactId: string) =>
   fetchList<any>(`/daily-call-monitoring/customers/${encodeURIComponent(contactId)}/incident-reports`);
+
+/** Case 189: the customer's DR / Invoice orders an incident report can be filed against. */
+export const fetchIncidentOrders = async (contactId: string, search = ''): Promise<IncidentOrder[]> => {
+  const params = new URLSearchParams({ main_id: String(resolveMainId()) });
+  if (search.trim()) params.set('search', search.trim());
+  const response = await fetch(
+    `${API_BASE_URL}/daily-call-monitoring/customers/${encodeURIComponent(contactId)}/incident-orders?${params.toString()}`,
+    { headers: getAuthHeaders() }
+  );
+  if (!response.ok) throw new Error(await parseApiErrorMessage(response));
+  const payload = await response.json();
+  const orders = payload?.data?.orders;
+  return Array.isArray(orders) ? (orders as IncidentOrder[]) : [];
+};
+
+export const fetchIncidentOrderLines = async (
+  contactId: string,
+  orderType: IncidentOrder['type'],
+  orderRefno: string
+): Promise<IncidentOrderLine[]> => {
+  const response = await fetch(
+    buildUrl(
+      `/daily-call-monitoring/customers/${encodeURIComponent(contactId)}/incident-orders/${encodeURIComponent(orderType)}/${encodeURIComponent(orderRefno)}/lines`
+    ),
+    { headers: getAuthHeaders() }
+  );
+  if (!response.ok) throw new Error(await parseApiErrorMessage(response));
+  const payload = await response.json();
+  const lines = payload?.data?.lines;
+  return Array.isArray(lines) ? (lines as IncidentOrderLine[]) : [];
+};
+
+/** Case 189: set (or correct) the order ref # and parts of a pending incident report. */
+export const setDailyCallIncidentReportOrder = async (
+  reportId: string,
+  selection: IncidentOrderSelection
+): Promise<IncidentReport> => {
+  const session = getLocalAuthSession();
+  if (!session?.token) {
+    throw new Error('Your session has expired. Please sign in again before editing this incident report.');
+  }
+  const response = await fetch(`${API_BASE_URL}/daily-call-monitoring/incident-reports/${encodeURIComponent(reportId)}/order`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${session.token}`,
+    },
+    body: JSON.stringify({ main_id: resolveMainId(), ...selection }),
+  });
+  if (!response.ok) throw new Error(await parseApiErrorMessage(response));
+  const payload = await response.json();
+  if (!payload?.ok || !payload?.data?.id) {
+    throw new Error(payload?.error || 'The order ref # could not be saved.');
+  }
+  return payload.data as IncidentReport;
+};
 
 export const createDailyCallIncidentReport = async (input: CreateIncidentReportInput): Promise<IncidentReport> => {
   const session = getLocalAuthSession();

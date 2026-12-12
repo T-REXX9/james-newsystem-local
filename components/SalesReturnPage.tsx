@@ -1597,6 +1597,21 @@ const SalesReturnPage: React.FC<SalesReturnPageProps> = ({ initialMonth, initial
                       <input aria-label="Incident Report #" readOnly value={selected.incident_report_number || (selected.incident_report_id ? 'IR (no number)' : '—')} className="h-[34px] w-full rounded-[3px] border border-[#ccc] bg-[#eee] px-3" />
                     )}
                   </div>
+                  {selected.incident_report_id && selected.incident_approval_status ? (
+                    <>
+                      <span className="text-right text-[13px] text-[#555]">IR Decision:</span>
+                      <p className="col-span-5 max-w-[560px] text-[13px]" aria-label="Incident report decision">
+                        <span className={`font-semibold ${
+                          selected.incident_approval_status === 'approved' ? 'text-emerald-700' : selected.incident_approval_status === 'rejected' ? 'text-rose-700' : 'text-amber-700'
+                        }`}>
+                          {selected.incident_approval_status === 'approved' ? 'Approved' : selected.incident_approval_status === 'rejected' ? 'Disapproved' : 'Awaiting approval'}
+                        </span>
+                        {selected.incident_disposition ? ` · ${selected.incident_disposition === 'return_to_factory' ? 'Return to factory' : 'Return to stock'}` : ''}
+                        {selected.incident_decision_note ? ` · Reason: ${selected.incident_decision_note}` : ''}
+                        {selected.incident_approval_status !== 'approved' ? ' — this sales return can be posted once the incident report is approved.' : ''}
+                      </p>
+                    </>
+                  ) : null}
                 </div>
 
                 {isPending && canEdit && <div className="mt-4 flex justify-end"><button type="button" onClick={() => void saveHeader()} disabled={savingHeader} className="rounded bg-[#5d82a2] px-4 py-2 text-white disabled:opacity-50">{savingHeader ? 'Saving...' : 'Save Changes'}</button></div>}

@@ -1,6 +1,7 @@
 import { getLocalAuthSession } from './localAuthService';
 
 import { parseApiErrorMessage } from './localApiAuth';
+import type { IncidentReportItem } from '../types';
 const API_BASE_URL = (import.meta as any)?.env?.VITE_API_BASE_URL || '/api/v1';
 const API_MAIN_ID = Number((import.meta as any)?.env?.VITE_MAIN_ID || 1);
 
@@ -134,6 +135,8 @@ export interface WarehouseIncidentReport {
   supplier_name?: string;
   customer_incident_count?: number;
   item_incident_count?: number;
+  /** Case 189: every part recorded on the report. */
+  items?: IncidentReportItem[];
   return_action?: {
     id: string;
     disposition: string;
@@ -326,6 +329,7 @@ export const fetchWarehouseIncidentReport = async (
     supplier_name: data?.supplier_name ? String(data.supplier_name) : undefined,
     customer_incident_count: toNumber(data?.customer_incident_count, 0),
     item_incident_count: toNumber(data?.item_incident_count, 0),
+    items: Array.isArray(data?.items) ? (data.items as IncidentReportItem[]) : [],
     return_action: data?.return_action
       ? {
           id: String(data.return_action.id || ''),

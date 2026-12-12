@@ -785,7 +785,7 @@ const ContactDetails: React.FC<ContactDetailsProps> = ({ contact, currentUser, p
         {activeTab === 'InquiryHistory' && <InquiryHistoryTab contactId={contact.id} />}
 
         {/* Incident Reports Tab */}
-        {activeTab === 'IncidentReports' && <IncidentReportTab contactId={contact.id} currentUser={currentUser} />}
+        {activeTab === 'IncidentReports' && <IncidentReportTab contactId={contact.id} currentUser={currentUser} customerName={contact.company || contact.name} />}
 
         {/* Sales Returns Tab */}
         {activeTab === 'SalesReturns' && <SalesReturnTab contactId={contact.id} currentUserId={currentUser?.id} />}

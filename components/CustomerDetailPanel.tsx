@@ -555,6 +555,7 @@ const CustomerDetailPanel: React.FC<CustomerDetailPanelProps> = ({
                     <IncidentReportTab
                         contactId={contactId}
                         currentUser={getLocalAuthSession()?.userProfile || null}
+                        customerName={contact?.company || ''}
                     />
                 )}
 

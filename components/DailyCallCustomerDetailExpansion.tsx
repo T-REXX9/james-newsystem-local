@@ -313,7 +313,7 @@ const DailyCallCustomerDetailExpansion: React.FC<DailyCallCustomerDetailExpansio
       return <SalesReportTab contactId={customer.id} customerName={customer.shopName} currentUserId={currentUser?.id} />;
     }
     if (activeTab === 'item-issues') return <ItemIssueReportTab contactId={customer.id} />;
-    if (activeTab === 'incident') return <IncidentReportTab contactId={customer.id} currentUser={currentUser} initialFocusId={initialFocusId} />;
+    if (activeTab === 'incident') return <IncidentReportTab contactId={customer.id} currentUser={currentUser} initialFocusId={initialFocusId} customerName={customer.shopName} />;
     if (activeTab === 'requests') return <CustomerRequestsTab
       contactId={customer.id}
       contact={customerProfileState?.customerId === customer.id ? customerProfileState.contact : null}

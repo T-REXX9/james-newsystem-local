@@ -33,6 +33,10 @@ export interface SalesReturnRecord {
   total_amount: number;
   incident_report_id: string;
   incident_report_number: string;
+  /** Case 189: the linked incident report's decision (pending / approved / rejected). */
+  incident_approval_status: string;
+  incident_disposition: string;
+  incident_decision_note: string;
   /** Case 190: Remark / Comment / Customer Complaint can still be corrected today. */
   remarks_editable: boolean;
 }
@@ -191,6 +195,9 @@ export const mapSalesReturnRecord = (row: any): SalesReturnRecord => ({
   total_amount: toNumber(row?.total_amount),
   incident_report_id: String(row?.incident_report_id || ''),
   incident_report_number: String(row?.incident_report_number || ''),
+  incident_approval_status: String(row?.incident_approval_status || ''),
+  incident_disposition: String(row?.incident_disposition || ''),
+  incident_decision_note: String(row?.incident_decision_note || ''),
   remarks_editable: row?.remarks_editable === true,
 });
 

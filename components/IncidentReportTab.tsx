@@ -1,8 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle, Clock, Plus, FileText, Receipt, ShoppingCart, HelpCircle, Package, XCircle, Loader2, RotateCcw, Factory, Pencil } from 'lucide-react';
-import { fetchDailyCallIncidentReports, reviewDailyCallIncidentReport, updateDailyCallIncidentReportMessage } from '../services/dailyCallCustomerDetailService';
+import { AlertTriangle, CheckCircle, Clock, Plus, FileText, Receipt, ShoppingCart, HelpCircle, Package, XCircle, Loader2, Pencil, Printer, ListChecks } from 'lucide-react';
+import { fetchDailyCallIncidentReports, updateDailyCallIncidentReportMessage } from '../services/dailyCallCustomerDetailService';
 import CreateIncidentReportModal from './CreateIncidentReportModal';
 import IncidentAttachmentList from './IncidentAttachmentList';
+import IncidentReportDecisionPanel from './IncidentReportDecisionPanel';
+import IncidentReportPartsTable, { buildIncidentPrintData, incidentReportHasOrder, incidentReportParts } from './IncidentReportParts';
+import IncidentReportPrintPreview, { INCIDENT_STATUS_TEXT } from './IncidentReportPrintPreview';
+import SetIncidentOrderModal from './SetIncidentOrderModal';
 import { IncidentReport, UserProfile } from '../types';
 import { isMasterUserAccount } from '../constants';
 import { canPerformAction } from '../utils/actionPermissions';
@@ -15,17 +19,17 @@ interface IncidentReportTabProps {
   currentUser?: UserProfile | null;
   /** Deep link (Staff Activity): the report to bring into view once the list loads. */
   initialFocusId?: string;
+  /** Shown on the printed incident report. */
+  customerName?: string;
 }
 
-const IncidentReportTab: React.FC<IncidentReportTabProps> = ({ contactId, currentUser, initialFocusId }) => {
+const IncidentReportTab: React.FC<IncidentReportTabProps> = ({ contactId, currentUser, initialFocusId, customerName = '' }) => {
   const [reports, setReports] = useState<IncidentReport[]>([]);
   const [loading, setLoading] = useState(true);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const [reviewingId, setReviewingId] = useState<string | null>(null);
-  const [reviewError, setReviewError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [dispositions, setDispositions] = useState<Record<string, 'return_to_stock' | 'return_to_factory'>>({});
-  const [decisionNotes, setDecisionNotes] = useState<Record<string, string>>({});
+  const [printReport, setPrintReport] = useState<IncidentReport | null>(null);
+  const [orderReport, setOrderReport] = useState<IncidentReport | null>(null);
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [messageDraft, setMessageDraft] = useState({ description: '', notes: '' });
@@ -76,25 +80,6 @@ const IncidentReportTab: React.FC<IncidentReportTabProps> = ({ contactId, curren
   useEffect(() => {
     loadReports();
   }, [contactId]);
-
-  const handleReview = async (report: IncidentReport, decision: 'approved' | 'rejected') => {
-    setReviewingId(report.id);
-    setReviewError(null);
-    try {
-      await reviewDailyCallIncidentReport(report.id, {
-        decision,
-        disposition: decision === 'approved' ? (dispositions[report.id] || 'return_to_stock') : undefined,
-        reviewerName: currentUser?.full_name || currentUser?.email || 'Master User',
-        note: decisionNotes[report.id],
-      });
-      await loadReports();
-    } catch (error) {
-      if (shouldSuppressAuthError(error)) return;
-      setReviewError(error instanceof Error ? error.message : 'The incident decision could not be saved.');
-    } finally {
-      setReviewingId(null);
-    }
-  };
 
   const startEditMessage = (report: IncidentReport) => {
     setEditingId(report.id);
@@ -211,6 +196,10 @@ const IncidentReportTab: React.FC<IncidentReportTabProps> = ({ contactId, curren
         const orderRefNumbers = report.record_source !== 'customer_log' ? getOrderRefNumbers(report) : [];
         const isEditingMessage = editingId === report.id;
         const showEditMessage = canEditMessage && report.record_source !== 'customer_log' && report.message_editable === true;
+        const isIncidentReport = report.record_source !== 'customer_log';
+        const hasOrder = incidentReportHasOrder(report);
+        const parts = incidentReportParts(report);
+        const reportLabel = report.ir_number || 'Incident report';
         return (
         <div key={report.id} data-focus-id={report.id} className="bg-white dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700 p-4 transition-shadow">
           <div className="flex items-start justify-between mb-3">
@@ -232,8 +221,14 @@ const IncidentReportTab: React.FC<IncidentReportTabProps> = ({ contactId, curren
                 }`}>
                   {report.approval_status === 'approved' && <CheckCircle className="w-3 h-3" />}
                   {report.approval_status === 'pending' && <Clock className="w-3 h-3" />}
-                  {report.approval_status.charAt(0).toUpperCase() + report.approval_status.slice(1)}
+                  {report.approval_status === 'rejected' && <XCircle className="w-3 h-3" />}
+                  {INCIDENT_STATUS_TEXT[report.approval_status] || report.approval_status}
                 </span>
+                {isIncidentReport && !hasOrder && (
+                  <span className="inline-flex items-center rounded border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+                    No order ref # yet
+                  </span>
+                )}
               </div>
               <div className="mb-2">{getIssueTypeBadge(report.issue_type)}</div>
               <p className="text-sm text-slate-600 dark:text-slate-400">
@@ -249,6 +244,18 @@ const IncidentReportTab: React.FC<IncidentReportTabProps> = ({ contactId, curren
                 Done By: {report.done_by || report.reported_by}
               </p>
             </div>
+            {isIncidentReport && (
+              <div className="flex shrink-0 flex-wrap justify-end gap-2">
+                {report.approval_status === 'pending' && canEditMessage && (
+                  <button type="button" onClick={() => setOrderReport(report)} className="inline-flex items-center gap-1 rounded-lg border border-blue-200 px-3 py-1.5 text-xs font-bold text-blue-700 hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500 dark:border-blue-800 dark:text-blue-300 dark:hover:bg-blue-900/30">
+                    <ListChecks className="h-3.5 w-3.5" /> {hasOrder ? 'Edit Order Ref # & Parts' : 'Set Order Ref # & Parts'}
+                  </button>
+                )}
+                <button type="button" onClick={() => setPrintReport(report)} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
+                  <Printer className="h-3.5 w-3.5" /> Print / Image
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="mb-3 p-3 bg-slate-50 dark:bg-slate-900 rounded-lg">
@@ -301,9 +308,8 @@ const IncidentReportTab: React.FC<IncidentReportTabProps> = ({ contactId, curren
               {(report.part_no || report.item_code || report.product_id) && <button type="button" onClick={() => openPartHistory(report)} className="mt-1 text-[11px] font-bold text-blue-700 hover:underline">View part history</button>}
             </div>
             <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 sm:col-span-2 dark:border-slate-700 dark:bg-slate-900">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Affected item</p>
-              <p className="mt-1 text-sm font-semibold text-slate-800 dark:text-slate-100">{report.part_no || report.item_code || report.item_description || 'No item linked'}</p>
-              {report.affected_quantity != null && <p className="text-xs text-slate-500">Quantity: {report.affected_quantity}</p>}
+              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Affected parts</p>
+              <IncidentReportPartsTable parts={parts} />
             </div>
           </div>
 
@@ -345,60 +351,29 @@ const IncidentReportTab: React.FC<IncidentReportTabProps> = ({ contactId, curren
 
           {report.approval_status === 'approved' && report.return_action && (
             <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200">
-              <p className="flex items-center gap-2 font-bold"><CheckCircle className="h-4 w-4" /> Sales return accepted</p>
+              <p className="flex items-center gap-2 font-bold"><CheckCircle className="h-4 w-4" /> Approved - sales return allowed</p>
               <p className="mt-1">Disposition: {report.return_action.disposition === 'return_to_stock' ? 'Return to stock' : 'Return to factory'}</p>
-              <p className="mt-1 text-xs">Authorization {report.return_action.id} • {report.return_action.status}</p>
+              {report.decision_note && <p className="mt-1 text-xs">Reason: {report.decision_note}</p>}
             </div>
           )}
 
           {report.approval_status === 'rejected' && (
             <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-900 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-200">
-              <p className="flex items-center gap-2 font-bold"><XCircle className="h-4 w-4" /> Rejected - incident record only</p>
+              <p className="flex items-center gap-2 font-bold"><XCircle className="h-4 w-4" /> Disapproved - incident record only</p>
               <p className="mt-1">No sales return, stock movement, or factory-return action was created.</p>
-              {report.decision_note && <p className="mt-2 text-xs">{report.decision_note}</p>}
+              {report.decision_note && <p className="mt-2 text-xs">Reason: {report.decision_note}</p>}
             </div>
           )}
 
           {report.approval_status === 'pending' && canReview && (
-            <div className="space-y-3 border-t border-slate-200 pt-3 dark:border-slate-700">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">Sales return decision</p>
-                <p className="mt-1 text-xs text-slate-500">Approval authorizes the return and records where the item must go. Rejection keeps only this incident record.</p>
-              </div>
-              <div className="grid gap-2 sm:grid-cols-2">
-                <label className={`flex cursor-pointer items-center gap-2 rounded-lg border p-3 text-sm ${
-                  (dispositions[report.id] || 'return_to_stock') === 'return_to_stock' ? 'border-emerald-400 bg-emerald-50 text-emerald-900' : 'border-slate-200 text-slate-600'
-                }`}>
-                  <input type="radio" name={`disposition-${report.id}`} checked={(dispositions[report.id] || 'return_to_stock') === 'return_to_stock'} onChange={() => setDispositions((previous) => ({ ...previous, [report.id]: 'return_to_stock' }))} />
-                  <RotateCcw className="h-4 w-4" /> Return to stock
-                </label>
-                <label className={`flex cursor-pointer items-center gap-2 rounded-lg border p-3 text-sm ${
-                  dispositions[report.id] === 'return_to_factory' ? 'border-amber-400 bg-amber-50 text-amber-900' : 'border-slate-200 text-slate-600'
-                }`}>
-                  <input type="radio" name={`disposition-${report.id}`} checked={dispositions[report.id] === 'return_to_factory'} onChange={() => setDispositions((previous) => ({ ...previous, [report.id]: 'return_to_factory' }))} />
-                  <Factory className="h-4 w-4" /> Return to factory
-                </label>
-              </div>
-              <textarea
-                aria-label={`Decision note for incident ${report.id}`}
-                value={decisionNotes[report.id] || ''}
-                onChange={(event) => setDecisionNotes((previous) => ({ ...previous, [report.id]: event.target.value }))}
-                rows={2}
-                maxLength={2000}
-                placeholder="Optional approval or rejection note"
-                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
-              />
-              {reviewError && <p role="alert" className="text-sm text-rose-600">{reviewError}</p>}
-              <div className="flex flex-wrap justify-end gap-2">
-                <button type="button" disabled={reviewingId === report.id} onClick={() => void handleReview(report, 'rejected')} className="inline-flex items-center gap-2 rounded-lg border border-rose-200 px-4 py-2 text-sm font-bold text-rose-700 hover:bg-rose-50 disabled:opacity-50">
-                  {reviewingId === report.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <XCircle className="h-4 w-4" />} Reject
-                </button>
-                <button type="button" disabled={reviewingId === report.id || (!report.product_id && !report.part_no && !report.item_code)} onClick={() => void handleReview(report, 'approved')} className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50">
-                  {reviewingId === report.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle className="h-4 w-4" />} Approve Sales Return
-                </button>
-              </div>
-              {!report.product_id && !report.part_no && !report.item_code && <p className="text-right text-xs text-amber-700">An affected item is required before a sales return can be approved.</p>}
-            </div>
+            <IncidentReportDecisionPanel
+              reportId={report.id}
+              reportLabel={reportLabel}
+              hasOrder={hasOrder}
+              hasParts={parts.length > 0}
+              reviewerName={currentUser?.full_name || currentUser?.email || 'Master User'}
+              onDecided={loadReports}
+            />
           )}
 
           {report.approval_status === 'pending' && !canReview && (
@@ -416,6 +391,23 @@ const IncidentReportTab: React.FC<IncidentReportTabProps> = ({ contactId, curren
         onSuccess={loadReports}
         currentUser={currentUser}
       />
+      {printReport && (
+        <IncidentReportPrintPreview
+          data={buildIncidentPrintData(printReport, printReport.ir_number || '', customerName)}
+          onClose={() => setPrintReport(null)}
+        />
+      )}
+      {orderReport && (
+        <SetIncidentOrderModal
+          reportId={orderReport.id}
+          reportLabel={orderReport.ir_number || 'Incident report'}
+          contactId={contactId}
+          relatedTransactions={orderReport.related_transactions}
+          items={orderReport.items}
+          onClose={() => setOrderReport(null)}
+          onSaved={loadReports}
+        />
+      )}
     </div>
   );
 };

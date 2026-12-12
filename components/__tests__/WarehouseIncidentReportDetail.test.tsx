@@ -24,6 +24,9 @@ vi.mock('../../services/incidentItemsReportService', async () => {
 
 vi.mock('../../services/dailyCallCustomerDetailService', () => ({
   reviewDailyCallIncidentReport: (...args: unknown[]) => reviewReportMock(...args),
+  setDailyCallIncidentReportOrder: vi.fn(),
+  fetchIncidentOrders: vi.fn(async () => []),
+  fetchIncidentOrderLines: vi.fn(async () => []),
 }));
 
 const pendingReport = {
@@ -40,7 +43,9 @@ const pendingReport = {
   reported_by: 'Sales Agent',
   done_by: 'Sales Agent',
   attachments: [],
-  related_transactions: [],
+  related_transactions: [
+    { transaction_type: 'order_slip', transaction_id: 'dr-1', transaction_number: 'D24116', transaction_date: '2026-08-30' },
+  ],
   approval_status: 'pending',
   product_id: 'product-1',
   part_no: 'PN-1',
@@ -87,13 +92,32 @@ describe('WarehouseIncidentReportDetail', () => {
     expect(screen.getByText('Nozzle leak during calibration.')).toBeInTheDocument();
     expect(screen.getByText('PN-1')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Approve Sales Return' }));
+    await user.type(screen.getByRole('textbox', { name: 'Reason for incident IR-2601' }), 'Covered by warranty.');
+    await user.click(screen.getByRole('button', { name: 'Approve' }));
 
     await waitFor(() => expect(reviewReportMock).toHaveBeenCalledWith(
       pendingReport.id,
-      expect.objectContaining({ decision: 'approved', disposition: 'return_to_stock' })
+      expect.objectContaining({ decision: 'approved', disposition: 'return_to_stock', note: 'Covered by warranty.' })
     ));
-    expect(await screen.findByText('Sales return accepted')).toBeInTheDocument();
+    expect(await screen.findByText('Approved - sales return allowed')).toBeInTheDocument();
+    expect(screen.queryByText(/IRA-1/)).not.toBeInTheDocument();
+  });
+
+  it('offers Set Order Ref # & Parts on a pending report without an order', async () => {
+    canPerformActionMock.mockReturnValue(true);
+    fetchReportMock.mockResolvedValueOnce({ ...pendingReport, related_transactions: [] });
+
+    render(
+      <WarehouseIncidentReportDetail
+        reportId={pendingReport.id}
+        currentUser={{ id: 'master-1', role: 'Master User', full_name: 'Master User' } as any}
+      />
+    );
+
+    expect(await screen.findByText('No order ref # yet')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Set Order Ref # & Parts/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Print \/ Image/ })).toBeInTheDocument();
   });
 
   it('hides approve actions for warehouse staff', async () => {
@@ -108,6 +132,6 @@ describe('WarehouseIncidentReportDetail', () => {
     );
 
     expect(await screen.findByText('Awaiting Master User approval.')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Approve Sales Return' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
   });
 });

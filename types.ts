@@ -1068,6 +1068,8 @@ export interface IncidentReport {
   supplier_name?: string;
   customer_incident_count?: number;
   item_incident_count?: number;
+  /** Case 189: every part recorded on the incident report (one order ref #, many parts). */
+  items?: IncidentReportItem[];
   return_action?: {
     id: string;
     disposition: 'return_to_stock' | 'return_to_factory';
@@ -1075,6 +1077,46 @@ export interface IncidentReport {
     authorized_by_name: string;
     authorized_at: string;
   } | null;
+}
+
+export interface IncidentReportItem {
+  id: string;
+  product_id?: string;
+  item_code: string;
+  part_no: string;
+  description: string;
+  quantity: number;
+  supplier_name?: string;
+  linv_refno?: string;
+  brand?: string;
+  unit_price?: number;
+  unit?: string;
+  order_refno?: string;
+}
+
+/** Case 189: one of the customer's DR / Invoice orders an incident report is filed against. */
+export interface IncidentOrder {
+  type: 'invoice' | 'order_slip';
+  refno: string;
+  doc_no: string;
+  date: string;
+}
+
+export interface IncidentOrderLine {
+  source_item_id: string;
+  linv_refno: string;
+  item_code: string;
+  part_no: string;
+  brand: string;
+  description: string;
+  unit_price: number;
+  unit: string;
+  qty: number;
+}
+
+export interface IncidentOrderSelection {
+  order: { type: IncidentOrder['type']; refno: string };
+  items: Array<{ linv_refno: string; item_code: string; quantity: number }>;
 }
 
 export interface CreateIncidentReportInput {
@@ -1091,6 +1133,8 @@ export interface CreateIncidentReportInput {
   attachments?: string[];
   related_transactions?: RelatedTransaction[];
   notes?: string;
+  order?: IncidentOrderSelection['order'];
+  items?: IncidentOrderSelection['items'];
 }
 
 export interface ContactTransaction {

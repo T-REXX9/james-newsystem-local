@@ -31,6 +31,8 @@ interface SearchableSelectProps {
     inputAriaLabel?: string;
     /** Id of a visible label; the button is named "<label> <selected value>". */
     ariaLabelledBy?: string;
+    /** Raise above modals that sit higher than the default 9999 layer. */
+    dropdownZIndex?: number;
 }
 
 const SearchableSelect: React.FC<SearchableSelectProps> = ({
@@ -55,6 +57,7 @@ const SearchableSelect: React.FC<SearchableSelectProps> = ({
     autoFocus = false,
     inputAriaLabel,
     ariaLabelledBy,
+    dropdownZIndex = 9999,
 }) => {
     const selectId = useId().replace(/:/g, '-');
     const wrapperRef = useRef<HTMLDivElement>(null);
@@ -97,10 +100,10 @@ const SearchableSelect: React.FC<SearchableSelectProps> = ({
             left: `${rect.left}px`,
             width: `${Math.max(rect.width, 220)}px`,
             maxHeight: `${dropdownMaxHeight}px`,
-            zIndex: 9999,
+            zIndex: dropdownZIndex,
         });
         setOptionsMaxHeight(Math.max(120, dropdownMaxHeight - (inputOnlyDropdown ? 12 : 57)));
-    }, [inputOnly, inputOnlyDropdown, isOpen]);
+    }, [dropdownZIndex, inputOnly, inputOnlyDropdown, isOpen]);
 
     useEffect(() => {
         if (!isOpen) return undefined;

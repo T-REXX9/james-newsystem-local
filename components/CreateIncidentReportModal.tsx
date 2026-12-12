@@ -2,12 +2,14 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, AlertCircle, Loader2 } from 'lucide-react';
 import { createDailyCallIncidentReport } from '../services/dailyCallCustomerDetailService';
-import { fetchContactTransactions, fetchPurchasedItems, purchasedItemToProduct } from '../services/customerDatabaseLocalApiService';
-import { syncIncidentReportItem } from '../services/incidentItemSyncService';
 import { useToast } from './ToastProvider';
-import { Product, UserProfile, ContactTransaction } from '../types';
-import ProductAutocomplete from './ProductAutocomplete';
-import TransactionAutocomplete from './TransactionAutocomplete';
+import { UserProfile } from '../types';
+import IncidentOrderPartsPicker, {
+  EMPTY_INCIDENT_ORDER_PICKER,
+  IncidentOrderPickerState,
+  toIncidentOrderSelection,
+  validateIncidentOrderPicker,
+} from './IncidentOrderPartsPicker';
 import ValidationSummary from './ValidationSummary';
 import FieldHelp from './FieldHelp';
 import IncidentAttachmentDropzone, { useFileDropTarget, useIncidentAttachmentUploads, usePasteFiles } from './IncidentAttachmentDropzone';
@@ -54,6 +56,9 @@ const isDateInputAfterToday = (value: unknown): boolean => {
   return dateValue > getLocalDateInputValue();
 };
 
+// Complaints about the parts themselves must name the affected parts of the order.
+const requiresParts = (issueType: string) => issueType === 'product_quality' || issueType === 'delivery';
+
 const CreateIncidentReportModal: React.FC<CreateIncidentReportModalProps> = ({
   contactId,
   isOpen,
@@ -65,13 +70,9 @@ const CreateIncidentReportModal: React.FC<CreateIncidentReportModalProps> = ({
   const canAdd = canPerformAction('can_add');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [transactions, setTransactions] = useState<ContactTransaction[]>([]);
-  const [selectedTransactions, setSelectedTransactions] = useState<ContactTransaction[]>([]);
-  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
-  const [affectedQuantity, setAffectedQuantity] = useState('1');
+  // Case 189: one order ref # (DR / Invoice) with one or more of its parts.
+  const [orderPicker, setOrderPicker] = useState<IncidentOrderPickerState>(EMPTY_INCIDENT_ORDER_PICKER);
   const savedIncidentReportIdRef = useRef<string | null>(null);
-  const savedIncidentReportNumberRef = useRef('');
-  const [loadingTransactions, setLoadingTransactions] = useState(false);
   const [submitCount, setSubmitCount] = useState(0);
   const attachmentUploads = useIncidentAttachmentUploads(contactId);
   const attachmentDrop = useFileDropTarget(attachmentUploads.addFiles, isSubmitting);
@@ -114,24 +115,6 @@ const CreateIncidentReportModal: React.FC<CreateIncidentReportModalProps> = ({
     }
   }, [currentUser]);
 
-  // Fetch transactions when modal opens
-  useEffect(() => {
-    if (isOpen && contactId) {
-      const loadTransactions = async () => {
-        setLoadingTransactions(true);
-        try {
-          const data = await fetchContactTransactions(contactId);
-          setTransactions(data);
-        } catch (err) {
-          console.error('Error loading transactions:', err);
-        } finally {
-          setLoadingTransactions(false);
-        }
-      };
-      loadTransactions();
-    }
-  }, [isOpen, contactId]);
-
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
 
   const validateField = (field: string, value: unknown): string => {
@@ -170,15 +153,8 @@ const CreateIncidentReportModal: React.FC<CreateIncidentReportModalProps> = ({
         const result = validateRequired(value, 'a done by name');
         return result.isValid ? '' : result.message;
       }
-      case 'affectedProduct': {
-        if (formData.issueType !== 'product_quality' && formData.issueType !== 'delivery') return '';
-        return selectedProduct ? '' : 'Please select the affected item for this complaint.';
-      }
-      case 'affectedQuantity': {
-        if (!selectedProduct) return '';
-        const quantity = Number(value);
-        return Number.isFinite(quantity) && quantity > 0 ? '' : 'Quantity must be greater than zero.';
-      }
+      case 'order':
+        return validateIncidentOrderPicker(orderPicker, requiresParts(formData.issueType));
       default:
         return '';
     }
@@ -191,10 +167,8 @@ const CreateIncidentReportModal: React.FC<CreateIncidentReportModalProps> = ({
       if (message) errors[field] = message;
     });
 
-    const affectedProductError = validateField('affectedProduct', selectedProduct);
-    if (affectedProductError) errors.affectedProduct = affectedProductError;
-    const affectedQuantityError = validateField('affectedQuantity', affectedQuantity);
-    if (affectedQuantityError) errors.affectedQuantity = affectedQuantityError;
+    const orderError = validateField('order', orderPicker);
+    if (orderError) errors.order = orderError;
 
     setValidationErrors(errors);
     return Object.keys(errors).length === 0;
@@ -223,61 +197,34 @@ const CreateIncidentReportModal: React.FC<CreateIncidentReportModalProps> = ({
     try {
       const attachmentsArray = attachmentUploads.uploadedUrls.length > 0 ? attachmentUploads.uploadedUrls : undefined;
 
-      const relatedTransactions = selectedTransactions.map(transaction => ({
-        transaction_type: transaction.type,
-        transaction_id: transaction.id,
-        transaction_number: transaction.number,
-        transaction_date: transaction.date,
-      }));
+      const selection = toIncidentOrderSelection(orderPicker);
+      if (!selection) throw new Error('Select the order ref # (DR / Invoice) for this incident report.');
 
-      let incidentReportId = savedIncidentReportIdRef.current;
+      // A stable id keeps a retry after a lost response from filing the report twice.
+      const incidentReportId = savedIncidentReportIdRef.current || createIncidentReportId();
       if (!incidentReportId) {
-        const draftIncidentReportId = createIncidentReportId();
-        if (!draftIncidentReportId) {
-          throw new Error('This browser cannot create a stable incident reference. Please use an updated browser.');
-        }
-
-        const createdIncidentReport = await createDailyCallIncidentReport({
-          id: draftIncidentReportId,
-          contact_id: contactId,
-          report_date: formData.reportDate,
-          report_time: formData.reportTime,
-          incident_date: formData.incidentDate,
-          incident_time: formData.incidentTime,
-          issue_type: formData.issueType as 'product_quality' | 'service_quality' | 'delivery' | 'lbc_rto' | 'other',
-          description: formData.description.trim(),
-          reported_by: formData.reportedBy.trim(),
-          done_by: formData.doneBy.trim(),
-          attachments: attachmentsArray,
-          related_transactions: relatedTransactions.length > 0 ? relatedTransactions : undefined,
-          notes: formData.notes.trim() || undefined,
-        });
-
-        if (!createdIncidentReport?.id) {
-          throw new Error('The customer incident was saved, but it could not be linked to the warehouse report.');
-        }
-        savedIncidentReportIdRef.current = createdIncidentReport.id;
-        incidentReportId = createdIncidentReport.id;
-        savedIncidentReportNumberRef.current = String(createdIncidentReport.ir_number || '').trim();
+        throw new Error('This browser cannot create a stable incident reference. Please use an updated browser.');
       }
+      savedIncidentReportIdRef.current = incidentReportId;
 
-      const supplier = selectedProduct?.supplier_costs?.find((entry) => !entry.is_blacklisted) || selectedProduct?.supplier_costs?.[0];
-      await syncIncidentReportItem({
-        incident_report_id: incidentReportId,
+      const createdIncidentReport = await createDailyCallIncidentReport({
+        id: incidentReportId,
         contact_id: contactId,
-        product_id: selectedProduct?.id,
-        item_code: selectedProduct?.item_code,
-        part_no: selectedProduct?.part_no,
-        description: selectedProduct?.description || formData.description.trim(),
-        supplier_id: supplier?.supplier_id,
-        supplier_name: supplier?.supplier_name,
-        quantity: selectedProduct ? Number(affectedQuantity) : undefined,
-        issue_summary: formData.description.trim(),
-        issue_type: formData.issueType,
         report_date: formData.reportDate,
+        report_time: formData.reportTime,
+        incident_date: formData.incidentDate,
+        incident_time: formData.incidentTime,
+        issue_type: formData.issueType as 'product_quality' | 'service_quality' | 'delivery' | 'lbc_rto' | 'other',
+        description: formData.description.trim(),
+        reported_by: formData.reportedBy.trim(),
+        done_by: formData.doneBy.trim(),
+        attachments: attachmentsArray,
+        notes: formData.notes.trim() || undefined,
+        order: selection.order,
+        items: selection.items,
       });
 
-      const irNumber = savedIncidentReportNumberRef.current;
+      const irNumber = String(createdIncidentReport?.ir_number || '').trim();
       addToast({
         type: 'success',
         title: 'Incident report submitted',
@@ -290,11 +237,9 @@ const CreateIncidentReportModal: React.FC<CreateIncidentReportModalProps> = ({
     } catch (err) {
       if (shouldSuppressAuthError(err)) return;
       console.error('Error creating incident report:', err);
-      const friendlyMessage = savedIncidentReportIdRef.current
-        ? 'The customer incident was saved, but the warehouse report sync failed. Please click Retry Warehouse Sync.'
-        : err instanceof Error ? err.message : 'Unable to create the incident report. Please try again.';
+      const friendlyMessage = err instanceof Error ? err.message : 'Unable to create the incident report. Please try again.';
       setError(friendlyMessage);
-      addToast({ type: 'error', title: 'Unable to complete report sync', description: friendlyMessage, durationMs: 6000 });
+      addToast({ type: 'error', title: 'Unable to save the incident report', description: friendlyMessage, durationMs: 6000 });
     } finally {
       setIsSubmitting(false);
     }
@@ -319,23 +264,12 @@ const CreateIncidentReportModal: React.FC<CreateIncidentReportModalProps> = ({
         notes: '',
       });
       attachmentUploads.reset();
-      setSelectedProduct(null);
-      setAffectedQuantity('1');
-      setSelectedTransactions([]);
+      setOrderPicker(EMPTY_INCIDENT_ORDER_PICKER);
       savedIncidentReportIdRef.current = null;
-      savedIncidentReportNumberRef.current = '';
       setValidationErrors({});
       setError(null);
       onClose();
     }
-  };
-
-  const handleSelectTransaction = (transaction: ContactTransaction) => {
-    setSelectedTransactions(prev => [...prev, transaction]);
-  };
-
-  const handleRemoveTransaction = (transactionId: string) => {
-    setSelectedTransactions(prev => prev.filter(t => t.id !== transactionId));
   };
 
   if (!isOpen) return null;
@@ -494,72 +428,17 @@ const CreateIncidentReportModal: React.FC<CreateIncidentReportModalProps> = ({
             )}
           </div>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Affected Item {(formData.issueType === 'product_quality' || formData.issueType === 'delivery') && <span className="text-red-500">*</span>}
-            </label>
-            {selectedProduct ? (
-              <div className="flex items-start justify-between gap-3 rounded-lg border border-blue-200 bg-blue-50 p-3 dark:border-blue-800 dark:bg-blue-900/20">
-                <div>
-                  <p className="font-semibold text-gray-900 dark:text-white">{selectedProduct.description || 'Selected product'}</p>
-                  <p className="mt-1 text-xs text-gray-600 dark:text-gray-300">
-                    {selectedProduct.part_no || 'No part number'} {selectedProduct.item_code ? `• ${selectedProduct.item_code}` : ''}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSelectedProduct(null)}
-                  disabled={isSubmitting}
-                  className="rounded p-1 text-gray-500 hover:bg-white hover:text-red-600 disabled:opacity-50 dark:hover:bg-gray-800"
-                  aria-label="Remove affected item"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            ) : (
-              <ProductAutocomplete
-                onSelect={(product) => {
-                  setSelectedProduct(product);
-                  setValidationErrors((prev) => ({ ...prev, affectedProduct: '', affectedQuantity: '' }));
-                }}
-                placeholder="Search this customer's purchased part numbers..."
-                searchFn={async (query) => {
-                  const items = await fetchPurchasedItems(contactId, query, 40);
-                  return items.map(purchasedItemToProduct);
-                }}
-                emptyMessage="Not in this customer's purchase history"
-                emptyHint="Complaints can only use parts this customer has purchased."
-              />
-            )}
-            {selectedProduct && (
-              <div className="mt-3">
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1" htmlFor="incident-affected-quantity">
-                  Affected Quantity <span className="text-red-500">*</span>
-                </label>
-                <input
-                  id="incident-affected-quantity"
-                  type="number"
-                  min="0.01"
-                  step="0.01"
-                  value={affectedQuantity}
-                  onChange={(e) => {
-                    setAffectedQuantity(e.target.value);
-                    setValidationErrors((prev) => ({ ...prev, affectedQuantity: '' }));
-                  }}
-                  onBlur={(e) => handleBlur('affectedQuantity', e.target.value)}
-                  disabled={isSubmitting}
-                  className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:text-white disabled:opacity-50 ${
-                    validationErrors.affectedQuantity ? 'border-red-500 dark:border-red-500' : 'border-gray-300 dark:border-gray-600'
-                  }`}
-                />
-                {validationErrors.affectedQuantity && <p className="text-sm text-red-600 dark:text-red-400 mt-1">{validationErrors.affectedQuantity}</p>}
-              </div>
-            )}
-            {validationErrors.affectedProduct && <p className="text-sm text-red-600 dark:text-red-400 mt-1">{validationErrors.affectedProduct}</p>}
-            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-              Select a product this customer has purchased. Parts that are not in purchase history cannot be used for a complaint.
-            </p>
-          </div>
+          <IncidentOrderPartsPicker
+            contactId={contactId}
+            value={orderPicker}
+            onChange={(next) => {
+              setOrderPicker(next);
+              setValidationErrors((prev) => ({ ...prev, order: '' }));
+            }}
+            requireParts={requiresParts(formData.issueType)}
+            disabled={isSubmitting}
+            error={validationErrors.order}
+          />
 
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
@@ -640,29 +519,6 @@ const CreateIncidentReportModal: React.FC<CreateIncidentReportModalProps> = ({
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Transaction Ref#
-            </label>
-            {loadingTransactions ? (
-              <div className="flex items-center justify-center py-4 text-gray-500 dark:text-gray-400">
-                <Loader2 className="w-5 h-5 animate-spin mr-2" />
-                Loading transactions...
-              </div>
-            ) : (
-              <TransactionAutocomplete
-                transactions={transactions}
-                selectedTransactions={selectedTransactions}
-                onSelect={handleSelectTransaction}
-                onRemove={handleRemoveTransaction}
-                disabled={isSubmitting}
-              />
-            )}
-            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-              Attach invoices, orders, or other transactions related to this incident
-            </p>
-          </div>
-
-          <div>
             <label htmlFor="incident-attachment-input" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
               Pictures / Videos (Optional)
             </label>
@@ -706,7 +562,7 @@ const CreateIncidentReportModal: React.FC<CreateIncidentReportModalProps> = ({
               className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors flex items-center gap-2"
             >
               {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
-              {isSubmitting ? 'Saving...' : attachmentUploads.isUploading ? 'Uploading files...' : savedIncidentReportIdRef.current ? 'Retry Warehouse Sync' : 'Create Report'}
+              {isSubmitting ? 'Saving...' : attachmentUploads.isUploading ? 'Uploading files...' : 'Create Report'}
             </button>
           </div>
         </form>

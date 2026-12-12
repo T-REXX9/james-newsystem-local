@@ -26,7 +26,7 @@ const MONTHS = [
 const STATUS_OPTIONS: Array<{ value: IncidentReportStatusFilter; label: string }> = [
   { value: 'pending', label: 'Pending' },
   { value: 'approved', label: 'Approved' },
-  { value: 'rejected', label: 'Rejected' },
+  { value: 'rejected', label: 'Disapproved' },
   { value: 'all', label: 'All' },
 ];
 
@@ -128,7 +128,7 @@ const dispositionLabel = (value: string) => {
 const STATUS_TEXT: Record<IncidentReportListRow['approval_status'], string> = {
   pending: 'Pending',
   approved: 'Approved',
-  rejected: 'Rejected',
+  rejected: 'Disapproved',
 };
 
 const buttonBlue = 'rounded-[4px] bg-[#5d82a2] px-[13px] py-[9px] text-[14px] text-white hover:bg-[#50738f] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5d82a2]/50 disabled:cursor-not-allowed disabled:opacity-60';
