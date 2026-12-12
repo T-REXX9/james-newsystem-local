@@ -29,11 +29,20 @@ import { shouldSuppressAuthError } from '../services/localApiAuth';
 interface WarehouseIncidentReportDetailProps {
   reportId: string;
   currentUser?: UserProfile | null;
+  /** System Access page whose Approve right shows the decision controls. */
+  permissionPage?: string;
+  /** Rendered inside another page (Incident Reports) instead of as its own page. */
+  embedded?: boolean;
+  /** Called after an approve/reject decision is saved. */
+  onReviewed?: () => void;
 }
 
 const WarehouseIncidentReportDetail: React.FC<WarehouseIncidentReportDetailProps> = ({
   reportId,
   currentUser,
+  permissionPage = 'Incident Items Report',
+  embedded = false,
+  onReviewed,
 }) => {
   const [report, setReport] = useState<WarehouseIncidentReport | null>(null);
   const [loading, setLoading] = useState(true);
@@ -43,7 +52,7 @@ const WarehouseIncidentReportDetail: React.FC<WarehouseIncidentReportDetailProps
   const [disposition, setDisposition] = useState<'return_to_stock' | 'return_to_factory'>('return_to_stock');
   const [decisionNote, setDecisionNote] = useState('');
 
-  const canReview = canPerformAction('can_approve', 'Incident Items Report');
+  const canReview = canPerformAction('can_approve', permissionPage);
 
   const formatReportDateTime = (dateValue?: string, timeValue?: string) => {
     const date = String(dateValue || '').split('T')[0];
@@ -87,6 +96,7 @@ const WarehouseIncidentReportDetail: React.FC<WarehouseIncidentReportDetailProps
         note: decisionNote,
       });
       await loadReport();
+      onReviewed?.();
     } catch (err: unknown) {
       if (shouldSuppressAuthError(err)) return;
       setReviewError(err instanceof Error ? err.message : 'The incident decision could not be saved.');
@@ -126,7 +136,7 @@ const WarehouseIncidentReportDetail: React.FC<WarehouseIncidentReportDetailProps
 
   if (loading) {
     return (
-      <div className="flex h-full flex-col items-center justify-center bg-slate-50 p-6 text-slate-500 dark:bg-slate-950">
+      <div className={`flex flex-col items-center justify-center p-6 text-slate-500 ${embedded ? 'py-16' : 'h-full bg-slate-50 dark:bg-slate-950'}`}>
         <Loader2 className="mb-2 h-6 w-6 animate-spin" />
         Loading Incident Report...
       </div>
@@ -135,7 +145,7 @@ const WarehouseIncidentReportDetail: React.FC<WarehouseIncidentReportDetailProps
 
   if (error || !report) {
     return (
-      <div className="flex h-full flex-col items-center justify-center bg-slate-50 p-6 dark:bg-slate-950">
+      <div className={`flex flex-col items-center justify-center p-6 ${embedded ? 'py-16' : 'h-full bg-slate-50 dark:bg-slate-950'}`}>
         <AlertTriangle className="mb-2 h-8 w-8 text-rose-500 opacity-70" />
         <p className="text-sm text-rose-600 dark:text-rose-300">{error || 'Incident Report not found.'}</p>
       </div>
@@ -143,10 +153,10 @@ const WarehouseIncidentReportDetail: React.FC<WarehouseIncidentReportDetailProps
   }
 
   return (
-    <div className="h-full overflow-y-auto bg-slate-50 p-6 text-slate-800 animate-fadeIn dark:bg-slate-950 dark:text-slate-100">
-      <div className="mx-auto max-w-3xl space-y-4">
+    <div className={embedded ? 'p-5 text-slate-800' : 'h-full overflow-y-auto bg-slate-50 p-6 text-slate-800 animate-fadeIn dark:bg-slate-950 dark:text-slate-100'}>
+      <div className={embedded ? 'space-y-4' : 'mx-auto max-w-3xl space-y-4'}>
         <div>
-          <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Incident Report</p>
+          {embedded ? null : <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Incident Report</p>}
           <h1 className="mt-1 flex flex-wrap items-center gap-2 text-2xl font-bold text-slate-900 dark:text-white">
             <span className="font-mono">{formatIncidentReportNumber(report.ir_number, { recordSource: report.record_source, incidentReportId: report.id })}</span>
             <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold ${

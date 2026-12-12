@@ -26,6 +26,7 @@ export const DEFAULT_STAFF_ACCESS_RIGHTS = [
   'warehouse-reports-item-suggested-for-stock-report',
   'warehouse-reports-fast-slow-inventory-report',
   'warehouse-reports-incident-items-report',
+  'warehouse-reports-incident-reports',
   'accounting-transactions-freight-charges-debit',
   'accounting-transactions-sales-return-credit',
   'accounting-transactions-adjustment-entry',
@@ -289,6 +290,7 @@ export const ROLE_DEFAULT_ACCESS_RIGHTS: Record<string, string[]> = {
     'warehouse-reports-item-suggested-for-stock-report',
     'warehouse-reports-fast-slow-inventory-report',
     'warehouse-reports-incident-items-report',
+    'warehouse-reports-incident-reports',
   ],
   Staff: [
     'home',
@@ -322,6 +324,7 @@ export const AVAILABLE_APP_MODULES = [
   { id: 'warehouse-reports-item-suggested-for-stock-report', label: 'Item Suggested for Stock Report' },
   { id: 'warehouse-reports-fast-slow-inventory-report', label: 'Fast/Slow Inventory Report' },
   { id: 'warehouse-reports-incident-items-report', label: 'Incident Items Report' },
+  { id: 'warehouse-reports-incident-reports', label: 'Incident Reports' },
   { id: 'sales-database-customer-database', label: 'Customer Database' },
   { id: 'sales-transaction-sales-inquiry', label: 'Sales Inquiry' },
   { id: 'sales-transaction-sales-order', label: 'Sales Orders' },

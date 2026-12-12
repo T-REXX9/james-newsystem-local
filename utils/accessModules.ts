@@ -39,6 +39,7 @@ const PAGE_ACTION_OVERRIDES: Record<string, ActionPermissionName[]> = {
   'warehouse-reports-reorder-report': ['can_view', 'can_add', 'can_edit'],
   'warehouse-reports-item-suggested-for-stock-report': ['can_view', 'can_add', 'can_delete'],
   'warehouse-reports-incident-items-report': ['can_view', 'can_approve'],
+  'warehouse-reports-incident-reports': ['can_view', 'can_approve'],
   'maintenance-profile-recycle-bin': ['can_view', 'can_edit', 'can_view_all_records'],
 };
 

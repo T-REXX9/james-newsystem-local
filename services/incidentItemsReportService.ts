@@ -341,3 +341,105 @@ export const fetchWarehouseIncidentReport = async (
       : null,
   };
 };
+
+export type IncidentReportStatusFilter = 'all' | 'pending' | 'approved' | 'rejected';
+
+export interface IncidentReportListFilters {
+  status: IncidentReportStatusFilter;
+  search: string;
+  dateFrom: string;
+  dateTo: string;
+  page: number;
+  perPage: number;
+}
+
+export interface IncidentReportListRow {
+  id: string;
+  ir_number: string;
+  contact_id: string;
+  customer_name: string;
+  report_date: string;
+  issue_type: WarehouseIncidentReport['issue_type'];
+  description: string;
+  reported_by: string;
+  approval_status: WarehouseIncidentReport['approval_status'];
+  approved_by: string;
+  approval_date: string;
+  decision_note: string;
+  return_disposition: string;
+  orders: Array<{ number: string; date: string }>;
+  items: Array<{ part_no: string; item_code: string; description: string; quantity: number | null }>;
+}
+
+export interface IncidentReportListData {
+  reports: IncidentReportListRow[];
+  counts: Record<IncidentReportStatusFilter, number>;
+  total: number;
+  totalPages: number;
+}
+
+const ISSUE_TYPES: ReadonlyArray<WarehouseIncidentReport['issue_type']> = [
+  'product_quality', 'service_quality', 'delivery', 'lbc_rto', 'other',
+];
+const APPROVAL_STATUSES: ReadonlyArray<WarehouseIncidentReport['approval_status']> = ['pending', 'approved', 'rejected'];
+
+const mapIncidentReportListRow = (row: Record<string, any>): IncidentReportListRow => ({
+  id: String(row?.id || ''),
+  ir_number: String(row?.ir_number || ''),
+  contact_id: String(row?.contact_id || ''),
+  customer_name: String(row?.customer_name || ''),
+  report_date: String(row?.report_date || ''),
+  issue_type: ISSUE_TYPES.includes(row?.issue_type) ? row.issue_type : 'other',
+  description: String(row?.description || ''),
+  reported_by: String(row?.reported_by || ''),
+  approval_status: APPROVAL_STATUSES.includes(row?.approval_status) ? row.approval_status : 'pending',
+  approved_by: String(row?.approved_by || ''),
+  approval_date: String(row?.approval_date || ''),
+  decision_note: String(row?.decision_note || ''),
+  return_disposition: String(row?.return_disposition || ''),
+  orders: Array.isArray(row?.orders)
+    ? row.orders.map((order: Record<string, unknown>) => ({
+        number: String(order?.number || ''),
+        date: String(order?.date || ''),
+      })).filter((order: { number: string }) => order.number)
+    : [],
+  items: Array.isArray(row?.items)
+    ? row.items.map((item: Record<string, unknown>) => ({
+        part_no: String(item?.part_no || ''),
+        item_code: String(item?.item_code || ''),
+        description: String(item?.description || ''),
+        quantity: item?.quantity == null || item?.quantity === '' ? null : toNumber(item.quantity),
+      }))
+    : [],
+});
+
+/** Case 189: every customer's Incident Reports for the Warehouse monitoring page. */
+export const fetchIncidentReportList = async (
+  filters: IncidentReportListFilters
+): Promise<IncidentReportListData> => {
+  const params = new URLSearchParams({
+    main_id: String(resolveMainId()),
+    status: filters.status,
+    page: String(Math.max(1, filters.page)),
+    per_page: String(Math.max(1, Math.min(200, filters.perPage))),
+  });
+  if (filters.search.trim()) params.set('search', filters.search.trim());
+  if (filters.dateFrom) params.set('date_from', filters.dateFrom);
+  if (filters.dateTo) params.set('date_to', filters.dateTo);
+
+  const data = await requestApi(`${API_BASE_URL}/incident-items-report/reports?${params.toString()}`);
+  const counts = data?.counts || {};
+  const meta = data?.meta || {};
+  const reports = Array.isArray(data?.reports) ? data.reports.map(mapIncidentReportListRow) : [];
+  return {
+    reports,
+    counts: {
+      all: toNumber(counts.all, 0),
+      pending: toNumber(counts.pending, 0),
+      approved: toNumber(counts.approved, 0),
+      rejected: toNumber(counts.rejected, 0),
+    },
+    total: toNumber(meta.total, reports.length),
+    totalPages: Math.max(1, toNumber(meta.total_pages, 1)),
+  };
+};

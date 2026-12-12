@@ -31,6 +31,7 @@ import InventoryReport from './components/InventoryReport';
 import SuggestedStockReport from './components/SuggestedStockReport';
 import IncidentItemsReport from './components/IncidentItemsReport';
 import WarehouseIncidentReportDetail from './components/WarehouseIncidentReportDetail';
+import IncidentReportsPage from './components/IncidentReportsPage';
 import AccessControlSettings from './components/AccessControlSettings';
 import ManagementView from './components/ManagementView';
 import RecycleBinView from './components/RecycleBinView';
@@ -677,6 +678,18 @@ const App: React.FC = () => {
               initialSearch={context.search}
               initialDateFrom={context.dateFrom}
               initialDateTo={context.dateTo}
+            />
+          </div>
+        );
+      }
+      case 'warehouse-reports-incident-reports': {
+        const context = moduleContext['warehouse-reports-incident-reports'] || {};
+        return (
+          <div className="h-full overflow-y-auto">
+            <IncidentReportsPage
+              key={context.reportId || 'list'}
+              currentUser={userProfile}
+              initialReportId={context.reportId}
             />
           </div>
         );
