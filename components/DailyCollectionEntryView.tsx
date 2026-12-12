@@ -309,7 +309,17 @@ const DailyCollectionEntryView: React.FC<{
     () => items.filter((item) => item.lpost !== 1 && item.lcollection_status !== 'Posted'),
     [items],
   );
-  const allSelectableChecked = postableItems.length > 0 && selectedItemIds.length === postableItems.length;
+  // Delete works on any line (posted ones too, e.g. a double-posted payment); posting only on unposted lines.
+  const selectableItems = canDelete ? items : postableItems;
+  const allSelectableChecked = selectableItems.length > 0 && selectedItemIds.length === selectableItems.length;
+  const selectedPostableIds = useMemo(
+    () => postableItems.filter((item) => selectedItemIds.includes(item.lid)).map((item) => item.lid),
+    [postableItems, selectedItemIds],
+  );
+  const selectedPostedCount = useMemo(
+    () => items.filter((item) => selectedItemIds.includes(item.lid) && (item.lpost === 1 || item.lcollection_status === 'Posted')).length,
+    [items, selectedItemIds],
+  );
 
   const fetchList = async () => {
     setListLoading(true);
@@ -726,11 +736,11 @@ const DailyCollectionEntryView: React.FC<{
   };
 
   const handlePostSelectedItems = async () => {
-    if (!canPost || !selectedRefno || selectedItemIds.length === 0) return;
+    if (!canPost || !selectedRefno || selectedPostableIds.length === 0) return;
     setWorkingAction('post-items');
     setError('');
     try {
-      await dailyCollectionService.postItems(selectedRefno, selectedItemIds);
+      await dailyCollectionService.postItems(selectedRefno, selectedPostableIds);
       await fetchDetail(selectedRefno);
     } catch (err: any) {
       if (shouldSuppressAuthError(err)) return;
@@ -754,6 +764,11 @@ const DailyCollectionEntryView: React.FC<{
       setWorkingAction('');
     }
   };
+
+  const lineDeleteItemPosted = useMemo(() => {
+    const target = items.find((item) => item.lid === lineDeleteConfirm.itemId);
+    return !!target && (target.lpost === 1 || target.lcollection_status === 'Posted');
+  }, [items, lineDeleteConfirm.itemId]);
 
   const handleDeleteItem = (itemId: number) => {
     if (!canDelete || !selectedRefno) return;
@@ -1337,7 +1352,7 @@ const DailyCollectionEntryView: React.FC<{
                       {canPost && <button
                         className={`${BUTTON_SUCCESS} disabled:opacity-50 disabled:cursor-not-allowed`}
                         onClick={handlePostSelectedItems}
-                        disabled={selectedItemIds.length === 0 || !!workingAction}
+                        disabled={selectedPostableIds.length === 0 || !!workingAction}
                       >
                         Post Selected
                       </button>}
@@ -1418,7 +1433,7 @@ const DailyCollectionEntryView: React.FC<{
                             }}
                             onChange={(e) => {
                               if (e.target.checked) {
-                                setSelectedItemIds(postableItems.map((item) => item.lid));
+                                setSelectedItemIds(selectableItems.map((item) => item.lid));
                               } else {
                                 setSelectedItemIds([]);
                               }
@@ -1455,7 +1470,6 @@ const DailyCollectionEntryView: React.FC<{
                       )}
                       {!detailLoading && items.map((item, index) => {
                         const posted = item.lpost === 1 || item.lcollection_status === 'Posted';
-                        const deletable = item.lcollection_status === 'Pending' && item.lpost !== 1;
                         const canEditLine = canEdit;
                         const isEditing = editingItemId === item.lid && editingItem !== null;
                         const isBookmarked = bookmarkedItemId === item.lid;
@@ -1470,7 +1484,7 @@ const DailyCollectionEntryView: React.FC<{
                           >
                             <td className="px-2 py-2">
                               <div className="flex items-center gap-1.5">
-                              {((canDelete && deletable) || (canPost && !posted)) && (
+                              {(canDelete || (canPost && !posted)) && (
                                 <input
                                   type="checkbox"
                                   className="accent-brand-blue"
@@ -1664,11 +1678,12 @@ const DailyCollectionEntryView: React.FC<{
                                       Edit
                                     </button>
                                   )}
-                                  {canDelete && deletable && (
+                                  {canDelete && (
                                     <button
                                       className={`${BUTTON_BASE} text-red-600 border-red-300 hover:bg-red-50 dark:border-red-800 dark:text-red-400 dark:hover:bg-red-900/20 disabled:opacity-50 disabled:cursor-not-allowed`}
                                       onClick={() => handleDeleteItem(item.lid)}
                                       disabled={!!workingAction || editingItemId !== null}
+                                      aria-label={`Delete payment line ${item.lcustomer_fname || item.lcustomer || ''} ${peso.format(item.lamt || 0)}`.trim()}
                                     >
                                       Delete
                                     </button>
@@ -1691,7 +1706,7 @@ const DailyCollectionEntryView: React.FC<{
                               }}
                               onChange={(e) => {
                                 if (e.target.checked) {
-                                  setSelectedItemIds(postableItems.map((item) => item.lid));
+                                  setSelectedItemIds(selectableItems.map((item) => item.lid));
                                 } else {
                                   setSelectedItemIds([]);
                                 }
@@ -1920,8 +1935,10 @@ const DailyCollectionEntryView: React.FC<{
           title={lineDeleteConfirm.mode === 'bulk' ? 'Delete selected payment lines?' : 'Delete payment line?'}
           message={
             lineDeleteConfirm.mode === 'bulk'
-              ? `This will remove ${selectedItemIds.length} selected payment line(s) from the collection report.`
-              : 'This will remove the selected payment line from the collection report.'
+              ? `This will remove ${selectedItemIds.length} selected payment line(s) from the collection report.${selectedPostedCount > 0 ? ` ${selectedPostedCount} posted line(s) will also be removed from the customer ledger.` : ''}`
+              : lineDeleteItemPosted
+                ? 'This will remove the selected posted payment line from the collection report and the customer ledger.'
+                : 'This will remove the selected payment line from the collection report.'
           }
           confirmLabel="Delete"
           variant="danger"

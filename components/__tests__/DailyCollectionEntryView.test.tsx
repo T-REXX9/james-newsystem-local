@@ -28,6 +28,7 @@ vi.mock('../../services/dailyCollectionService', async () => {
       addPayment: vi.fn(),
       postItems: vi.fn(),
       deleteCollection: vi.fn(),
+      deleteItem: vi.fn(),
       updateItem: vi.fn(),
       getBookmark: vi.fn(),
       setBookmark: vi.fn(),
@@ -100,6 +101,7 @@ describe('DailyCollectionEntryView scrolling', () => {
     vi.mocked(dailyCollectionService.addPayment).mockResolvedValue();
     vi.mocked(dailyCollectionService.postItems).mockResolvedValue();
     vi.mocked(dailyCollectionService.deleteCollection).mockResolvedValue();
+    vi.mocked(dailyCollectionService.deleteItem).mockResolvedValue();
     vi.mocked(dailyCollectionService.updateItem).mockResolvedValue(null);
     vi.mocked(dailyCollectionService.getBookmark).mockResolvedValue(null);
     vi.mocked(dailyCollectionService.setBookmark).mockResolvedValue(null);
@@ -214,6 +216,100 @@ describe('DailyCollectionEntryView scrolling', () => {
 
     await waitFor(() => {
       expect(dailyCollectionService.postItems).toHaveBeenCalledWith('REF-POSTED', [12]);
+    });
+  });
+
+  it('deletes a single double-posted payment line without deleting the whole report', async () => {
+    Object.assign(localAuthState.session.userProfile, {
+      action_permissions: {
+        global: { can_delete: true, can_post: true },
+        pages: { 'Daily Collection Entry': { can_delete: true, can_post: true } },
+      },
+    });
+    const header = {
+      lrefno: 'REF-POSTED',
+      lcolection_no: 'DCR-POSTED',
+      lstatus: 'Posted',
+      ldatetime: '2026-08-04',
+      total_amt: 300,
+      created_by: 'staff-1',
+      approved_by: 'staff-2',
+    };
+    const line = (lid: number, name: string, posted: boolean) => ({
+      lid,
+      lrefno: 'REF-POSTED',
+      lcustomer: `customer-${lid}`,
+      lcustomer_fname: name,
+      lcustomer_lname: '',
+      ltype: 'Cash',
+      lbank: '',
+      lchk_no: '',
+      lchk_date: '',
+      lamt: 100,
+      lstatus: 'Received',
+      lremarks: '',
+      lcollect_date: '2026-08-04',
+      lpost: posted ? 1 : 0,
+      lcollection_status: posted ? 'Posted' : 'Pending',
+      ltransaction_no: '',
+      created_at: '2026-08-04T00:00:00Z',
+    });
+    vi.mocked(dailyCollectionService.listCollections).mockResolvedValue([header]);
+    vi.mocked(dailyCollectionService.getCollection).mockResolvedValue(header);
+    vi.mocked(dailyCollectionService.getCollectionItems).mockResolvedValue([
+      line(21, 'Original Posting', true),
+      line(22, 'Duplicate Posting', true),
+      line(23, 'Unposted Line', false),
+    ]);
+
+    render(<DailyCollectionEntryView />);
+    const duplicateRow = (await screen.findByText('Duplicate Posting')).closest('tr') as HTMLElement;
+    fireEvent.click(within(duplicateRow).getByRole('button', { name: /Delete payment line Duplicate Posting/ }));
+    expect(await screen.findByText(/posted payment line from the collection report and the customer ledger/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+
+    await waitFor(() => {
+      expect(dailyCollectionService.deleteItem).toHaveBeenCalledWith(22);
+    });
+    expect(dailyCollectionService.deleteItem).toHaveBeenCalledTimes(1);
+    expect(dailyCollectionService.deleteCollection).not.toHaveBeenCalled();
+  });
+
+  it('never re-posts an already posted line selected together with unposted lines', async () => {
+    Object.assign(localAuthState.session.userProfile, {
+      action_permissions: {
+        global: { can_delete: true, can_post: true },
+        pages: { 'Daily Collection Entry': { can_delete: true, can_post: true } },
+      },
+    });
+    const baseLine = {
+      lrefno: 'REF-1',
+      lcustomer_lname: '',
+      ltype: 'Cash',
+      lbank: '',
+      lchk_no: '',
+      lchk_date: '',
+      lamt: 100,
+      lstatus: 'Received',
+      lremarks: '',
+      lcollect_date: '2026-08-04',
+      ltransaction_no: '',
+      created_at: '2026-08-04T00:00:00Z',
+    };
+    vi.mocked(dailyCollectionService.getCollectionItems).mockResolvedValue([
+      { ...baseLine, lid: 31, lcustomer: 'customer-31', lcustomer_fname: 'Already Posted', lpost: 1, lcollection_status: 'Posted' },
+      { ...baseLine, lid: 32, lcustomer: 'customer-32', lcustomer_fname: 'Not Posted', lpost: 0, lcollection_status: 'Pending' },
+    ]);
+
+    render(<DailyCollectionEntryView />);
+    for (const name of ['Already Posted', 'Not Posted']) {
+      const row = (await screen.findByText(name)).closest('tr') as HTMLElement;
+      fireEvent.click(within(row).getByRole('checkbox'));
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Post Selected' }));
+
+    await waitFor(() => {
+      expect(dailyCollectionService.postItems).toHaveBeenCalledWith('REF-1', [32]);
     });
   });
 
