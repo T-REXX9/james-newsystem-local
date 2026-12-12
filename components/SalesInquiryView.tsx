@@ -284,7 +284,10 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
 
   const toggleTheme = () => setIsDarkMode((prev) => !prev);
 
+  // Customers that can be picked for a new inquiry (Daily Call eligible).
   const [customers, setCustomers] = useState<Contact[]>([]);
+  // Every customer, so saved inquiries still show their customer after it stops being eligible.
+  const [allCustomers, setAllCustomers] = useState<Contact[]>([]);
   const [inquiries, setInquiries] = useState<SalesInquiry[]>([]);
   const [listLoading, setListLoading] = useState(false);
   const [showPrintPreview, setShowPrintPreview] = useState(false);
@@ -314,6 +317,7 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
           return null;
         }),
       ]);
+      setAllCustomers(rows);
       if (!dailyCallMasterList) {
         setCustomers(rows);
         return;
@@ -332,6 +336,7 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
     } catch (error) {
       console.error('Failed loading customers:', error);
       setCustomers([]);
+      setAllCustomers([]);
     }
   }, []);
 
@@ -734,7 +739,10 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
     });
   }, []);
 
-  const customerMap = useMemo(() => new Map(customers.map((customer) => [customer.id, customer])), [customers]);
+  const customerMap = useMemo(
+    () => new Map([...allCustomers, ...customers].map((customer) => [customer.id, customer])),
+    [allCustomers, customers],
+  );
   const oldSystemInquiryStatuses = useMemo(
     () => [SalesInquiryStatus.DRAFT, SalesInquiryStatus.APPROVED, SalesInquiryStatus.CANCELLED],
     []
@@ -968,7 +976,7 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
 
   useEffect(() => {
     if (!selectedInquiry || isCreatingNew) return;
-    if (customers.length === 0) return;
+    if (customerMap.size === 0) return;
     if (customerSelectionDirtyRef.current) return;
     if (selectedCustomer?.id === selectedInquiry.contact_id) return;
     // Hydrate the form when the inquiry or customer list loads. Do not rerun this
@@ -976,7 +984,7 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
     // contains the persisted customer until the edit is saved, so doing so would
     // overwrite the user's new selection with the old persisted customer.
     loadInquiryIntoForm(selectedInquiry);
-  }, [customers, isCreatingNew, loadInquiryIntoForm, selectedInquiry]);
+  }, [customerMap, isCreatingNew, loadInquiryIntoForm, selectedInquiry]);
 
   useEffect(() => {
     const userId = String(getLocalAuthSession()?.userProfile?.id || '').trim();
@@ -1751,6 +1759,8 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
     const confirmBeforeLeaving = async (keepalive = false): Promise<boolean> => {
       const hasSavedInquiry = Boolean(selectedInquiry?.id && !isCreatingNew);
       if (hasSavedInquiry && selectedInquiry?.confirmed_at && !hasUnsavedSavedInquiryChanges) return true;
+      // A cancelled inquiry is closed: there is nothing to confirm or save, so leaving is always allowed.
+      if (hasSavedInquiry && selectedInquiry?.status === SalesInquiryStatus.CANCELLED) return true;
       const hasDraftData = Boolean(
         selectedCustomer?.id || items.length || customerReference.trim() || sendBy.trim()
         || poNumber.trim() || remarks.trim() || promiseToPay.trim() || deliveryAddress.trim() || newInquiryType.trim()
@@ -1785,7 +1795,7 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
     return () => {
       window.removeEventListener('sales-inquiry:before-navigation', handleBeforeAppNavigation);
     };
-  }, [addToast, canAdd, canEdit, canWriteInquiry, creditLimit, customerReference, deliveryAddress, handleSubmit, hasUnsavedSavedInquiryChanges, isCreatingNew, isReadOnly, items.length, newInquiryType, poNumber, priceGroup, promiseToPay, referenceNo, remarks, salesDate, salesPerson, salesTime, selectedCustomer?.id, selectedInquiry?.confirmed_at, selectedInquiry?.id, sendBy, terms, urgency, urgencyDate]);
+  }, [addToast, canAdd, canEdit, canWriteInquiry, creditLimit, customerReference, deliveryAddress, handleSubmit, hasUnsavedSavedInquiryChanges, isCreatingNew, isReadOnly, items.length, newInquiryType, poNumber, priceGroup, promiseToPay, referenceNo, remarks, salesDate, salesPerson, salesTime, selectedCustomer?.id, selectedInquiry?.confirmed_at, selectedInquiry?.id, selectedInquiry?.status, sendBy, terms, urgency, urgencyDate]);
   const handlePrint = async () => {
     if (!printableInquiry) return;
     setJpegCaptureMode(false);

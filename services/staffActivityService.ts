@@ -45,14 +45,14 @@ export interface StaffActivityViewItem {
   ref_label?: string;
   /** 'customer' when `refno` is a customer ID the server recognised. */
   ref_type?: string;
-  /** Exact place to open (record, tab, item), when the server could place it. */
-  link?: StaffActivityLink;
+  /** Exact place to open (record, tab, item), when the server could place it; false when the record is gone. */
+  link?: StaffActivityLink | false;
 }
 
 export type StaffActivityEvent =
   | { kind: 'page'; at: string; page: string }
   | { kind: 'print'; at: string; page: string }
-  | { kind: 'action'; at: string; page: string; action: string; refno: string; detail: string; label: string; ref_label?: string; ref_type?: string; /** Internal ID of a Sales Order/Inquiry found from its number. */ record_id?: string; link?: StaffActivityLink }
+  | { kind: 'action'; at: string; page: string; action: string; refno: string; detail: string; label: string; ref_label?: string; ref_type?: string; /** Internal ID of a Sales Order/Inquiry found from its number. */ record_id?: string; link?: StaffActivityLink | false }
   /** `action` is the call direction, `refno` the phone number, `detail` the duration in seconds. */
   | { kind: 'call'; at: string; page?: string; action: string; refno: string; detail: string; link?: StaffActivityLink }
   | { kind: 'idle'; at: string; to: string; minutes: number }

@@ -8,8 +8,8 @@ export interface StaffActivityRecordLink {
 }
 
 interface LinkableEvent {
-  /** Exact place the server found (record, tab, item); preferred over the fallbacks below. */
-  link?: StaffActivityRecordLink;
+  /** Exact place the server found (record, tab, item); preferred over the fallbacks below. False: nothing to open. */
+  link?: StaffActivityRecordLink | false;
   page?: string;
   refno?: string;
   detail?: string;
@@ -42,7 +42,9 @@ const recordId = (event: LinkableEvent): string => {
 const CUSTOMER_PAGES = new Set(['customer database', 'customer data', 'customers', 'daily call monitoring dashboard']);
 
 export const resolveStaffActivityRecordLink = (event: LinkableEvent): StaffActivityRecordLink | null => {
-  if (event.link?.tab) return event.link;
+  // The server checked the record and it is gone (or this entry deleted it).
+  if (event.link === false) return null;
+  if (event.link && event.link.tab) return event.link;
   const ref = cleanRef(event.refno);
   const page = String(event.page || '').trim().toLowerCase();
   const id = recordId(event);

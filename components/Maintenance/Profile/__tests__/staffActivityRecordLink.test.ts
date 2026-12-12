@@ -54,6 +54,11 @@ describe('exact links from the server', () => {
     expect(resolveStaffActivityRecordLink({ page: 'Daily Call Monitoring Dashboard', refno: 'C1', link })).toEqual(link);
   });
 
+  it('gives no link when the server found the record gone, instead of guessing by number', () => {
+    expect(resolveStaffActivityRecordLink({ page: 'Sales Return Entry', refno: 'CM26-1597', link: false })).toBeNull();
+    expect(resolveStaffActivityRecordLink({ page: 'Order Slip', refno: 'N-D26264', link: false })).toBeNull();
+  });
+
   it('hides row IDs and payment-line IDs from the text', () => {
     expect(readableRef('13')).toBe('');
     expect(readableRef('DCR-01253')).toBe('DCR-01253');

@@ -87,14 +87,23 @@ const HourStrip: React.FC<{ byHour: number[]; firstAt: string | null; lastAt: st
   return (
     <span className="block" aria-hidden="true">
       <span className="flex gap-px">
-        {hours.map((hour) => {
+        {hours.map((hour, index) => {
           const minutes = Number(byHour[hour]) || 0;
+          // Edge blocks anchor the tip inward so it never runs off the card.
+          const tipPosition = index === 0
+            ? 'left-0'
+            : index === hours.length - 1
+              ? 'right-0'
+              : 'left-1/2 -translate-x-1/2';
           return (
-            <span
-              key={hour}
-              title={`${formatHour(hour)}: ${formatMinutes(minutes)} active`}
-              className={`h-5 min-w-0 flex-1 rounded-[3px] ${levelClass(minutes)}`}
-            />
+            // Shown on hover right away; the browser's own title tooltip waits about a second.
+            <span key={hour} className={`group/hour relative h-5 min-w-0 flex-1 rounded-[3px] ${levelClass(minutes)}`}>
+              <span
+                className={`pointer-events-none absolute bottom-full z-20 mb-1.5 whitespace-nowrap rounded-md bg-gray-900 px-2 py-1 text-xs font-medium tabular-nums text-white opacity-0 shadow-md transition-opacity duration-75 group-hover/hour:opacity-100 motion-reduce:transition-none dark:bg-gray-700 ${tipPosition}`}
+              >
+                {formatHour(hour)}: {formatMinutes(minutes)} active
+              </span>
+            </span>
           );
         })}
       </span>
