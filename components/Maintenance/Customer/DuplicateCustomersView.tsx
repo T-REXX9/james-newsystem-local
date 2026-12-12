@@ -403,6 +403,56 @@ export default function DuplicateCustomersView() {
           </p>
         ) : null}
 
+        {/* Build a group by hand */}
+        <div className="rounded-xl border border-slate-200 bg-white p-4">
+          <button
+            type="button"
+            onClick={() => setShowManual((open) => !open)}
+            aria-expanded={showManual}
+            className="text-sm font-bold text-blue-700 underline"
+          >
+            Not in the list? Make your own group
+          </button>
+          {showManual ? (
+            <div className="mt-3 flex flex-col gap-3 sm:max-w-xl">
+              <SearchableSelect
+                value=""
+                options={manualOptions}
+                onChange={(id) => id && setManualIds((previous) => (previous.includes(id) ? previous : [...previous, id]))}
+                disabled={contacts === null}
+                placeholder={contacts === null ? "Loading customers…" : "Add a customer to the group"}
+                searchPlaceholder="Search company, contact, phone, or address…"
+              />
+              {manualIds.length > 0 ? (
+                <ul className="flex flex-wrap gap-2">
+                  {manualIds.map((id) => (
+                    <li key={id} className="inline-flex items-center gap-1 rounded-full bg-slate-100 py-1 pl-3 pr-1 text-sm font-bold text-slate-800">
+                      {contactName(id)}
+                      <button
+                        type="button"
+                        onClick={() => setManualIds((previous) => previous.filter((value) => value !== id))}
+                        aria-label={`Remove ${contactName(id)}`}
+                        className="rounded-full p-1 text-slate-500 hover:bg-slate-200 hover:text-slate-900"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {manualError ? <p role="alert" className="text-sm font-semibold text-red-700">{manualError}</p> : null}
+              <button
+                type="button"
+                onClick={() => void addManualGroup()}
+                disabled={manualIds.length < 2}
+                className="inline-flex min-h-10 items-center justify-center gap-2 self-start rounded-lg border-2 border-slate-300 bg-white px-4 text-sm font-bold text-slate-800 hover:border-emerald-600 hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Plus className="h-4 w-4" /> Add as a group
+              </button>
+            </div>
+          ) : null}
+        </div>
+
         {/* Toolbar */}
         <div className="sticky top-0 z-10 flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:flex-row sm:items-center">
           <div className="min-w-0 sm:w-80">
@@ -592,55 +642,6 @@ export default function DuplicateCustomersView() {
           ) : null}
         </ul>
 
-        {/* Build a group by hand */}
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <button
-            type="button"
-            onClick={() => setShowManual((open) => !open)}
-            aria-expanded={showManual}
-            className="text-sm font-bold text-blue-700 underline"
-          >
-            Not in the list? Make your own group
-          </button>
-          {showManual ? (
-            <div className="mt-3 flex flex-col gap-3 sm:max-w-xl">
-              <SearchableSelect
-                value=""
-                options={manualOptions}
-                onChange={(id) => id && setManualIds((previous) => (previous.includes(id) ? previous : [...previous, id]))}
-                disabled={contacts === null}
-                placeholder={contacts === null ? "Loading customers…" : "Add a customer to the group"}
-                searchPlaceholder="Search company, contact, phone, or address…"
-              />
-              {manualIds.length > 0 ? (
-                <ul className="flex flex-wrap gap-2">
-                  {manualIds.map((id) => (
-                    <li key={id} className="inline-flex items-center gap-1 rounded-full bg-slate-100 py-1 pl-3 pr-1 text-sm font-bold text-slate-800">
-                      {contactName(id)}
-                      <button
-                        type="button"
-                        onClick={() => setManualIds((previous) => previous.filter((value) => value !== id))}
-                        aria-label={`Remove ${contactName(id)}`}
-                        className="rounded-full p-1 text-slate-500 hover:bg-slate-200 hover:text-slate-900"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-              {manualError ? <p role="alert" className="text-sm font-semibold text-red-700">{manualError}</p> : null}
-              <button
-                type="button"
-                onClick={() => void addManualGroup()}
-                disabled={manualIds.length < 2}
-                className="inline-flex min-h-10 items-center justify-center gap-2 self-start rounded-lg border-2 border-slate-300 bg-white px-4 text-sm font-bold text-slate-800 hover:border-emerald-600 hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <Plus className="h-4 w-4" /> Add as a group
-              </button>
-            </div>
-          ) : null}
-        </div>
       </div>
 
       {/* Confirm and progress */}
