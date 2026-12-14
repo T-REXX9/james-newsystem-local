@@ -51,6 +51,7 @@ describe('dailyCallCustomerDetailService incident reports', () => {
       incident_date: '2026-08-25',
       incident_time: '15:45',
       issue_type: 'delivery',
+      subject: 'wrong_item',
       description: 'Package arrived with missing items.',
       reported_by: 'Test User',
       done_by: 'Test User',
@@ -64,6 +65,7 @@ describe('dailyCallCustomerDetailService incident reports', () => {
     expect(JSON.parse(options.body)).toMatchObject({
       id: 'incident-1',
       contact_id: 'contact-1',
+      subject: 'wrong_item',
       main_id: 42,
     });
   });
@@ -77,6 +79,7 @@ describe('dailyCallCustomerDetailService incident reports', () => {
       incident_date: '2026-08-25',
       incident_time: '15:45',
       issue_type: 'other',
+      subject: 'wrong_item',
       description: 'A sufficiently detailed incident description.',
       reported_by: 'Test User',
       done_by: 'Test User',

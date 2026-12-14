@@ -547,6 +547,8 @@ export interface Product {
   last_receive_is_backdated?: number | null;
   last_receive_status?: string;
   incident_report_count?: number;
+  /** IRs with subject "Factory defect" (disapproved reports excluded). */
+  factory_defect_count?: number;
   return_report_count?: number;
   last_price_update?: string;
   transaction_count?: number;
@@ -1037,6 +1039,18 @@ export interface RelatedTransaction {
   transaction_date: string;
 }
 
+/** What the incident is about, picked when filing the report. */
+export type IncidentReportSubject = 'factory_defect' | 'not_same_as_sample' | 'wrong_item' | 'others';
+
+/** One dated "Explain the Incident" entry added after the report was filed. */
+export interface IncidentReportExplanation {
+  id: number;
+  explanation: string;
+  attachments: string[];
+  created_by_name: string;
+  created_at: string;
+}
+
 export interface IncidentReport {
   id: string;
   ir_number?: string;
@@ -1047,11 +1061,15 @@ export interface IncidentReport {
   incident_date: string;
   incident_time: string;
   issue_type: 'product_quality' | 'service_quality' | 'delivery' | 'lbc_rto' | 'other';
+  /** Empty on reports filed before subjects existed. */
+  subject?: IncidentReportSubject | null;
   description: string;
   reported_by: string;
   done_by: string;
   attachments?: string[];
   related_transactions?: RelatedTransaction[];
+  /** Later "Explain the Incident" entries, oldest first. */
+  explanations?: IncidentReportExplanation[];
   approval_status: 'pending' | 'approved' | 'rejected';
   approved_by?: string;
   approval_date?: string;
@@ -1127,6 +1145,7 @@ export interface CreateIncidentReportInput {
   incident_date: string;
   incident_time: string;
   issue_type: 'product_quality' | 'service_quality' | 'delivery' | 'lbc_rto' | 'other';
+  subject: IncidentReportSubject;
   description: string;
   reported_by: string;
   done_by: string;

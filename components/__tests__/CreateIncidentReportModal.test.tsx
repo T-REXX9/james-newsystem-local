@@ -157,8 +157,9 @@ describe('CreateIncidentReportModal', () => {
       />
     );
 
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'other' } });
-    fireEvent.change(screen.getByPlaceholderText(/Describe the incident/), {
+    fireEvent.change(screen.getByLabelText(/Issue Type/), { target: { value: 'other' } });
+    fireEvent.change(screen.getByLabelText(/Subject/), { target: { value: 'factory_defect' } });
+    fireEvent.change(screen.getByLabelText(/Explain the Incident/), {
       target: { value: 'Package arrived with missing items.' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Pick order D24116' }));
@@ -171,6 +172,7 @@ describe('CreateIncidentReportModal', () => {
       }));
     });
     expect(createDailyCallIncidentReport).toHaveBeenCalledWith(expect.objectContaining({
+      subject: 'factory_defect',
       order: { type: 'order_slip', refno: 'dr-1' },
       items: [{ linv_refno: 'inv-1', item_code: 'IC-1', quantity: 2 }],
     }));
@@ -188,13 +190,38 @@ describe('CreateIncidentReportModal', () => {
       />
     );
 
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'other' } });
-    fireEvent.change(screen.getByPlaceholderText(/Describe the incident/), {
+    fireEvent.change(screen.getByLabelText(/Issue Type/), { target: { value: 'other' } });
+    fireEvent.change(screen.getByLabelText(/Subject/), { target: { value: 'factory_defect' } });
+    fireEvent.change(screen.getByLabelText(/Explain the Incident/), {
       target: { value: 'Package arrived with missing items.' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Create Report' }));
 
     expect((await screen.findAllByText('Select the order ref # (DR / Invoice) for this incident report.')).length).toBeGreaterThan(0);
+    expect(createDailyCallIncidentReport).not.toHaveBeenCalled();
+  });
+
+  it('requires the subject before saving', async () => {
+    vi.useRealTimers();
+    render(
+      <CreateIncidentReportModal
+        contactId="contact-1"
+        isOpen
+        onClose={vi.fn()}
+        onSuccess={vi.fn()}
+        currentUser={{ full_name: 'Master User' } as any}
+      />
+    );
+
+    expect(screen.getByRole('option', { name: 'Item not the same as their sample' })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/Issue Type/), { target: { value: 'other' } });
+    fireEvent.change(screen.getByLabelText(/Explain the Incident/), {
+      target: { value: 'Package arrived with missing items.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Pick order D24116' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create Report' }));
+
+    expect((await screen.findAllByText(/enter the subject/i)).length).toBeGreaterThan(0);
     expect(createDailyCallIncidentReport).not.toHaveBeenCalled();
   });
 
@@ -212,8 +239,9 @@ describe('CreateIncidentReportModal', () => {
       />
     );
     const fillRequired = () => {
-      fireEvent.change(screen.getByRole('combobox'), { target: { value: 'other' } });
-      fireEvent.change(screen.getByPlaceholderText(/Describe the incident/), {
+      fireEvent.change(screen.getByLabelText(/Issue Type/), { target: { value: 'other' } });
+    fireEvent.change(screen.getByLabelText(/Subject/), { target: { value: 'factory_defect' } });
+      fireEvent.change(screen.getByLabelText(/Explain the Incident/), {
         target: { value: 'Customer sent a photo of the cracked part.' },
       });
       fireEvent.click(screen.getByRole('button', { name: 'Pick order D24116' }));

@@ -13,6 +13,8 @@ export interface IncidentReportPrintData {
   customerName: string;
   approvalStatus: 'pending' | 'approved' | 'rejected';
   issueType: string;
+  /** Subject label (e.g. "Factory defect"); empty on older reports. */
+  subject?: string;
   incidentDate?: string;
   incidentTime?: string;
   reportDate?: string;
@@ -20,6 +22,8 @@ export interface IncidentReportPrintData {
   reportedBy?: string;
   doneBy?: string;
   description?: string;
+  /** Later "Explain the Incident" entries, oldest first. */
+  explanations?: Array<{ when: string; by: string; text: string; attachmentCount: number }>;
   notes?: string;
   orderRefs: Array<{ type: string; number: string; date?: string }>;
   parts: Array<{ partNo: string; description: string; brand?: string; quantity: number | null }>;
@@ -64,6 +68,8 @@ const printStyles = `
   .incident-print-items .qty { text-align: right; white-space: nowrap; }
   .incident-print-box { border: 1px solid #cbd5e1; padding: 0.5rem 0.65rem; margin-top: 0.75rem; white-space: pre-wrap; }
   .incident-print-heading { font-weight: 700; margin: 0.9rem 0 0.35rem; }
+  .incident-print-entry + .incident-print-entry { margin-top: 0.45rem; }
+  .incident-print-entry-meta { font-size: 11px; color: #475569; }
   .incident-print-sign td { padding-top: 2.25rem; width: 50%; }
   .incident-print-sign span { display: inline-block; min-width: 14rem; border-top: 1px solid #000; padding-top: 0.2rem; text-align: center; }
   @media print {
@@ -181,8 +187,8 @@ const IncidentReportPrintPreview: React.FC<IncidentReportPrintPreviewProps> = ({
             <tr>
               <td className="incident-print-label">Done By:</td>
               <td>{data.doneBy || data.reportedBy || '-'}</td>
-              <td />
-              <td />
+              <td className="incident-print-label">Subject:</td>
+              <td>{data.subject || '-'}</td>
             </tr>
           </tbody>
         </table>
@@ -213,8 +219,24 @@ const IncidentReportPrintPreview: React.FC<IncidentReportPrintPreviewProps> = ({
           </tbody>
         </table>
 
-        <p className="incident-print-heading">Description</p>
-        <div className="incident-print-box" style={{ marginTop: 0 }}>{data.description || '-'}</div>
+        <p className="incident-print-heading">Explain the Incident</p>
+        <div className="incident-print-box" style={{ marginTop: 0 }}>
+          <div className="incident-print-entry">
+            <div className="incident-print-entry-meta">
+              {formatDateTime(data.reportDate, data.reportTime)}{data.reportedBy ? ` · by ${data.reportedBy}` : ''}
+            </div>
+            <div>{data.description || '-'}</div>
+          </div>
+          {(data.explanations || []).map((entry, index) => (
+            <div key={`${entry.when}-${index}`} className="incident-print-entry">
+              <div className="incident-print-entry-meta">
+                {entry.when}{entry.by ? ` · by ${entry.by}` : ''}
+                {entry.attachmentCount > 0 ? ` · ${entry.attachmentCount} picture/video${entry.attachmentCount === 1 ? '' : 's'}` : ''}
+              </div>
+              <div>{entry.text}</div>
+            </div>
+          ))}
+        </div>
         {data.notes ? (
           <>
             <p className="incident-print-heading">Notes</p>

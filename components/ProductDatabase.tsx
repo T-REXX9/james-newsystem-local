@@ -1111,6 +1111,14 @@ const ProductDatabase: React.FC<ProductDatabaseProps> = ({
                             >
                               {Number(product.incident_report_count || 0)}
                             </button>
+                            {Number(product.incident_report_count || 0) > 0 && (
+                              <div
+                                className="mt-1 text-[10px] font-semibold leading-tight"
+                                title="Incident reports with subject Factory defect (disapproved reports not counted)"
+                              >
+                                Factory defect: {Number(product.factory_defect_count || 0)}
+                              </div>
+                            )}
                           </td>
                           <td className={`border border-[#ddd] px-0.5 py-2 text-center align-top font-bold ${Number(product.return_report_count || 0) > 0 ? 'text-red-600' : ''}`}>
                             <button

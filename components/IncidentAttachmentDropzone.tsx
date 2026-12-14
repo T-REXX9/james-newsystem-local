@@ -202,6 +202,8 @@ interface IncidentAttachmentDropzoneProps {
   onAddFiles: (files: File[]) => void;
   onRemove: (id: string) => void;
   onRetry: (id: string) => void;
+  /** Unique file-input id when more than one dropzone can be on screen. */
+  inputId?: string;
 }
 
 const IncidentAttachmentDropzone: React.FC<IncidentAttachmentDropzoneProps> = ({
@@ -212,15 +214,17 @@ const IncidentAttachmentDropzone: React.FC<IncidentAttachmentDropzoneProps> = ({
   onAddFiles,
   onRemove,
   onRetry,
+  inputId = 'incident-attachment-input',
 }) => {
   const inputRef = useRef<HTMLInputElement>(null);
+  const hintId = inputId.replace(/input$/, 'hint');
   const isFull = items.length >= INCIDENT_ATTACHMENT_MAX_FILES;
 
   return (
     <div>
       <input
         ref={inputRef}
-        id="incident-attachment-input"
+        id={inputId}
         type="file"
         multiple
         accept={INCIDENT_ATTACHMENT_ACCEPT}
@@ -236,7 +240,7 @@ const IncidentAttachmentDropzone: React.FC<IncidentAttachmentDropzoneProps> = ({
         type="button"
         onClick={() => inputRef.current?.click()}
         disabled={disabled || isFull}
-        aria-describedby="incident-attachment-hint"
+        aria-describedby={hintId}
         className={`flex w-full flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed px-4 py-5 text-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-50 ${
           isDragging
             ? 'border-blue-500 bg-blue-50 dark:border-blue-400 dark:bg-blue-900/20'
@@ -247,7 +251,7 @@ const IncidentAttachmentDropzone: React.FC<IncidentAttachmentDropzoneProps> = ({
         <span className="text-sm font-medium text-gray-700 dark:text-gray-200">
           {isDragging ? 'Drop files to attach' : 'Drag & drop, paste, or click to choose files'}
         </span>
-        <span id="incident-attachment-hint" className="text-xs text-gray-500 dark:text-gray-400">
+        <span id={hintId} className="text-xs text-gray-500 dark:text-gray-400">
           Pictures or videos from the client, up to 100 MB each ({INCIDENT_ATTACHMENT_MAX_FILES} max)
         </span>
       </button>

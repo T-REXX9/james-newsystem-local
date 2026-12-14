@@ -7,6 +7,8 @@ import IncidentReportDecisionPanel from './IncidentReportDecisionPanel';
 import IncidentReportPartsTable, { buildIncidentPrintData, incidentReportHasOrder, incidentReportParts } from './IncidentReportParts';
 import IncidentReportPrintPreview, { INCIDENT_STATUS_TEXT } from './IncidentReportPrintPreview';
 import SetIncidentOrderModal from './SetIncidentOrderModal';
+import IncidentExplanationLog from './IncidentExplanationLog';
+import IncidentReportSubjectField from './IncidentReportSubjectField';
 import { IncidentReport, UserProfile } from '../types';
 import { isMasterUserAccount } from '../constants';
 import { canPerformAction } from '../utils/actionPermissions';
@@ -90,7 +92,7 @@ const IncidentReportTab: React.FC<IncidentReportTabProps> = ({ contactId, curren
   const saveMessage = async (report: IncidentReport) => {
     const description = messageDraft.description.trim();
     if (!description) {
-      setMessageError('Description is required.');
+      setMessageError('The explanation is required.');
       return;
     }
     setSavingMessage(true);
@@ -105,6 +107,10 @@ const IncidentReportTab: React.FC<IncidentReportTabProps> = ({ contactId, curren
     } finally {
       setSavingMessage(false);
     }
+  };
+
+  const patchReport = (reportId: string, patch: Partial<IncidentReport>) => {
+    setReports((previous) => previous.map((item) => (item.id === reportId ? { ...item, ...patch } : item)));
   };
 
   const openPartHistory = (report: IncidentReport) => {
@@ -231,6 +237,16 @@ const IncidentReportTab: React.FC<IncidentReportTabProps> = ({ contactId, curren
                 )}
               </div>
               <div className="mb-2">{getIssueTypeBadge(report.issue_type)}</div>
+              {isIncidentReport && (
+                <IncidentReportSubjectField
+                  reportId={report.id}
+                  reportLabel={reportLabel}
+                  subject={report.subject}
+                  approvalStatus={report.approval_status}
+                  canEdit={canEditMessage}
+                  onSaved={(subject) => patchReport(report.id, { subject })}
+                />
+              )}
               <p className="text-sm text-slate-600 dark:text-slate-400">
                 Incident Date/Time: {formatReportDateTime(report.incident_date, report.incident_time)}
               </p>
@@ -258,43 +274,50 @@ const IncidentReportTab: React.FC<IncidentReportTabProps> = ({ contactId, curren
             )}
           </div>
 
-          <div className="mb-3 p-3 bg-slate-50 dark:bg-slate-900 rounded-lg">
-            <div className="mb-1 flex items-center justify-between gap-2">
-              <h5 className="text-xs font-semibold text-slate-500 dark:text-slate-400">Description:</h5>
-              {showEditMessage && !isEditingMessage && (
+          <div className="mb-3">
+            <IncidentExplanationLog
+              reportId={report.id}
+              reportLabel={reportLabel}
+              contactId={contactId}
+              description={report.description}
+              reportDate={report.report_date}
+              reportTime={report.report_time}
+              reportedBy={report.reported_by}
+              explanations={report.explanations}
+              canAdd={canEditMessage && isIncidentReport}
+              onExplanationsChange={(explanations) => patchReport(report.id, { explanations })}
+              firstEntryAction={showEditMessage && !isEditingMessage ? (
                 <button type="button" onClick={() => startEditMessage(report)} title="Editable today only" className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-bold text-blue-700 hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500 dark:text-blue-300 dark:hover:bg-blue-900/30">
                   <Pencil className="h-3 w-3" /> Edit
                 </button>
-              )}
-            </div>
-            {isEditingMessage ? (
-              <div className="space-y-2">
-                <textarea
-                  aria-label={`Description for incident ${report.ir_number || report.id}`}
-                  value={messageDraft.description}
-                  onChange={(event) => setMessageDraft((previous) => ({ ...previous, description: event.target.value }))}
-                  rows={3}
-                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
-                />
-                <textarea
-                  aria-label={`Notes for incident ${report.ir_number || report.id}`}
-                  value={messageDraft.notes}
-                  onChange={(event) => setMessageDraft((previous) => ({ ...previous, notes: event.target.value }))}
-                  rows={2}
-                  placeholder="Notes (optional)"
-                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
-                />
-                {messageError && <p role="alert" className="text-sm text-rose-600">{messageError}</p>}
-                <div className="flex flex-wrap justify-end gap-2">
-                  <button type="button" disabled={savingMessage} onClick={() => setEditingId(null)} className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">Cancel</button>
-                  <button type="button" disabled={savingMessage} onClick={() => void saveMessage(report)} className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50">
-                    {savingMessage && <Loader2 className="h-4 w-4 animate-spin" />} Save
-                  </button>
+              ) : undefined}
+              firstEntryEditor={isEditingMessage ? (
+                <div className="mt-1 space-y-2">
+                  <textarea
+                    aria-label={`Description for incident ${report.ir_number || report.id}`}
+                    value={messageDraft.description}
+                    onChange={(event) => setMessageDraft((previous) => ({ ...previous, description: event.target.value }))}
+                    rows={3}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+                  />
+                  <textarea
+                    aria-label={`Notes for incident ${report.ir_number || report.id}`}
+                    value={messageDraft.notes}
+                    onChange={(event) => setMessageDraft((previous) => ({ ...previous, notes: event.target.value }))}
+                    rows={2}
+                    placeholder="Notes (optional)"
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+                  />
+                  {messageError && <p role="alert" className="text-sm text-rose-600">{messageError}</p>}
+                  <div className="flex flex-wrap justify-end gap-2">
+                    <button type="button" disabled={savingMessage} onClick={() => setEditingId(null)} className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">Cancel</button>
+                    <button type="button" disabled={savingMessage} onClick={() => void saveMessage(report)} className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50">
+                      {savingMessage && <Loader2 className="h-4 w-4 animate-spin" />} Save
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ) : (
-              <p className="text-sm text-slate-700 dark:text-slate-300">{report.description}</p>
-            )}
+              ) : undefined}
+            />
           </div>
 
           <div className="mb-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">

@@ -114,6 +114,7 @@ const normalizeApiProduct = (raw: any): Product => ({
     : toNumber(raw.last_receive_is_backdated),
   last_receive_status: String(raw?.last_receive_status ?? ''),
   incident_report_count: toNumber(raw?.incident_report_count),
+  factory_defect_count: toNumber(raw?.factory_defect_count),
   return_report_count: toNumber(raw?.return_report_count),
   last_price_update: String(raw?.last_price_update ?? ''),
   transaction_count: toNumber(raw?.transaction_count),

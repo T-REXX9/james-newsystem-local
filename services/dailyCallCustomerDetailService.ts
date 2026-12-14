@@ -1,5 +1,5 @@
 import { getLocalAuthSession } from './localAuthService';
-import { CreateIncidentReportInput, IncidentOrder, IncidentOrderLine, IncidentOrderSelection, IncidentReport } from '../types';
+import { CreateIncidentReportInput, IncidentOrder, IncidentOrderLine, IncidentOrderSelection, IncidentReport, IncidentReportSubject } from '../types';
 import type { CustomerLedgerResponse } from './customerLedgerService';
 import { ledgerRowsToContactTransactions } from './customerLedgerService';
 import type { LocalCustomerMetrics } from './customerDatabaseLocalApiService';
@@ -128,6 +128,56 @@ export const setDailyCallIncidentReportOrder = async (
   }
   return payload.data as IncidentReport;
 };
+
+const sendIncidentReportWrite = async (
+  reportId: string,
+  path: 'explanations' | 'subject',
+  method: 'POST' | 'PATCH',
+  body: Record<string, unknown>,
+  fallbackError: string
+): Promise<IncidentReport> => {
+  const session = getLocalAuthSession();
+  if (!session?.token) {
+    throw new Error('Your session has expired. Please sign in again before editing this incident report.');
+  }
+  const response = await fetch(
+    `${API_BASE_URL}/daily-call-monitoring/incident-reports/${encodeURIComponent(reportId)}/${path}`,
+    {
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${session.token}`,
+      },
+      body: JSON.stringify({ main_id: resolveMainId(), ...body }),
+    }
+  );
+  if (!response.ok) throw new Error(await parseApiErrorMessage(response));
+  const payload = await response.json();
+  if (!payload?.ok || !payload?.data?.id) {
+    throw new Error(payload?.error || fallbackError);
+  }
+  return payload.data as IncidentReport;
+};
+
+/** Add a dated "Explain the Incident" entry (new info or evidence) to an existing report. */
+export const addDailyCallIncidentReportExplanation = (
+  reportId: string,
+  input: { explanation: string; attachments?: string[] }
+): Promise<IncidentReport> =>
+  sendIncidentReportWrite(
+    reportId,
+    'explanations',
+    'POST',
+    { explanation: input.explanation, attachments: input.attachments ?? [] },
+    'The explanation could not be saved.'
+  );
+
+/** Set the subject. Allowed while pending, or on older reviewed reports that have none yet. */
+export const setDailyCallIncidentReportSubject = (
+  reportId: string,
+  subject: IncidentReportSubject
+): Promise<IncidentReport> =>
+  sendIncidentReportWrite(reportId, 'subject', 'PATCH', { subject }, 'The subject could not be saved.');
 
 export const createDailyCallIncidentReport = async (input: CreateIncidentReportInput): Promise<IncidentReport> => {
   const session = getLocalAuthSession();

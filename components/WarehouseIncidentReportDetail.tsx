@@ -28,6 +28,8 @@ import IncidentReportDecisionPanel from './IncidentReportDecisionPanel';
 import IncidentReportPartsTable, { buildIncidentPrintData, incidentReportHasOrder, incidentReportParts } from './IncidentReportParts';
 import IncidentReportPrintPreview, { INCIDENT_STATUS_TEXT } from './IncidentReportPrintPreview';
 import SetIncidentOrderModal from './SetIncidentOrderModal';
+import IncidentExplanationLog from './IncidentExplanationLog';
+import IncidentReportSubjectField from './IncidentReportSubjectField';
 
 import { shouldSuppressAuthError } from '../services/localApiAuth';
 interface WarehouseIncidentReportDetailProps {
@@ -186,6 +188,19 @@ const WarehouseIncidentReportDetail: React.FC<WarehouseIncidentReportDetailProps
 
         <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <div className="mb-3">{getIssueTypeBadge(report.issue_type)}</div>
+          {isIncidentReport ? (
+            <IncidentReportSubjectField
+              reportId={report.id}
+              reportLabel={irNumber}
+              subject={report.subject}
+              approvalStatus={report.approval_status}
+              canEdit={canSetOrder}
+              onSaved={(subject) => {
+                setReport((previous) => (previous ? { ...previous, subject } : previous));
+                onReviewed?.();
+              }}
+            />
+          ) : null}
           <p className="text-sm text-slate-600 dark:text-slate-400">
             Incident Date/Time: {formatReportDateTime(report.incident_date, report.incident_time)}
           </p>
@@ -195,9 +210,19 @@ const WarehouseIncidentReportDetail: React.FC<WarehouseIncidentReportDetailProps
           <p className="text-sm text-slate-600 dark:text-slate-400">Reported By: {report.reported_by}</p>
           <p className="text-sm text-slate-600 dark:text-slate-400">Done By: {report.done_by || report.reported_by}</p>
 
-          <div className="mt-3 rounded-lg bg-slate-50 p-3 dark:bg-slate-800/70">
-            <h2 className="mb-1 text-xs font-semibold text-slate-500">Description</h2>
-            <p className="text-sm text-slate-700 dark:text-slate-300">{report.description}</p>
+          <div className="mt-3">
+            <IncidentExplanationLog
+              reportId={report.id}
+              reportLabel={irNumber}
+              contactId={report.contact_id}
+              description={report.description}
+              reportDate={report.report_date}
+              reportTime={report.report_time}
+              reportedBy={report.reported_by}
+              explanations={report.explanations}
+              canAdd={canSetOrder && isIncidentReport}
+              onExplanationsChange={(explanations) => setReport((previous) => (previous ? { ...previous, explanations } : previous))}
+            />
           </div>
 
           <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">

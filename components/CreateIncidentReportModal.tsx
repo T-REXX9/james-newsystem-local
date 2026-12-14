@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom';
 import { X, AlertCircle, Loader2 } from 'lucide-react';
 import { createDailyCallIncidentReport } from '../services/dailyCallCustomerDetailService';
 import { useToast } from './ToastProvider';
-import { UserProfile } from '../types';
+import { IncidentReportSubject, UserProfile } from '../types';
+import { INCIDENT_REPORT_SUBJECT_OPTIONS } from '../utils/incidentReportSubject';
 import IncidentOrderPartsPicker, {
   EMPTY_INCIDENT_ORDER_PICKER,
   IncidentOrderPickerState,
@@ -87,6 +88,7 @@ const CreateIncidentReportModal: React.FC<CreateIncidentReportModalProps> = ({
     incidentDate: today,
     incidentTime: currentTime,
     issueType: '' as 'product_quality' | 'service_quality' | 'delivery' | 'lbc_rto' | 'other' | '',
+    subject: '' as IncidentReportSubject | '',
     description: '',
     reportedBy: currentUser?.full_name || '',
     doneBy: currentUser?.full_name || currentUser?.email || '',
@@ -139,10 +141,14 @@ const CreateIncidentReportModal: React.FC<CreateIncidentReportModalProps> = ({
         const result = validateRequired(value, 'an issue type');
         return result.isValid ? '' : result.message;
       }
+      case 'subject': {
+        const result = validateRequired(value, 'the subject');
+        return result.isValid ? '' : result.message;
+      }
       case 'description': {
-        const requiredCheck = validateRequired(value, 'a description');
+        const requiredCheck = validateRequired(value, 'an explanation of the incident');
         if (!requiredCheck.isValid) return requiredCheck.message;
-        const lengthCheck = validateMinLength(value, 'description', 10);
+        const lengthCheck = validateMinLength(value, 'explanation', 10);
         return lengthCheck.isValid ? '' : lengthCheck.message;
       }
       case 'reportedBy': {
@@ -162,7 +168,7 @@ const CreateIncidentReportModal: React.FC<CreateIncidentReportModalProps> = ({
 
   const validateForm = (): boolean => {
     const errors: Record<string, string> = {};
-    (['reportTime', 'incidentDate', 'incidentTime', 'issueType', 'description', 'reportedBy', 'doneBy'] as const).forEach((field) => {
+    (['reportTime', 'incidentDate', 'incidentTime', 'issueType', 'subject', 'description', 'reportedBy', 'doneBy'] as const).forEach((field) => {
       const message = validateField(field, (formData as Record<string, unknown>)[field]);
       if (message) errors[field] = message;
     });
@@ -215,6 +221,7 @@ const CreateIncidentReportModal: React.FC<CreateIncidentReportModalProps> = ({
         incident_date: formData.incidentDate,
         incident_time: formData.incidentTime,
         issue_type: formData.issueType as 'product_quality' | 'service_quality' | 'delivery' | 'lbc_rto' | 'other',
+        subject: formData.subject as IncidentReportSubject,
         description: formData.description.trim(),
         reported_by: formData.reportedBy.trim(),
         done_by: formData.doneBy.trim(),
@@ -258,6 +265,7 @@ const CreateIncidentReportModal: React.FC<CreateIncidentReportModalProps> = ({
         incidentDate: getLocalDateInputValue(),
         incidentTime: getLocalTimeInputValue(),
         issueType: '',
+        subject: '',
         description: '',
         reportedBy: currentUser?.full_name || '',
         doneBy: currentUser?.full_name || currentUser?.email || '',
@@ -396,11 +404,13 @@ const CreateIncidentReportModal: React.FC<CreateIncidentReportModalProps> = ({
             </div>
           </div>
 
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+            <label htmlFor="incident-issue-type" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
               Issue Type <span className="text-red-500">*</span>
             </label>
             <select
+              id="incident-issue-type"
               value={formData.issueType}
               onChange={(e) => {
                 setFormData({ ...formData, issueType: e.target.value as any });
@@ -426,6 +436,38 @@ const CreateIncidentReportModal: React.FC<CreateIncidentReportModalProps> = ({
                 {validationErrors.issueType}
               </p>
             )}
+          </div>
+
+          <div>
+            <label htmlFor="incident-subject" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Subject <span className="text-red-500">*</span>
+            </label>
+            <select
+              id="incident-subject"
+              value={formData.subject}
+              onChange={(e) => {
+                setFormData({ ...formData, subject: e.target.value as IncidentReportSubject | '' });
+                setValidationErrors({ ...validationErrors, subject: '' });
+              }}
+              onBlur={(e) => handleBlur('subject', e.target.value)}
+              disabled={isSubmitting}
+              className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:text-white disabled:opacity-50 ${
+                validationErrors.subject
+                  ? 'border-red-500 dark:border-red-500'
+                  : 'border-gray-300 dark:border-gray-600'
+              }`}
+            >
+              <option value="">Select a subject</option>
+              {INCIDENT_REPORT_SUBJECT_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>{option.label}</option>
+              ))}
+            </select>
+            {validationErrors.subject && (
+              <p className="text-sm text-red-600 dark:text-red-400 mt-1">
+                {validationErrors.subject}
+              </p>
+            )}
+          </div>
           </div>
 
           <IncidentOrderPartsPicker
@@ -492,10 +534,11 @@ const CreateIncidentReportModal: React.FC<CreateIncidentReportModalProps> = ({
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Description <span className="text-red-500">*</span>
+            <label htmlFor="incident-explanation" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              Explain the Incident <span className="text-red-500">*</span>
             </label>
             <textarea
+              id="incident-explanation"
               value={formData.description}
               onChange={(e) => {
                 setFormData({ ...formData, description: e.target.value });
@@ -503,7 +546,7 @@ const CreateIncidentReportModal: React.FC<CreateIncidentReportModalProps> = ({
               }}
               onBlur={(e) => handleBlur('description', e.target.value)}
               disabled={isSubmitting}
-              placeholder="Describe the incident in detail (minimum 10 characters)"
+              placeholder="Explain what happened (minimum 10 characters). New info can be added later on the report."
               rows={4}
               className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:text-white disabled:opacity-50 resize-none ${
                 validationErrors.description

@@ -1,7 +1,8 @@
 import { getLocalAuthSession } from './localAuthService';
 
 import { parseApiErrorMessage } from './localApiAuth';
-import type { IncidentReportItem } from '../types';
+import type { IncidentReportExplanation, IncidentReportItem, IncidentReportSubject } from '../types';
+import { mapIncidentExplanations, normalizeIncidentSubject } from '../utils/incidentReportSubject';
 const API_BASE_URL = (import.meta as any)?.env?.VITE_API_BASE_URL || '/api/v1';
 const API_MAIN_ID = Number((import.meta as any)?.env?.VITE_MAIN_ID || 1);
 
@@ -111,10 +112,12 @@ export interface WarehouseIncidentReport {
   incident_date: string;
   incident_time: string;
   issue_type: 'product_quality' | 'service_quality' | 'delivery' | 'lbc_rto' | 'other';
+  subject?: IncidentReportSubject | null;
   description: string;
   reported_by: string;
   done_by: string;
   attachments?: string[];
+  explanations?: IncidentReportExplanation[];
   related_transactions?: Array<{
     transaction_type: string;
     transaction_id: string;
@@ -308,10 +311,12 @@ export const fetchWarehouseIncidentReport = async (
     incident_date: String(data?.incident_date || ''),
     incident_time: String(data?.incident_time || ''),
     issue_type: (data?.issue_type || 'other') as WarehouseIncidentReport['issue_type'],
+    subject: normalizeIncidentSubject(data?.subject),
     description: String(data?.description || ''),
     reported_by: String(data?.reported_by || ''),
     done_by: String(data?.done_by || ''),
     attachments: Array.isArray(data?.attachments) ? data.attachments.map(String) : [],
+    explanations: mapIncidentExplanations(data?.explanations),
     related_transactions: Array.isArray(data?.related_transactions) ? data.related_transactions : [],
     approval_status: (data?.approval_status || 'pending') as WarehouseIncidentReport['approval_status'],
     approved_by: data?.approved_by ? String(data.approved_by) : undefined,
@@ -364,6 +369,7 @@ export interface IncidentReportListRow {
   customer_name: string;
   report_date: string;
   issue_type: WarehouseIncidentReport['issue_type'];
+  subject: IncidentReportSubject | null;
   description: string;
   reported_by: string;
   approval_status: WarehouseIncidentReport['approval_status'];
@@ -394,6 +400,7 @@ const mapIncidentReportListRow = (row: Record<string, any>): IncidentReportListR
   customer_name: String(row?.customer_name || ''),
   report_date: String(row?.report_date || ''),
   issue_type: ISSUE_TYPES.includes(row?.issue_type) ? row.issue_type : 'other',
+  subject: normalizeIncidentSubject(row?.subject),
   description: String(row?.description || ''),
   reported_by: String(row?.reported_by || ''),
   approval_status: APPROVAL_STATUSES.includes(row?.approval_status) ? row.approval_status : 'pending',

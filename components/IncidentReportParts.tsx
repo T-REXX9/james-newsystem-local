@@ -1,5 +1,6 @@
 import React from 'react';
-import type { IncidentReportItem } from '../types';
+import type { IncidentReportExplanation, IncidentReportItem } from '../types';
+import { formatIncidentDateTime, incidentSubjectLabel } from '../utils/incidentReportSubject';
 import type { IncidentReportPrintData } from './IncidentReportPrintPreview';
 
 /** Fields shared by the customer-panel and warehouse incident report shapes. */
@@ -7,6 +8,8 @@ interface IncidentReportLike {
   ir_number?: string;
   approval_status: 'pending' | 'approved' | 'rejected';
   issue_type: string;
+  subject?: string | null;
+  explanations?: IncidentReportExplanation[];
   incident_date?: string;
   incident_time?: string;
   report_date?: string;
@@ -69,6 +72,7 @@ export const buildIncidentPrintData = (report: IncidentReportLike, irNumber: str
   customerName,
   approvalStatus: report.approval_status,
   issueType: report.issue_type,
+  subject: incidentSubjectLabel(report.subject),
   incidentDate: report.incident_date,
   incidentTime: report.incident_time,
   reportDate: report.report_date,
@@ -76,6 +80,12 @@ export const buildIncidentPrintData = (report: IncidentReportLike, irNumber: str
   reportedBy: report.reported_by,
   doneBy: report.done_by,
   description: report.description,
+  explanations: (report.explanations || []).map((entry) => ({
+    when: formatIncidentDateTime(entry.created_at),
+    by: entry.created_by_name,
+    text: entry.explanation,
+    attachmentCount: entry.attachments.length,
+  })),
   notes: report.notes,
   orderRefs: (report.related_transactions || [])
     .filter((transaction) => String(transaction?.transaction_number || '').trim() !== '')
