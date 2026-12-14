@@ -29,8 +29,6 @@ import FastSlowInventoryReport from './components/FastSlowInventoryReport';
 import InventoryAuditReport from './components/InventoryAuditReport';
 import InventoryReport from './components/InventoryReport';
 import SuggestedStockReport from './components/SuggestedStockReport';
-import IncidentItemsReport from './components/IncidentItemsReport';
-import WarehouseIncidentReportDetail from './components/WarehouseIncidentReportDetail';
 import IncidentReportsPage from './components/IncidentReportsPage';
 import AccessControlSettings from './components/AccessControlSettings';
 import ManagementView from './components/ManagementView';
@@ -660,36 +658,24 @@ const App: React.FC = () => {
             <FastSlowInventoryReport />
           </div>
         );
-      case 'warehouse-reports-incident-items-report': {
-        const context = moduleContext['warehouse-reports-incident-items-report'] || {};
-        if (context.reportId) {
-          return (
-            <div className="h-full overflow-y-auto">
-              <WarehouseIncidentReportDetail
-                reportId={context.reportId}
-                currentUser={userProfile}
-              />
-            </div>
-          );
-        }
-        return (
-          <div className="h-full overflow-y-auto">
-            <IncidentItemsReport
-              initialSearch={context.search}
-              initialDateFrom={context.dateFrom}
-              initialDateTo={context.dateTo}
-            />
-          </div>
-        );
-      }
+      // Case 189 follow-up: Incident Items Report was combined into Incident Reports ("By Part").
+      // The old route stays so bookmarks and older links still open the right view.
+      case 'warehouse-reports-incident-items-report':
       case 'warehouse-reports-incident-reports': {
-        const context = moduleContext['warehouse-reports-incident-reports'] || {};
+        const context = moduleContext[canonicalTab] || {};
+        const view = context.view === 'part' || (canonicalTab === 'warehouse-reports-incident-items-report' && !context.reportId)
+          ? 'part'
+          : undefined;
         return (
           <div className="h-full overflow-y-auto">
             <IncidentReportsPage
-              key={context.reportId || 'list'}
+              key={context.reportId || view || 'list'}
               currentUser={userProfile}
               initialReportId={context.reportId}
+              initialView={view}
+              initialPartSearch={context.search}
+              initialPartDateFrom={context.dateFrom}
+              initialPartDateTo={context.dateTo}
             />
           </div>
         );

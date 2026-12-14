@@ -13,6 +13,12 @@ vi.mock('../../services/incidentItemsReportService', async () => {
   return { ...actual, fetchIncidentReportList: (...args: unknown[]) => fetchListMock(...args) };
 });
 
+vi.mock('../IncidentItemsReport', () => ({
+  default: (props: { embedded?: boolean; initialSearch?: string }) => (
+    <div data-testid="by-part">{`${props.embedded ? 'embedded' : 'page'}:${props.initialSearch || ''}`}</div>
+  ),
+}));
+
 vi.mock('../WarehouseIncidentReportDetail', () => ({
   default: ({ reportId }: { reportId: string }) => <div data-testid="ir-detail">{reportId}</div>,
 }));
@@ -67,6 +73,25 @@ describe('IncidentReportsPage', () => {
     expect(screen.getByTestId('ir-detail').textContent).toBe('internal-id-1');
     expect((screen.getByLabelText('IR No.') as HTMLInputElement).value).toBe('IR-2601');
     expect(screen.queryByText('internal-id-2')).toBeNull();
+  });
+
+  it('switches between By Report and By Part on the same page', async () => {
+    render(<IncidentReportsPage />);
+    await screen.findByRole('button', { name: 'IR-2601' });
+    expect(screen.getByRole('tab', { name: 'By Report' }).getAttribute('aria-selected')).toBe('true');
+
+    await userEvent.click(screen.getByRole('tab', { name: 'By Part' }));
+    expect(screen.getByTestId('by-part').textContent).toBe('embedded:');
+    expect(screen.queryByTestId('ir-detail')).toBeNull();
+
+    await userEvent.click(screen.getByRole('tab', { name: 'By Report' }));
+    expect(screen.getByTestId('ir-detail')).toBeTruthy();
+  });
+
+  it('opens straight to By Part from a part link', async () => {
+    render(<IncidentReportsPage initialView="part" initialPartSearch="PN-A" />);
+    expect(await screen.findByTestId('by-part')).toHaveProperty('textContent', 'embedded:PN-A');
+    expect(screen.getByRole('tab', { name: 'By Part' }).getAttribute('aria-selected')).toBe('true');
   });
 
   it('shows the clicked IR in the panel below', async () => {

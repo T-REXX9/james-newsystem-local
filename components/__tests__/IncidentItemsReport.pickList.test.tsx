@@ -126,7 +126,7 @@ describe('IncidentItemsReport pick list', () => {
     await user.click(screen.getByRole('button', { name: /IR-2601/i }));
 
     expect(window.open).toHaveBeenCalledWith(
-      expect.stringContaining('warehouse-reports-incident-items-report?reportId=aaaa1111-bbbb-cccc-dddd-eeeeffff0001'),
+      expect.stringContaining('warehouse-reports-incident-reports?reportId=aaaa1111-bbbb-cccc-dddd-eeeeffff0001'),
       '_blank',
       'noopener,noreferrer'
     );

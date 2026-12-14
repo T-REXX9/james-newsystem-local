@@ -314,7 +314,7 @@ describe('ProductDatabase', () => {
 
     expect(openWindow).toHaveBeenNthCalledWith(
       1,
-      expect.stringContaining('#/warehouse-reports-incident-items-report?search=QK2-001'),
+      expect.stringContaining('#/warehouse-reports-incident-reports?view=part&search=QK2-001'),
       '_blank',
       'noopener,noreferrer'
     );

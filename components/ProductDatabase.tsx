@@ -158,10 +158,11 @@ const getLastTwelveMonthsRange = () => {
 const openProductHistoryReport = (product: Product, report: 'incident' | 'return') => {
   const search = product.part_no || product.item_code || product.description || '';
   const { dateFrom, dateTo } = getLastTwelveMonthsRange();
-  const params = new URLSearchParams({ search, dateFrom, dateTo });
+  // Incidents open the "By Part" view of the combined Incident Reports page.
+  const params = new URLSearchParams(report === 'incident' ? { view: 'part', search, dateFrom, dateTo } : { search, dateFrom, dateTo });
   const url = new URL(window.location.href);
   const tab = report === 'incident'
-    ? 'warehouse-reports-incident-items-report'
+    ? 'warehouse-reports-incident-reports'
     : 'accounting-reports-sales-return-report';
   url.hash = `#/${tab}?${params.toString()}`;
   window.open(url.toString(), '_blank', 'noopener,noreferrer');
@@ -1106,7 +1107,7 @@ const ProductDatabase: React.FC<ProductDatabaseProps> = ({
                                 openProductHistoryReport(product, 'incident');
                               }}
                               className="rounded px-1 underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue"
-                              title="Open this product's Incident Items Report for the last 12 months in a new tab"
+                              title="Open this product's incidents (Incident Reports, By Part) for the last 12 months in a new tab"
                               aria-label={`Open incident report for ${product.part_no || product.item_code || product.description}`}
                             >
                               {Number(product.incident_report_count || 0)}

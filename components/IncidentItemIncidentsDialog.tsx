@@ -29,7 +29,7 @@ const formatDate = (value: string) => {
 
 const openIncidentReportInNewTab = (incidentReportId: string) => {
   window.open(
-    buildModuleRecordUrl('warehouse-reports-incident-items-report', { reportId: incidentReportId }),
+    buildModuleRecordUrl('warehouse-reports-incident-reports', { reportId: incidentReportId }),
     '_blank',
     'noopener,noreferrer'
   );

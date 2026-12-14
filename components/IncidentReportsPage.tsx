@@ -11,6 +11,7 @@ import { shouldSuppressAuthError } from '../services/localApiAuth';
 import { UserProfile } from '../types';
 import { formatDate as formatSystemDate } from '../utils/formatUtils';
 import SearchableSelect from './SearchableSelect';
+import IncidentItemsReport from './IncidentItemsReport';
 import WarehouseIncidentReportDetail from './WarehouseIncidentReportDetail';
 
 export const INCIDENT_REPORTS_MODULE_ID = 'warehouse-reports-incident-reports';
@@ -33,6 +34,14 @@ const STATUS_OPTIONS: Array<{ value: IncidentReportStatusFilter; label: string }
 /** Same fixed-width approach as the Sales Inquiry list so columns stay put while rows change. */
 const LIST_COLUMN_WIDTHS = ['11%', '20%', '12%', '13%', '14%', '12%', '18%'];
 
+/** Case 189 follow-up: the Incident Items Report now lives here as the "By Part" view. */
+export type IncidentReportsView = 'report' | 'part';
+
+const VIEW_OPTIONS: Array<{ value: IncidentReportsView; label: string }> = [
+  { value: 'report', label: 'By Report' },
+  { value: 'part', label: 'By Part' },
+];
+
 interface ByMonthFilter {
   day: string;
   month: string; // '' = all months
@@ -40,6 +49,7 @@ interface ByMonthFilter {
 }
 
 interface SavedView {
+  view: IncidentReportsView;
   status: IncidentReportStatusFilter;
   search: string;
   byMonth: ByMonthFilter;
@@ -51,6 +61,11 @@ interface IncidentReportsPageProps {
   currentUser?: UserProfile | null;
   /** Opened from a link to one IR (notification, Staff Activity, etc.). */
   initialReportId?: string;
+  /** Opened from a part link (Product Database, View part history). */
+  initialView?: IncidentReportsView;
+  initialPartSearch?: string;
+  initialPartDateFrom?: string;
+  initialPartDateTo?: string;
 }
 
 const readHistoryState = (): Record<string, unknown> => (
@@ -64,6 +79,7 @@ const readSavedView = (): SavedView | null => {
   if (!STATUS_OPTIONS.some((option) => option.value === value.status)) return null;
   const byMonth = (value.byMonth || {}) as Partial<ByMonthFilter>;
   return {
+    view: value.view === 'part' ? 'part' : 'report',
     status: value.status as IncidentReportStatusFilter,
     search: String(value.search || ''),
     byMonth: { day: String(byMonth.day || ''), month: String(byMonth.month || ''), year: String(byMonth.year || '') },
@@ -136,8 +152,18 @@ const buttonGreen = 'rounded-[4px] bg-[#4caf50] px-[13px] py-[9px] text-[14px] t
 const cell = 'border border-[#d7d7d7] px-2 py-[9px] dark:border-slate-700';
 const EMPTY_MONTH: ByMonthFilter = { day: '', month: '', year: '' };
 
-const IncidentReportsPage: React.FC<IncidentReportsPageProps> = ({ currentUser, initialReportId = '' }) => {
+const IncidentReportsPage: React.FC<IncidentReportsPageProps> = ({
+  currentUser,
+  initialReportId = '',
+  initialView,
+  initialPartSearch = '',
+  initialPartDateFrom = '',
+  initialPartDateTo = '',
+}) => {
   const [savedView] = useState(readSavedView);
+  const [view, setView] = useState<IncidentReportsView>(() => (
+    initialReportId ? 'report' : savedView?.view ?? initialView ?? 'report'
+  ));
   const [status, setStatus] = useState<IncidentReportStatusFilter>(() => savedView?.status ?? (initialReportId ? 'all' : 'pending'));
   const [search, setSearch] = useState(() => savedView?.search ?? '');
   const [byMonth, setByMonth] = useState<ByMonthFilter>(() => savedView?.byMonth ?? EMPTY_MONTH);
@@ -173,8 +199,8 @@ const IncidentReportsPage: React.FC<IncidentReportsPageProps> = ({ currentUser, 
   }, []);
 
   useEffect(() => {
-    writeSavedView({ status, search, byMonth, page, selectedId });
-  }, [status, search, byMonth, page, selectedId]);
+    writeSavedView({ view, status, search, byMonth, page, selectedId });
+  }, [view, status, search, byMonth, page, selectedId]);
 
   const runSearch = (next: { status?: IncidentReportStatusFilter; search?: string; byMonth?: ByMonthFilter; page?: number } = {}) => {
     const nextStatus = next.status ?? status;
@@ -202,6 +228,37 @@ const IncidentReportsPage: React.FC<IncidentReportsPageProps> = ({ currentUser, 
   return (
     <div className="min-h-full overflow-y-auto bg-[#f4f4f4] px-3 py-6 text-[#202020] sm:px-5 sm:py-10 dark:bg-slate-950 dark:text-slate-100" style={{ fontFamily: 'Arial, sans-serif' }}>
       <div className="mx-auto w-full max-w-[1680px] space-y-[26px]">
+        <div role="tablist" aria-label="Incident report views" className="inline-flex rounded-[5px] border border-[#d7d7d7] bg-white p-1 dark:border-slate-700 dark:bg-slate-900">
+          {VIEW_OPTIONS.map((option) => {
+            const active = view === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setView(option.value)}
+                className={`rounded-[4px] px-4 py-2 text-[14px] font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5d82a2]/50 ${
+                  active ? 'bg-[#5d82a2] text-white' : 'text-[#29475f] hover:bg-[#eef4fa] dark:text-slate-200 dark:hover:bg-slate-800'
+                }`}
+              >
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {view === 'part' ? (
+          <section role="tabpanel" aria-label="By Part" className="overflow-hidden rounded-[5px] border border-[#d7d7d7] bg-white dark:border-slate-700 dark:bg-slate-900">
+            <IncidentItemsReport
+              embedded
+              initialSearch={initialPartSearch}
+              initialDateFrom={initialPartDateFrom}
+              initialDateTo={initialPartDateTo}
+            />
+          </section>
+        ) : (
+        <>
         <section className="overflow-hidden rounded-[5px] border border-[#d7d7d7] bg-white dark:border-slate-700 dark:bg-slate-900">
           <form
             className="flex min-h-[83px] flex-col gap-4 border-b border-[#d7d7d7] px-4 py-5 sm:px-[35px] xl:flex-row xl:items-center xl:justify-between dark:border-slate-700"
@@ -376,6 +433,8 @@ const IncidentReportsPage: React.FC<IncidentReportsPageProps> = ({ currentUser, 
             <div className="px-5 py-16 text-center text-[13px] text-[#777]">Select an incident report from the list.</div>
           )}
         </section>
+        </>
+        )}
       </div>
     </div>
   );

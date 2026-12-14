@@ -170,12 +170,6 @@ export const TOPBAR_MENU_CONFIG: TopbarMainMenu[] = [
             icon: FileText,
           },
           {
-            id: 'warehouse-reports-incident-items-report',
-            label: 'Incident Items Report',
-            route: 'warehouse-reports-incident-items-report',
-            icon: FileText,
-          },
-          {
             id: 'warehouse-reports-incident-reports',
             label: 'Incident Reports',
             route: 'warehouse-reports-incident-reports',

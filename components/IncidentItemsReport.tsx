@@ -55,12 +55,15 @@ interface IncidentItemsReportProps {
   initialSearch?: string;
   initialDateFrom?: string;
   initialDateTo?: string;
+  /** Shown as the "By Part" view inside the Incident Reports page. */
+  embedded?: boolean;
 }
 
 const IncidentItemsReport: React.FC<IncidentItemsReportProps> = ({
   initialSearch = '',
   initialDateFrom = '',
   initialDateTo = '',
+  embedded = false,
 }) => {
   // Local calendar dates — toISOString() is UTC and drops "today" rows in UTC+08 mornings.
   const today = useMemo(() => formatLocalDateInput(), []);
@@ -152,12 +155,12 @@ const IncidentItemsReport: React.FC<IncidentItemsReportProps> = ({
   const summary = reportData?.summary;
 
   return (
-    <div className="flex h-full flex-col bg-slate-50 p-6 text-slate-800 animate-fadeIn dark:bg-slate-950 dark:text-slate-100 print:bg-white print:p-0">
+    <div className={`flex flex-col text-slate-800 dark:text-slate-100 print:bg-white print:p-0 ${embedded ? 'p-4 sm:p-5' : 'h-full bg-slate-50 p-6 animate-fadeIn dark:bg-slate-950'}`}>
       <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between print:mb-3">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-bold text-slate-900 dark:text-white print:text-black">
             <ShieldAlert className="h-6 w-6 text-brand-blue print:text-black" />
-            Incident Items Report
+            {embedded ? 'Incidents by Part' : 'Incident Items Report'}
           </h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400 print:text-gray-600">
             Track recurring product issues by item and supplier.

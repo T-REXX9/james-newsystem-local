@@ -118,8 +118,8 @@ const IncidentReportTab: React.FC<IncidentReportTabProps> = ({ contactId, curren
     if (!search) return;
     window.dispatchEvent(new CustomEvent('workflow:navigate', {
       detail: {
-        tab: 'warehouse-reports-incident-items-report',
-        payload: { search, dateFrom: '', dateTo: '' },
+        tab: 'warehouse-reports-incident-reports',
+        payload: { view: 'part', search, dateFrom: '', dateTo: '' },
       },
     }));
   };
