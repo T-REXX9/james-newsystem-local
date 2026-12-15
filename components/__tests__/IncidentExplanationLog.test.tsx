@@ -7,10 +7,14 @@ import IncidentReportSubjectField from '../IncidentReportSubjectField';
 import { buildIncidentPrintData } from '../IncidentReportParts';
 
 const addExplanationMock = vi.fn();
+const updateExplanationMock = vi.fn();
+const updateMessageMock = vi.fn();
 const setSubjectMock = vi.fn();
 
 vi.mock('../../services/dailyCallCustomerDetailService', () => ({
   addDailyCallIncidentReportExplanation: (...args: unknown[]) => addExplanationMock(...args),
+  updateDailyCallIncidentReportExplanation: (...args: unknown[]) => updateExplanationMock(...args),
+  updateDailyCallIncidentReportMessage: (...args: unknown[]) => updateMessageMock(...args),
   setDailyCallIncidentReportSubject: (...args: unknown[]) => setSubjectMock(...args),
 }));
 
@@ -24,10 +28,13 @@ const laterEntry = {
   attachments: ['/api/v1/daily-call-monitoring/customers/c-1/incident-attachments/c-1_2.jpg'],
   created_by_name: 'Agent Two',
   created_at: '2026-12-13 10:05:00',
+  created_by_user_id: 22,
+  within_edit_window: true,
 };
 
 const renderLog = (overrides: Partial<React.ComponentProps<typeof IncidentExplanationLog>> = {}) => {
   const onExplanationsChange = vi.fn();
+  const onFirstEntrySaved = vi.fn();
   render(
     <IncidentExplanationLog
       reportId="ir-1"
@@ -39,11 +46,15 @@ const renderLog = (overrides: Partial<React.ComponentProps<typeof IncidentExplan
       reportedBy="Agent One"
       explanations={[laterEntry]}
       canAdd
+      isMaster={false}
+      firstEntryEditable={false}
+      currentUserId="22"
       onExplanationsChange={onExplanationsChange}
+      onFirstEntrySaved={onFirstEntrySaved}
       {...overrides}
     />
   );
-  return { onExplanationsChange };
+  return { onExplanationsChange, onFirstEntrySaved };
 };
 
 describe('IncidentExplanationLog', () => {
@@ -94,6 +105,53 @@ describe('IncidentExplanationLog', () => {
 
     expect(screen.getByRole('alert')).toHaveTextContent('Explain the new information before saving.');
     expect(addExplanationMock).not.toHaveBeenCalled();
+  });
+
+  it('lets staff edit their own explanation within 24 hours', async () => {
+    const user = userEvent.setup();
+    const changed = { ...laterEntry, explanation: 'Second photo shows a crack at the seat.' };
+    updateExplanationMock.mockResolvedValue({ id: 'ir-1', explanations: [changed] });
+    const { onExplanationsChange } = renderLog();
+
+    await user.click(screen.getByRole('button', { name: /Edit explanation of/ }));
+    const box = screen.getByRole('textbox', { name: /Explanation of/ });
+    await user.clear(box);
+    await user.type(box, 'Second photo shows a crack at the seat.');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(updateExplanationMock).toHaveBeenCalledWith('ir-1', 7, 'Second photo shows a crack at the seat.'));
+    expect(onExplanationsChange).toHaveBeenCalledWith([changed]);
+  });
+
+  it('locks staff out after 24 hours and from other staff entries', () => {
+    renderLog({ explanations: [{ ...laterEntry, within_edit_window: false }] });
+    expect(screen.queryByRole('button', { name: /Edit explanation of/ })).not.toBeInTheDocument();
+    cleanup();
+    renderLog({ currentUserId: '99' });
+    expect(screen.queryByRole('button', { name: /Edit explanation of/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
+  });
+
+  it('lets the Master User edit every entry any time', async () => {
+    const user = userEvent.setup();
+    updateMessageMock.mockResolvedValue({ id: 'ir-1', description: 'Master corrected the first report.', notes: 'Keep note' });
+    const { onFirstEntrySaved } = renderLog({
+      isMaster: true,
+      currentUserId: '1',
+      notes: 'Keep note',
+      explanations: [{ ...laterEntry, within_edit_window: false }],
+    });
+
+    expect(screen.getByRole('button', { name: /Edit explanation of/ })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    const box = screen.getByRole('textbox', { name: 'Description for incident IR-2601' });
+    await user.clear(box);
+    await user.type(box, 'Master corrected the first report.');
+    expect(screen.getByRole('textbox', { name: 'Notes for incident IR-2601' })).toHaveValue('Keep note');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(updateMessageMock).toHaveBeenCalledWith('ir-1', { description: 'Master corrected the first report.', notes: 'Keep note' }));
+    expect(onFirstEntrySaved).toHaveBeenCalledWith({ description: 'Master corrected the first report.', notes: 'Keep note' });
   });
 
   it('hides Add Explanation without the add right', () => {

@@ -118,6 +118,8 @@ export interface WarehouseIncidentReport {
   done_by: string;
   attachments?: string[];
   explanations?: IncidentReportExplanation[];
+  /** Pending and filed less than 24 hours ago: staff can still correct the first explanation. */
+  message_editable?: boolean;
   related_transactions?: Array<{
     transaction_type: string;
     transaction_id: string;
@@ -317,6 +319,7 @@ export const fetchWarehouseIncidentReport = async (
     done_by: String(data?.done_by || ''),
     attachments: Array.isArray(data?.attachments) ? data.attachments.map(String) : [],
     explanations: mapIncidentExplanations(data?.explanations),
+    message_editable: data?.message_editable === true,
     related_transactions: Array.isArray(data?.related_transactions) ? data.related_transactions : [],
     approval_status: (data?.approval_status || 'pending') as WarehouseIncidentReport['approval_status'],
     approved_by: data?.approved_by ? String(data.approved_by) : undefined,

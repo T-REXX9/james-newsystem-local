@@ -29,6 +29,8 @@ export const mapIncidentExplanations = (value: unknown): IncidentReportExplanati
     attachments: Array.isArray(entry?.attachments) ? entry.attachments.map(String).filter(Boolean) : [],
     created_by_name: String(entry?.created_by_name ?? ''),
     created_at: String(entry?.created_at ?? ''),
+    created_by_user_id: entry?.created_by_user_id == null ? null : Number(entry.created_by_user_id),
+    within_edit_window: entry?.within_edit_window === true,
   }));
 };
 

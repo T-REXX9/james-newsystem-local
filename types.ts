@@ -1049,6 +1049,10 @@ export interface IncidentReportExplanation {
   attachments: string[];
   created_by_name: string;
   created_at: string;
+  /** Staff author (tblaccount id); null on entries without one. */
+  created_by_user_id?: number | null;
+  /** Still inside the 24-hour staff edit window. The Master User can edit any time. */
+  within_edit_window?: boolean;
 }
 
 export interface IncidentReport {
@@ -1075,7 +1079,7 @@ export interface IncidentReport {
   approval_date?: string;
   decision_note?: string;
   notes?: string;
-  /** True while the report is pending and was filed today (same-day message correction). */
+  /** True while the report is pending and filed less than 24 hours ago (staff correction window). */
   message_editable?: boolean;
   product_id?: string;
   item_code?: string;

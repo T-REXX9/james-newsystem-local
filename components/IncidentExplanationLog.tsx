@@ -1,6 +1,10 @@
 import React, { useState } from 'react';
-import { Loader2, Plus } from 'lucide-react';
-import { addDailyCallIncidentReportExplanation } from '../services/dailyCallCustomerDetailService';
+import { Loader2, Pencil, Plus } from 'lucide-react';
+import {
+  addDailyCallIncidentReportExplanation,
+  updateDailyCallIncidentReportExplanation,
+  updateDailyCallIncidentReportMessage,
+} from '../services/dailyCallCustomerDetailService';
 import { shouldSuppressAuthError } from '../services/localApiAuth';
 import type { IncidentReportExplanation } from '../types';
 import { formatIncidentDateTime, mapIncidentExplanations } from '../utils/incidentReportSubject';
@@ -19,15 +23,32 @@ interface IncidentExplanationLogProps {
   reportDate?: string;
   reportTime?: string;
   reportedBy?: string;
+  /** Report notes, edited together with the first explanation. */
+  notes?: string;
   explanations?: IncidentReportExplanation[];
   /** Daily Call Monitoring "add" right; entries can be added in any status. */
   canAdd: boolean;
-  /** Same-day edit control for the original explanation (customer panel only). */
-  firstEntryAction?: React.ReactNode;
-  /** Replaces the original explanation while it is being edited. */
-  firstEntryEditor?: React.ReactNode;
+  /** Master User (user_type 1): can change every entry at any time. */
+  isMaster: boolean;
+  /** Staff 24-hour window for the first explanation (API message_editable). */
+  firstEntryEditable: boolean;
+  /** Signed-in account id, to let staff change only their own added explanations. */
+  currentUserId?: string;
   onExplanationsChange: (explanations: IncidentReportExplanation[]) => void;
+  onFirstEntrySaved: (patch: { description: string; notes?: string }) => void;
 }
+
+const editButtonClass = 'inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-bold text-blue-700 hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500 dark:text-blue-300 dark:hover:bg-blue-900/30';
+const textareaClass = 'w-full resize-y rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-white';
+
+const EditActions: React.FC<{ saving: boolean; onCancel: () => void; onSave: () => void }> = ({ saving, onCancel, onSave }) => (
+  <div className="flex flex-wrap justify-end gap-2">
+    <button type="button" disabled={saving} onClick={onCancel} className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">Cancel</button>
+    <button type="button" disabled={saving} onClick={onSave} className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50">
+      {saving && <Loader2 className="h-4 w-4 animate-spin" />} Save
+    </button>
+  </div>
+);
 
 const EntryMeta: React.FC<{ when: string; by?: string; tag?: string; action?: React.ReactNode }> = ({ when, by, tag, action }) => (
   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -52,12 +73,60 @@ const IncidentExplanationLog: React.FC<IncidentExplanationLogProps> = ({
   reportDate,
   reportTime,
   reportedBy,
+  notes = '',
   explanations = [],
   canAdd,
-  firstEntryAction,
-  firstEntryEditor,
+  isMaster,
+  firstEntryEditable,
+  currentUserId,
   onExplanationsChange,
+  onFirstEntrySaved,
 }) => {
+  const [editing, setEditing] = useState<'first' | number | null>(null);
+  const [editDraft, setEditDraft] = useState({ text: '', notes: '' });
+  const [editSaving, setEditSaving] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+
+  const canEditFirst = canAdd && (isMaster || firstEntryEditable);
+  const canEditEntry = (entry: IncidentReportExplanation) => canAdd && (
+    isMaster || (
+      entry.within_edit_window === true
+      && (entry.created_by_user_id == null || String(entry.created_by_user_id) === String(currentUserId ?? ''))
+    )
+  );
+  const editHint = isMaster ? 'Master User can edit any time' : 'Editable for 24 hours after saving';
+
+  const startEdit = (target: 'first' | number, text: string) => {
+    setEditing(target);
+    setEditDraft({ text, notes });
+    setEditError(null);
+  };
+
+  const saveEdit = async () => {
+    const text = editDraft.text.trim();
+    if (!text) {
+      setEditError('The explanation is required.');
+      return;
+    }
+    setEditSaving(true);
+    setEditError(null);
+    try {
+      if (editing === 'first') {
+        const updated = await updateDailyCallIncidentReportMessage(reportId, { description: text, notes: editDraft.notes.trim() });
+        onFirstEntrySaved({ description: updated?.description ?? text, notes: updated?.notes ?? (editDraft.notes.trim() || undefined) });
+      } else if (typeof editing === 'number') {
+        const updated = await updateDailyCallIncidentReportExplanation(reportId, editing, text);
+        onExplanationsChange(mapIncidentExplanations(updated?.explanations));
+      }
+      setEditing(null);
+    } catch (err) {
+      if (shouldSuppressAuthError(err)) return;
+      setEditError(err instanceof Error ? err.message : 'The explanation could not be saved.');
+    } finally {
+      setEditSaving(false);
+    }
+  };
+
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState(false);
@@ -127,16 +196,73 @@ const IncidentExplanationLog: React.FC<IncidentExplanationLogProps> = ({
             when={formatIncidentDateTime(reportDate, reportTime)}
             by={reportedBy}
             tag={explanations.length > 0 ? 'First report' : undefined}
-            action={firstEntryAction}
+            action={canEditFirst && editing !== 'first' ? (
+              <button type="button" onClick={() => startEdit('first', description)} title={editHint} className={editButtonClass}>
+                <Pencil className="h-3 w-3" /> Edit
+              </button>
+            ) : undefined}
           />
-          {firstEntryEditor ?? (
+          {editing === 'first' ? (
+            <div className="mt-1 space-y-2">
+              <textarea
+                aria-label={`Description for incident ${reportLabel}`}
+                value={editDraft.text}
+                maxLength={MAX_EXPLANATION_LENGTH}
+                disabled={editSaving}
+                onChange={(event) => setEditDraft((previous) => ({ ...previous, text: event.target.value }))}
+                rows={3}
+                className={textareaClass}
+              />
+              <textarea
+                aria-label={`Notes for incident ${reportLabel}`}
+                value={editDraft.notes}
+                disabled={editSaving}
+                onChange={(event) => setEditDraft((previous) => ({ ...previous, notes: event.target.value }))}
+                rows={2}
+                placeholder="Notes (optional)"
+                className={textareaClass}
+              />
+              {editError && <p role="alert" className="text-sm text-rose-600">{editError}</p>}
+              <EditActions saving={editSaving} onCancel={() => setEditing(null)} onSave={() => void saveEdit()} />
+            </div>
+          ) : (
             <p className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-700 dark:text-slate-300">{description || '-'}</p>
           )}
         </li>
         {explanations.map((entry) => (
           <li key={entry.id} className="border-l-2 border-blue-300 pl-3 dark:border-blue-700">
-            <EntryMeta when={formatIncidentDateTime(entry.created_at)} by={entry.created_by_name || undefined} />
-            <p className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-700 dark:text-slate-300">{entry.explanation}</p>
+            <EntryMeta
+              when={formatIncidentDateTime(entry.created_at)}
+              by={entry.created_by_name || undefined}
+              action={canEditEntry(entry) && editing !== entry.id ? (
+                <button
+                  type="button"
+                  onClick={() => startEdit(entry.id, entry.explanation)}
+                  title={editHint}
+                  aria-label={`Edit explanation of ${formatIncidentDateTime(entry.created_at)}`}
+                  className={editButtonClass}
+                >
+                  <Pencil className="h-3 w-3" /> Edit
+                </button>
+              ) : undefined}
+            />
+            {editing === entry.id ? (
+              <div className="mt-1 space-y-2">
+                <textarea
+                  aria-label={`Explanation of ${formatIncidentDateTime(entry.created_at)}`}
+                  value={editDraft.text}
+                  maxLength={MAX_EXPLANATION_LENGTH}
+                  disabled={editSaving}
+                  onChange={(event) => setEditDraft((previous) => ({ ...previous, text: event.target.value }))}
+                  rows={3}
+                  className={textareaClass}
+                />
+                {editError && <p role="alert" className="text-sm text-rose-600">{editError}</p>}
+                <EditActions saving={editSaving} onCancel={() => setEditing(null)} onSave={() => void saveEdit()} />
+              </div>
+            ) : (
+              <p className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-700 dark:text-slate-300">{entry.explanation}</p>
+            )}
             {entry.attachments.length > 0 && (
               <div className="mt-2">
                 <IncidentAttachmentList attachments={entry.attachments} />

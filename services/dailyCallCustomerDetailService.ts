@@ -131,7 +131,7 @@ export const setDailyCallIncidentReportOrder = async (
 
 const sendIncidentReportWrite = async (
   reportId: string,
-  path: 'explanations' | 'subject',
+  path: string,
   method: 'POST' | 'PATCH',
   body: Record<string, unknown>,
   fallbackError: string
@@ -172,6 +172,20 @@ export const addDailyCallIncidentReportExplanation = (
     'The explanation could not be saved.'
   );
 
+/** Change an added explanation: staff their own within 24 hours, the Master User any. */
+export const updateDailyCallIncidentReportExplanation = (
+  reportId: string,
+  explanationId: number,
+  explanation: string
+): Promise<IncidentReport> =>
+  sendIncidentReportWrite(
+    reportId,
+    `explanations/${encodeURIComponent(String(explanationId))}`,
+    'PATCH',
+    { explanation },
+    'The explanation could not be saved.'
+  );
+
 /** Set the subject. Allowed while pending, or on older reviewed reports that have none yet. */
 export const setDailyCallIncidentReportSubject = (
   reportId: string,
@@ -204,7 +218,7 @@ export const createDailyCallIncidentReport = async (input: CreateIncidentReportI
   return payload.data as IncidentReport;
 };
 
-/** Same-day correction of an incident report's message. The API rejects it after the filing day or once reviewed. */
+/** Correct an incident report's first explanation. Staff: pending and within 24 hours of filing; Master User: any time. */
 export const updateDailyCallIncidentReportMessage = async (
   reportId: string,
   input: { description: string; notes?: string }

@@ -19,7 +19,7 @@ import {
   WarehouseIncidentReport,
 } from '../services/incidentItemsReportService';
 import { UserProfile } from '../types';
-import { DAILY_CALL_PAGE_LABEL } from '../constants';
+import { DAILY_CALL_PAGE_LABEL, isMasterUserType } from '../constants';
 import { canPerformAction } from '../utils/actionPermissions';
 import { formatDate } from '../utils/formatUtils';
 import CustomerStarIndicator from './CustomerStarIndicator';
@@ -59,6 +59,8 @@ const WarehouseIncidentReportDetail: React.FC<WarehouseIncidentReportDetailProps
   const canReview = canPerformAction('can_approve', permissionPage);
   // Same right as filing an incident report from the customer panel (API: Daily Call Monitoring add).
   const canSetOrder = canPerformAction('can_add', DAILY_CALL_PAGE_LABEL);
+  // Same check as the API (user_type 1): the Master User can edit every entry any time.
+  const isMaster = isMasterUserType(currentUser);
 
   const formatReportDateTime = (dateValue?: string, timeValue?: string) => {
     const date = String(dateValue || '').split('T')[0];
@@ -222,6 +224,11 @@ const WarehouseIncidentReportDetail: React.FC<WarehouseIncidentReportDetailProps
               explanations={report.explanations}
               canAdd={canSetOrder && isIncidentReport}
               onExplanationsChange={(explanations) => setReport((previous) => (previous ? { ...previous, explanations } : previous))}
+              notes={report.notes}
+              isMaster={isMaster}
+              firstEntryEditable={report.message_editable === true}
+              currentUserId={currentUser?.id}
+              onFirstEntrySaved={(patch) => setReport((previous) => (previous ? { ...previous, ...patch } : previous))}
             />
           </div>
 

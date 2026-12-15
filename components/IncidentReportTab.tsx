@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle, Clock, Plus, FileText, Receipt, ShoppingCart, HelpCircle, Package, XCircle, Loader2, Pencil, Printer, ListChecks } from 'lucide-react';
-import { fetchDailyCallIncidentReports, updateDailyCallIncidentReportMessage } from '../services/dailyCallCustomerDetailService';
+import { AlertTriangle, CheckCircle, Clock, Plus, FileText, Receipt, ShoppingCart, HelpCircle, Package, XCircle, Printer, ListChecks } from 'lucide-react';
+import { fetchDailyCallIncidentReports } from '../services/dailyCallCustomerDetailService';
 import CreateIncidentReportModal from './CreateIncidentReportModal';
 import IncidentAttachmentList from './IncidentAttachmentList';
 import IncidentReportDecisionPanel from './IncidentReportDecisionPanel';
@@ -10,7 +10,7 @@ import SetIncidentOrderModal from './SetIncidentOrderModal';
 import IncidentExplanationLog from './IncidentExplanationLog';
 import IncidentReportSubjectField from './IncidentReportSubjectField';
 import { IncidentReport, UserProfile } from '../types';
-import { isMasterUserAccount } from '../constants';
+import { isMasterUserAccount, isMasterUserType } from '../constants';
 import { canPerformAction } from '../utils/actionPermissions';
 
 import { shouldSuppressAuthError } from '../services/localApiAuth';
@@ -33,12 +33,10 @@ const IncidentReportTab: React.FC<IncidentReportTabProps> = ({ contactId, curren
   const [printReport, setPrintReport] = useState<IncidentReport | null>(null);
   const [orderReport, setOrderReport] = useState<IncidentReport | null>(null);
 
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [messageDraft, setMessageDraft] = useState({ description: '', notes: '' });
-  const [savingMessage, setSavingMessage] = useState(false);
-  const [messageError, setMessageError] = useState<string | null>(null);
 
   const canReview = isMasterUserAccount(currentUser);
+  // Same check as the API (user_type 1): the Master User can edit every entry any time.
+  const isMaster = isMasterUserType(currentUser);
   const canEditMessage = canPerformAction('can_add');
 
   const focusReady = !loading && reports.length > 0;
@@ -82,32 +80,6 @@ const IncidentReportTab: React.FC<IncidentReportTabProps> = ({ contactId, curren
   useEffect(() => {
     loadReports();
   }, [contactId]);
-
-  const startEditMessage = (report: IncidentReport) => {
-    setEditingId(report.id);
-    setMessageDraft({ description: report.description || '', notes: report.notes || '' });
-    setMessageError(null);
-  };
-
-  const saveMessage = async (report: IncidentReport) => {
-    const description = messageDraft.description.trim();
-    if (!description) {
-      setMessageError('The explanation is required.');
-      return;
-    }
-    setSavingMessage(true);
-    setMessageError(null);
-    try {
-      const updated = await updateDailyCallIncidentReportMessage(report.id, { description, notes: messageDraft.notes.trim() });
-      setReports((previous) => previous.map((item) => (item.id === report.id ? { ...item, ...updated } : item)));
-      setEditingId(null);
-    } catch (error) {
-      if (shouldSuppressAuthError(error)) return;
-      setMessageError(error instanceof Error ? error.message : 'The message could not be saved.');
-    } finally {
-      setSavingMessage(false);
-    }
-  };
 
   const patchReport = (reportId: string, patch: Partial<IncidentReport>) => {
     setReports((previous) => previous.map((item) => (item.id === reportId ? { ...item, ...patch } : item)));
@@ -200,8 +172,6 @@ const IncidentReportTab: React.FC<IncidentReportTabProps> = ({ contactId, curren
       </div>
       {reports.map(report => {
         const orderRefNumbers = report.record_source !== 'customer_log' ? getOrderRefNumbers(report) : [];
-        const isEditingMessage = editingId === report.id;
-        const showEditMessage = canEditMessage && report.record_source !== 'customer_log' && report.message_editable === true;
         const isIncidentReport = report.record_source !== 'customer_log';
         const hasOrder = incidentReportHasOrder(report);
         const parts = incidentReportParts(report);
@@ -286,37 +256,11 @@ const IncidentReportTab: React.FC<IncidentReportTabProps> = ({ contactId, curren
               explanations={report.explanations}
               canAdd={canEditMessage && isIncidentReport}
               onExplanationsChange={(explanations) => patchReport(report.id, { explanations })}
-              firstEntryAction={showEditMessage && !isEditingMessage ? (
-                <button type="button" onClick={() => startEditMessage(report)} title="Editable today only" className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-bold text-blue-700 hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500 dark:text-blue-300 dark:hover:bg-blue-900/30">
-                  <Pencil className="h-3 w-3" /> Edit
-                </button>
-              ) : undefined}
-              firstEntryEditor={isEditingMessage ? (
-                <div className="mt-1 space-y-2">
-                  <textarea
-                    aria-label={`Description for incident ${report.ir_number || report.id}`}
-                    value={messageDraft.description}
-                    onChange={(event) => setMessageDraft((previous) => ({ ...previous, description: event.target.value }))}
-                    rows={3}
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
-                  />
-                  <textarea
-                    aria-label={`Notes for incident ${report.ir_number || report.id}`}
-                    value={messageDraft.notes}
-                    onChange={(event) => setMessageDraft((previous) => ({ ...previous, notes: event.target.value }))}
-                    rows={2}
-                    placeholder="Notes (optional)"
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
-                  />
-                  {messageError && <p role="alert" className="text-sm text-rose-600">{messageError}</p>}
-                  <div className="flex flex-wrap justify-end gap-2">
-                    <button type="button" disabled={savingMessage} onClick={() => setEditingId(null)} className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">Cancel</button>
-                    <button type="button" disabled={savingMessage} onClick={() => void saveMessage(report)} className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50">
-                      {savingMessage && <Loader2 className="h-4 w-4 animate-spin" />} Save
-                    </button>
-                  </div>
-                </div>
-              ) : undefined}
+              notes={report.notes}
+              isMaster={isMaster}
+              firstEntryEditable={report.message_editable === true}
+              currentUserId={currentUser?.id}
+              onFirstEntrySaved={(patch) => patchReport(report.id, patch)}
             />
           </div>
 
@@ -336,7 +280,7 @@ const IncidentReportTab: React.FC<IncidentReportTabProps> = ({ contactId, curren
             </div>
           </div>
 
-          {report.notes && !isEditingMessage && (
+          {report.notes && (
             <div className="mb-3 p-2 bg-slate-50 dark:bg-slate-900 rounded text-sm text-slate-600 dark:text-slate-300">
               <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">Notes:</p>
               {report.notes}
