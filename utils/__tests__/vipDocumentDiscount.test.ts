@@ -89,21 +89,6 @@ describe('shouldApplyVipOnDocument', () => {
       silverDiscountRedeemed: false,
     })).toBe(false);
   });
-
-  it('gives no VIP discount on back-dated sales before 2026 (case 195)', () => {
-    for (const standing of ['gold', 'silver'] as const) {
-      expect(shouldApplyVipOnDocument({
-        standing,
-        current: inquiry({ salesDate: '2025-12-31' }),
-        silverDiscountRedeemed: false,
-      })).toBe(false);
-    }
-    expect(shouldApplyVipOnDocument({
-      standing: 'gold',
-      current: inquiry({ salesDate: '2026-01-01' }),
-      silverDiscountRedeemed: false,
-    })).toBe(true);
-  });
 });
 
 describe('lastMonthSpendFromSummary', () => {

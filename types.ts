@@ -1406,6 +1406,8 @@ export interface SalesInquiry {
   grand_total: number;
   vip_applied?: boolean;
   vip_tier?: 'regular' | 'silver' | 'gold';
+  /** Case 195: VIP discount switched off on the Sales Inquiry. */
+  vip_disabled?: boolean;
   vip_percentage?: number;
   vip_discount_amount?: number;
   total_to_pay?: number;
@@ -1467,6 +1469,8 @@ export interface SalesInquiryDTO {
   status?: SalesInquiryStatus;
   vip_applied?: boolean;
   vip_tier?: 'regular' | 'silver' | 'gold';
+  /** Case 195: VIP discount switched off on the Sales Inquiry. */
+  vip_disabled?: boolean;
   vip_percentage?: number;
   vip_discount_amount?: number;
   total_to_pay?: number;
@@ -1513,6 +1517,8 @@ export interface SalesOrder {
   grand_total: number;
   vip_applied?: boolean;
   vip_tier?: 'regular' | 'silver' | 'gold';
+  /** Case 195: VIP discount switched off on the Sales Inquiry. */
+  vip_disabled?: boolean;
   vip_percentage?: number;
   vip_discount_amount?: number;
   total_to_pay?: number;
@@ -1601,6 +1607,8 @@ export interface OrderSlip {
   grand_total: number;
   vip_applied?: boolean;
   vip_tier?: 'regular' | 'silver' | 'gold';
+  /** Case 195: VIP discount switched off on the Sales Inquiry. */
+  vip_disabled?: boolean;
   vip_percentage?: number;
   vip_discount_amount?: number;
   total_to_pay?: number;
@@ -1686,6 +1694,8 @@ export interface Invoice {
   grand_total: number;
   vip_applied?: boolean;
   vip_tier?: 'regular' | 'silver' | 'gold';
+  /** Case 195: VIP discount switched off on the Sales Inquiry. */
+  vip_disabled?: boolean;
   vip_percentage?: number;
   vip_discount_amount?: number;
   total_to_pay?: number;

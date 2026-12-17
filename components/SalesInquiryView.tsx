@@ -218,6 +218,12 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
     percentage: number;
   } | null>(null);
   const rememberVipResult = (inquiry: SalesInquiry) => {
+    setVipDisabled(Boolean(inquiry.vip_disabled));
+    if (inquiry.vip_disabled) {
+      // Keep the eligible discount known so staff can switch it back on.
+      setVipRecheckResult(null);
+      return;
+    }
     setVipRecheckResult({
       inquiryId: inquiry.id,
       customerId: inquiry.contact_id,
@@ -407,6 +413,8 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
   const [submitError, setSubmitError] = useState('');
   const [inquiryNo, setInquiryNo] = useState('');
   const [salesDate, setSalesDate] = useState(getLocalDateInputValue());
+  // Case 195: VIP discount on/off for this inquiry; saving syncs the linked Sales Order.
+  const [vipDisabled, setVipDisabled] = useState(false);
   const [salesTime, setSalesTime] = useState(getLocalTimeInputValue());
   const [salesPerson, setSalesPerson] = useState('');
   const [deliveryAddress, setDeliveryAddress] = useState('');
@@ -823,6 +831,7 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
     setInquiryNo(newInquiryNo);
     setSelectedCustomer(null);
     setSalesDate(getLocalDateInputValue());
+    setVipDisabled(false);
     setSalesTime(getLocalTimeInputValue());
     setSalesPerson('');
     setDeliveryAddress('');
@@ -867,6 +876,7 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
 
     setSelectedCustomer(customer);
     setSalesDate(normalizedSalesDate || getLocalDateInputValue());
+    setVipDisabled(Boolean(inquiry.vip_disabled));
     setSalesTime(normalizedSalesTime || getLocalTimeInputValue());
     setSalesPerson(inquiry.sales_person || '');
     setDeliveryAddress(inquiry.delivery_address || customer?.deliveryAddress || customer?.address || '');
@@ -1190,7 +1200,7 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
 
   // Calculate grand total
   const grandTotal = items.reduce((sum, item) => sum + (item.amount || 0), 0);
-  const vipDiscount = useMemo(() => {
+  const vipEligibleDiscount = useMemo(() => {
     const current: VipDealDocument = {
       id: selectedInquiry?.id || 'new-inquiry',
       kind: 'sales_inquiry',
@@ -1241,6 +1251,17 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
     vipConfig,
     vipRecheckResult,
   ]);
+  const vipDiscount = useMemo(() => (
+    vipDisabled
+      ? computeVipDocumentDiscount({
+        grandTotal,
+        standing: vipEligibleDiscount.tier,
+        percentage: vipEligibleDiscount.percentage,
+        apply: false,
+      })
+      : vipEligibleDiscount
+  ), [grandTotal, vipDisabled, vipEligibleDiscount]);
+  const showVipToggle = Boolean(selectedCustomer?.id) && (vipDisabled || vipEligibleDiscount.applied);
   const activeInquiryNumber = !isCreatingNew && selectedInquiry?.inquiry_no ? selectedInquiry.inquiry_no : inquiryNo;
   const activeInquiryNumberDisplay = formatInquiryDisplayNo(activeInquiryNumber);
   const activeInquiryReferenceNo = activeInquiryNumber;
@@ -1380,6 +1401,7 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
         status: selectedInquiry && !isCreatingNew ? selectedInquiry.status : SalesInquiryStatus.DRAFT,
         ...(replacementSourceId ? { replacement_of_refno: replacementSourceId } : {}),
         ...toVipSavePayload(vipDiscount),
+        vip_disabled: vipDisabled,
         items: items.map(({ tempId, isManual, isNew, ...rest }) => ({
           ...rest,
           // Keep the persisted inquiry-line ID so the API can distinguish
@@ -2185,6 +2207,21 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
               </table>
             </div>
 
+            {showVipToggle && <div data-jpeg-export-ignore className="mt-3 flex flex-wrap items-center justify-end gap-2 text-[13px] text-[#29475f]">
+              <span id="vip-discount-toggle-label">VIP Discount</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={!vipDisabled}
+                aria-labelledby="vip-discount-toggle-label"
+                disabled={isReadOnly}
+                onClick={() => setVipDisabled((value) => !value)}
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5d82a2] disabled:cursor-not-allowed disabled:opacity-50 ${vipDisabled ? 'bg-[#c9c9c9]' : 'bg-[#4caf50]'}`}
+              >
+                <span className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform motion-reduce:transition-none ${vipDisabled ? 'translate-x-0.5' : 'translate-x-[22px]'}`} />
+              </button>
+              <span className="min-w-[28px] font-semibold">{vipDisabled ? 'OFF' : 'ON'}</span>
+            </div>}
             {(items.length > 0 || (!isCreatingNew && selectedInquiry)) && <div data-jpeg-export-ignore className="mt-3 flex flex-wrap items-center gap-[5px] border-t border-[#e3e3e3] pt-4">
               {(isCreatingNew ? canAdd : canDelete) && !isPendingCreateConfirmation && <button type="button" onClick={handleDeleteClick} className="rounded-[4px] bg-[#d64b47] px-[20px] py-[9px] text-[13px] text-white">{isCreatingNew ? 'Clear' : 'Cancel'}</button>}
               {printableInquiry && <button type="button" onClick={() => void handlePrint()} className="rounded-[4px] bg-[#4caf50] px-[20px] py-[9px] text-[13px] text-white">Print</button>}
