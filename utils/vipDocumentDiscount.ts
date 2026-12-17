@@ -11,7 +11,14 @@ export type VipDocumentDiscount = {
   discountAmount: number;
   totalToPay: number;
   lineLabel: string | null;
+  /** Case 195: referral discount, applied to the balance after VIP. */
+  referralAmount?: number;
+  referralPercentage?: number;
+  referralName?: string;
+  referralLineLabel?: string | null;
 };
+
+export type ReferralDiscountChoice = { name: string; percentage: number };
 
 export type VipDealKind = 'sales_inquiry' | 'sales_order' | 'order_slip' | 'invoice';
 
@@ -39,6 +46,10 @@ export const readPersistedVip = (row?: {
   vip_discount_amount?: unknown;
   total_to_pay?: unknown;
   vip_disabled?: unknown;
+  referral_id?: unknown;
+  referral_name?: unknown;
+  referral_percentage?: unknown;
+  referral_discount_amount?: unknown;
 } | null): {
   vip_applied: boolean;
   vip_tier: VipDiscountLevel;
@@ -46,6 +57,10 @@ export const readPersistedVip = (row?: {
   vip_discount_amount: number;
   total_to_pay?: number;
   vip_disabled: boolean;
+  referral_id: number | null;
+  referral_name: string;
+  referral_percentage: number;
+  referral_discount_amount: number;
 } => ({
   vip_applied: Number(row?.vip_applied) > 0,
   vip_tier: (String(row?.vip_tier || 'regular').toLowerCase() as VipDiscountLevel) || 'regular',
@@ -53,7 +68,32 @@ export const readPersistedVip = (row?: {
   vip_discount_amount: Number(row?.vip_discount_amount || 0),
   total_to_pay: row?.total_to_pay == null ? undefined : Number(row.total_to_pay),
   vip_disabled: Number(row?.vip_disabled) > 0 || row?.vip_disabled === true,
+  referral_id: Number(row?.referral_id) > 0 ? Number(row?.referral_id) : null,
+  referral_name: String(row?.referral_name || ''),
+  referral_percentage: Number(row?.referral_percentage || 0),
+  referral_discount_amount: Number(row?.referral_discount_amount || 0),
 });
+
+/** Case 195: apply the referral discount to the balance after VIP. */
+export const withReferralDiscount = (
+  discount: VipDocumentDiscount,
+  referral: ReferralDiscountChoice | null | undefined
+): VipDocumentDiscount => {
+  const percentage = Math.min(100, Math.max(0, Number(referral?.percentage) || 0));
+  if (!referral || percentage <= 0) {
+    return { ...discount, referralAmount: 0, referralPercentage: 0, referralName: '', referralLineLabel: null };
+  }
+  const name = referral.name.trim() || 'Referral Discount';
+  const referralAmount = roundMoney(discount.totalToPay * (percentage / 100));
+  return {
+    ...discount,
+    totalToPay: roundMoney(discount.totalToPay - referralAmount),
+    referralAmount,
+    referralPercentage: percentage,
+    referralName: name,
+    referralLineLabel: `${percentage}% ${name.toUpperCase()} = ${moneyLabel.format(referralAmount)}`,
+  };
+};
 
 export const toVipSavePayload = (discount: VipDocumentDiscount) => ({
   vip_applied: discount.applied,
@@ -69,13 +109,25 @@ export const persistedVipDiscount = (row: {
   vip_tier?: VipDiscountLevel;
   vip_percentage?: number;
   vip_discount_amount?: number;
+  referral_name?: string;
+  referral_percentage?: number;
+  referral_discount_amount?: number;
 }): VipDocumentDiscount =>
-  computeVipDocumentDiscount({
-    grandTotal: Number(row.grand_total || 0),
-    standing: row.vip_tier || 'regular',
-    percentage: Number(row.vip_percentage || 0),
-    apply: Boolean(row.vip_applied),
-  });
+  withReferralDiscount(
+    computeVipDocumentDiscount({
+      grandTotal: Number(row.grand_total || 0),
+      standing: row.vip_tier || 'regular',
+      percentage: Number(row.vip_percentage || 0),
+      apply: Boolean(row.vip_applied),
+    }),
+    Number(row.referral_discount_amount || 0) > 0
+      ? { name: String(row.referral_name || ''), percentage: Number(row.referral_percentage || 0) }
+      : null
+  );
+
+/** VIP plus referral discount: what is taken off the bill. */
+export const totalDocumentDiscount = (discount: VipDocumentDiscount): number =>
+  roundMoney(discount.discountAmount + (discount.referralAmount || 0));
 
 export const billedAmountAfterVip = (preDiscountTotal: number, discountAmount: number): number =>
   roundMoney(Math.max(0, (Number(preDiscountTotal) || 0) - (Number(discountAmount) || 0)));

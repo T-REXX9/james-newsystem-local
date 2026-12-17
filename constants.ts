@@ -227,6 +227,7 @@ export const MASTER_ONLY_ROUTES = [
   'maintenance-system-ai-templates',
   'communication-call-auto-replies',
   'maintenance-customer-duplicate-customers',
+  'maintenance-customer-referral-discount',
 ] as const;
 
 export const isMasterOnlyRoute = (route?: string | null): boolean =>
@@ -354,6 +355,7 @@ export const AVAILABLE_APP_MODULES = [
   { id: 'accounting-reports-old-new-customers', label: 'Old/New Customers' },
   { id: 'maintenance-customer-customer-data', label: 'Customer Data' },
   { id: 'maintenance-customer-duplicate-customers', label: 'Duplicate Customers' },
+  { id: 'maintenance-customer-referral-discount', label: 'Referral Discount' },
 
   { id: 'maintenance-customer-customer-group', label: 'Customer Group' },
   { id: 'maintenance-customer-payment-terms', label: 'Payment Terms' },

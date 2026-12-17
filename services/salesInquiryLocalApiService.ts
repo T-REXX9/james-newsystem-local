@@ -154,6 +154,7 @@ const buildInquiryPayload = (dto: SalesInquiryDTO) => {
   vip_discount_amount: dto.vip_discount_amount || 0,
   total_to_pay: dto.total_to_pay,
   ...(dto.vip_disabled === undefined ? {} : { vip_disabled: dto.vip_disabled }),
+  ...(dto.referral_id === undefined ? {} : { referral_id: dto.referral_id }),
   items: dto.items.map((item) => ({
     item_id: item.item_id || '',
     item_refno: item.item_id || '',

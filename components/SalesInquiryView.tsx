@@ -74,9 +74,18 @@ import {
   resolveDocumentVipDiscount,
   computeVipDocumentDiscount,
   toVipSavePayload,
+  withReferralDiscount,
   type VipDealDocument,
 } from '../utils/vipDocumentDiscount';
 import VipDocumentTotals from './VipDocumentTotals';
+import SalesInquiryReferralPanel from './SalesInquiryReferralPanel';
+import {
+  addCustomerReferral,
+  deleteCustomerReferral,
+  listCustomerReferrals,
+  type CustomerReferral,
+  type ReferralDiscountSettings,
+} from '../services/referralDiscountService';
 import VipStandingBadge from './VipStandingBadge';
 import { fetchCouriers, CourierRecord } from '../services/courierLocalApiService';
 import { fetchRemarkTemplates, RemarkTemplateRecord } from '../services/remarkTemplateLocalApiService';
@@ -219,6 +228,7 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
   } | null>(null);
   const rememberVipResult = (inquiry: SalesInquiry) => {
     setVipDisabled(Boolean(inquiry.vip_disabled));
+    setSelectedReferralId(inquiry.referral_id ?? null);
     if (inquiry.vip_disabled) {
       // Keep the eligible discount known so staff can switch it back on.
       setVipRecheckResult(null);
@@ -415,6 +425,14 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
   const [salesDate, setSalesDate] = useState(getLocalDateInputValue());
   // Case 195: VIP discount on/off for this inquiry; saving syncs the linked Sales Order.
   const [vipDisabled, setVipDisabled] = useState(false);
+  // Case 195: referral discount chosen on this inquiry (one-time, after VIP).
+  const [selectedReferralId, setSelectedReferralId] = useState<number | null>(null);
+  const [referralData, setReferralData] = useState<{
+    customerId: string;
+    settings: ReferralDiscountSettings;
+    referrals: CustomerReferral[];
+  } | null>(null);
+  const referralRequestRef = useRef(0);
   const [salesTime, setSalesTime] = useState(getLocalTimeInputValue());
   const [salesPerson, setSalesPerson] = useState('');
   const [deliveryAddress, setDeliveryAddress] = useState('');
@@ -832,6 +850,7 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
     setSelectedCustomer(null);
     setSalesDate(getLocalDateInputValue());
     setVipDisabled(false);
+    setSelectedReferralId(null);
     setSalesTime(getLocalTimeInputValue());
     setSalesPerson('');
     setDeliveryAddress('');
@@ -877,6 +896,7 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
     setSelectedCustomer(customer);
     setSalesDate(normalizedSalesDate || getLocalDateInputValue());
     setVipDisabled(Boolean(inquiry.vip_disabled));
+    setSelectedReferralId(inquiry.referral_id ?? null);
     setSalesTime(normalizedSalesTime || getLocalTimeInputValue());
     setSalesPerson(inquiry.sales_person || '');
     setDeliveryAddress(inquiry.delivery_address || customer?.deliveryAddress || customer?.address || '');
@@ -1023,6 +1043,7 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
   // When customer is selected, populate metrics and delivery address
   const handleCustomerSelect = useCallback(async (selected: string | Contact) => {
     customerSelectionDirtyRef.current = true;
+    setSelectedReferralId(null);
     const customerId = typeof selected === 'string' ? selected : selected.id;
     const fallbackCustomer = typeof selected === 'string'
       ? (customers.find((customer) => customer.id === customerId) || null)
@@ -1251,7 +1272,7 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
     vipConfig,
     vipRecheckResult,
   ]);
-  const vipDiscount = useMemo(() => (
+  const vipOnlyDiscount = useMemo(() => (
     vipDisabled
       ? computeVipDocumentDiscount({
         grandTotal,
@@ -1261,6 +1282,65 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
       })
       : vipEligibleDiscount
   ), [grandTotal, vipDisabled, vipEligibleDiscount]);
+  const referralCustomerId = selectedCustomer?.id || '';
+  const referralInquiryRefno = !isCreatingNew ? selectedInquiry?.id || '' : '';
+  const referralDataReady = Boolean(referralCustomerId) && referralData?.customerId === referralCustomerId;
+  const loadReferrals = useCallback(async () => {
+    const requestId = ++referralRequestRef.current;
+    if (!referralCustomerId) {
+      setReferralData(null);
+      return;
+    }
+    try {
+      const data = await listCustomerReferrals(referralCustomerId, referralInquiryRefno || undefined);
+      if (requestId !== referralRequestRef.current) return;
+      setReferralData({ customerId: referralCustomerId, ...data });
+    } catch (error) {
+      if (requestId !== referralRequestRef.current) return;
+      console.error('Failed loading referrals:', error);
+      setReferralData(null);
+    }
+  }, [referralCustomerId, referralInquiryRefno]);
+  useEffect(() => {
+    void loadReferrals();
+  }, [loadReferrals]);
+  const selectedReferralChoice = useMemo(() => {
+    if (selectedReferralId === null) return null;
+    // A saved referral keeps the name/percent it was applied with.
+    if (selectedInquiry?.referral_id === selectedReferralId && Number(selectedInquiry?.referral_percentage) > 0) {
+      return { name: String(selectedInquiry.referral_name || ''), percentage: Number(selectedInquiry.referral_percentage) };
+    }
+    if (!referralDataReady || !referralData) return null;
+    return { name: referralData.settings.name, percentage: referralData.settings.percentage };
+  }, [referralData, referralDataReady, selectedInquiry?.referral_id, selectedInquiry?.referral_name, selectedInquiry?.referral_percentage, selectedReferralId]);
+  const vipDiscount = useMemo(
+    () => withReferralDiscount(vipOnlyDiscount, selectedReferralChoice),
+    [selectedReferralChoice, vipOnlyDiscount]
+  );
+  const referralCustomerOptions = useMemo(
+    () => allCustomers
+      .filter((customer) => customer.id && customer.id !== referralCustomerId && customer.company)
+      .map((customer) => ({ value: customer.id, label: customer.company })),
+    [allCustomers, referralCustomerId]
+  );
+  const handleAddReferral = useCallback(async (referredCustomerId: string) => {
+    if (!referralCustomerId) return;
+    try {
+      await addCustomerReferral(referralCustomerId, referredCustomerId);
+      addToast({ type: 'success', title: 'Referral noted', description: 'The referral discount becomes available after their first Order Slip or Invoice.' });
+      await loadReferrals();
+    } catch (error) {
+      addToast({ type: 'error', title: 'Unable to note referral', description: error instanceof Error ? error.message : 'Please try again.' });
+    }
+  }, [addToast, loadReferrals, referralCustomerId]);
+  const handleRemoveReferral = useCallback(async (referralId: number) => {
+    try {
+      await deleteCustomerReferral(referralId);
+      await loadReferrals();
+    } catch (error) {
+      addToast({ type: 'error', title: 'Unable to remove referral', description: error instanceof Error ? error.message : 'Please try again.' });
+    }
+  }, [addToast, loadReferrals]);
   const showVipToggle = Boolean(selectedCustomer?.id) && (vipDisabled || vipEligibleDiscount.applied);
   const activeInquiryNumber = !isCreatingNew && selectedInquiry?.inquiry_no ? selectedInquiry.inquiry_no : inquiryNo;
   const activeInquiryNumberDisplay = formatInquiryDisplayNo(activeInquiryNumber);
@@ -1311,6 +1391,9 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
       vip_percentage: vipDiscount.percentage,
       vip_discount_amount: vipDiscount.discountAmount,
       total_to_pay: vipDiscount.totalToPay,
+      referral_name: vipDiscount.referralName,
+      referral_percentage: vipDiscount.referralPercentage,
+      referral_discount_amount: vipDiscount.referralAmount,
       items: printableItems,
     };
   }, [
@@ -1402,6 +1485,7 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
         ...(replacementSourceId ? { replacement_of_refno: replacementSourceId } : {}),
         ...toVipSavePayload(vipDiscount),
         vip_disabled: vipDisabled,
+        ...(referralDataReady ? { referral_id: selectedReferralId } : {}),
         items: items.map(({ tempId, isManual, isNew, ...rest }) => ({
           ...rest,
           // Keep the persisted inquiry-line ID so the API can distinguish
@@ -2222,6 +2306,17 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
               </button>
               <span className="min-w-[28px] font-semibold">{vipDisabled ? 'OFF' : 'ON'}</span>
             </div>}
+            {referralDataReady && referralData && <SalesInquiryReferralPanel
+              settings={referralData.settings}
+              referrals={referralData.referrals}
+              customerOptions={referralCustomerOptions}
+              selectedReferralId={selectedReferralId}
+              onSelectReferral={setSelectedReferralId}
+              onAddReferral={handleAddReferral}
+              onRemoveReferral={handleRemoveReferral}
+              toggleDisabled={isReadOnly}
+              canNote={canWriteInquiry}
+            />}
             {(items.length > 0 || (!isCreatingNew && selectedInquiry)) && <div data-jpeg-export-ignore className="mt-3 flex flex-wrap items-center gap-[5px] border-t border-[#e3e3e3] pt-4">
               {(isCreatingNew ? canAdd : canDelete) && !isPendingCreateConfirmation && <button type="button" onClick={handleDeleteClick} className="rounded-[4px] bg-[#d64b47] px-[20px] py-[9px] text-[13px] text-white">{isCreatingNew ? 'Clear' : 'Cancel'}</button>}
               {printableInquiry && <button type="button" onClick={() => void handlePrint()} className="rounded-[4px] bg-[#4caf50] px-[20px] py-[9px] text-[13px] text-white">Print</button>}

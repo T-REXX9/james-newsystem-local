@@ -346,6 +346,9 @@ const SalesOrderPrintPreview: React.FC<SalesOrderPrintPreviewProps> = ({
                   vip_tier: order.vip_tier,
                   vip_percentage: order.vip_percentage,
                   vip_discount_amount: order.vip_discount_amount,
+                  referral_name: order.referral_name,
+                  referral_percentage: order.referral_percentage,
+                  referral_discount_amount: order.referral_discount_amount,
                 })}
                 formatMoney={formatMoney}
                 grandTotalColSpan={9}

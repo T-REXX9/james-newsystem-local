@@ -798,6 +798,9 @@ const OrderSlipView: React.FC<OrderSlipViewProps> = ({ initialSlipId, initialSli
     vip_tier: selectedSlip?.vip_tier,
     vip_percentage: selectedSlip?.vip_percentage,
     vip_discount_amount: selectedSlip?.vip_discount_amount,
+    referral_name: selectedSlip?.referral_name,
+    referral_percentage: selectedSlip?.referral_percentage,
+    referral_discount_amount: selectedSlip?.referral_discount_amount,
   });
   const handleExportJpeg = () => {
     if (!selectedSlip) {

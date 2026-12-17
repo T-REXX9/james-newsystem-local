@@ -1,6 +1,7 @@
 import {
   billedAmountAfterVip,
   persistedVipDiscount,
+  totalDocumentDiscount,
   type VipDocumentDiscount,
 } from './vipDocumentDiscount';
 
@@ -25,6 +26,9 @@ export const buildInvoiceVipSummary = (input: {
   vip_tier?: 'regular' | 'silver' | 'gold';
   vip_percentage?: number;
   vip_discount_amount?: number;
+  referral_name?: string;
+  referral_percentage?: number;
+  referral_discount_amount?: number;
 }): InvoiceVipSummary => {
   const lineGrandTotal = roundMoney(input.lineGrandTotal);
   const vatType = String(input.vatType || '').trim().toLowerCase();
@@ -34,12 +38,16 @@ export const buildInvoiceVipSummary = (input: {
     vip_tier: input.vip_tier,
     vip_percentage: input.vip_percentage,
     vip_discount_amount: input.vip_discount_amount,
+    referral_name: input.referral_name,
+    referral_percentage: input.referral_percentage,
+    referral_discount_amount: input.referral_discount_amount,
   });
+  const takenOff = totalDocumentDiscount(discount);
 
   if (vatType === 'inclusive') {
     const lessVat = roundMoney(lineGrandTotal - lineGrandTotal / 1.12);
     const total = roundMoney(lineGrandTotal - lessVat);
-    const totalAmountDue = billedAmountAfterVip(lineGrandTotal, discount.discountAmount);
+    const totalAmountDue = billedAmountAfterVip(lineGrandTotal, takenOff);
     return {
       taxName: '(VAT Inclusive)',
       totalSales: lineGrandTotal,
@@ -56,7 +64,7 @@ export const buildInvoiceVipSummary = (input: {
   if (vatType === 'exclusive') {
     const addVat = roundMoney(lineGrandTotal * 0.12);
     const preDue = roundMoney(lineGrandTotal + addVat);
-    const totalAmountDue = billedAmountAfterVip(preDue, discount.discountAmount);
+    const totalAmountDue = billedAmountAfterVip(preDue, takenOff);
     return {
       taxName: '(VAT Exclusive)',
       totalSales: lineGrandTotal,
@@ -70,7 +78,7 @@ export const buildInvoiceVipSummary = (input: {
     };
   }
 
-  const totalAmountDue = billedAmountAfterVip(lineGrandTotal, discount.discountAmount);
+  const totalAmountDue = billedAmountAfterVip(lineGrandTotal, takenOff);
   return {
     taxName: '( )',
     totalSales: lineGrandTotal,

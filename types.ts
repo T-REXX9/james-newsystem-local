@@ -1408,6 +1408,11 @@ export interface SalesInquiry {
   vip_tier?: 'regular' | 'silver' | 'gold';
   /** Case 195: VIP discount switched off on the Sales Inquiry. */
   vip_disabled?: boolean;
+  /** Case 195: referral discount on this document (after VIP). */
+  referral_id?: number | null;
+  referral_name?: string;
+  referral_percentage?: number;
+  referral_discount_amount?: number;
   vip_percentage?: number;
   vip_discount_amount?: number;
   total_to_pay?: number;
@@ -1471,6 +1476,11 @@ export interface SalesInquiryDTO {
   vip_tier?: 'regular' | 'silver' | 'gold';
   /** Case 195: VIP discount switched off on the Sales Inquiry. */
   vip_disabled?: boolean;
+  /** Case 195: referral discount on this document (after VIP). */
+  referral_id?: number | null;
+  referral_name?: string;
+  referral_percentage?: number;
+  referral_discount_amount?: number;
   vip_percentage?: number;
   vip_discount_amount?: number;
   total_to_pay?: number;
@@ -1519,6 +1529,11 @@ export interface SalesOrder {
   vip_tier?: 'regular' | 'silver' | 'gold';
   /** Case 195: VIP discount switched off on the Sales Inquiry. */
   vip_disabled?: boolean;
+  /** Case 195: referral discount on this document (after VIP). */
+  referral_id?: number | null;
+  referral_name?: string;
+  referral_percentage?: number;
+  referral_discount_amount?: number;
   vip_percentage?: number;
   vip_discount_amount?: number;
   total_to_pay?: number;
@@ -1609,6 +1624,11 @@ export interface OrderSlip {
   vip_tier?: 'regular' | 'silver' | 'gold';
   /** Case 195: VIP discount switched off on the Sales Inquiry. */
   vip_disabled?: boolean;
+  /** Case 195: referral discount on this document (after VIP). */
+  referral_id?: number | null;
+  referral_name?: string;
+  referral_percentage?: number;
+  referral_discount_amount?: number;
   vip_percentage?: number;
   vip_discount_amount?: number;
   total_to_pay?: number;
@@ -1696,6 +1716,11 @@ export interface Invoice {
   vip_tier?: 'regular' | 'silver' | 'gold';
   /** Case 195: VIP discount switched off on the Sales Inquiry. */
   vip_disabled?: boolean;
+  /** Case 195: referral discount on this document (after VIP). */
+  referral_id?: number | null;
+  referral_name?: string;
+  referral_percentage?: number;
+  referral_discount_amount?: number;
   vip_percentage?: number;
   vip_discount_amount?: number;
   total_to_pay?: number;

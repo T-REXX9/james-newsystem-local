@@ -344,6 +344,9 @@ const OrderSlipPrintPreview: React.FC<OrderSlipPrintPreviewProps> = ({
                   vip_tier: orderSlip.vip_tier,
                   vip_percentage: orderSlip.vip_percentage,
                   vip_discount_amount: orderSlip.vip_discount_amount,
+                  referral_name: orderSlip.referral_name,
+                  referral_percentage: orderSlip.referral_percentage,
+                  referral_discount_amount: orderSlip.referral_discount_amount,
                 })}
                 formatMoney={formatMoney}
                 grandTotalColSpan={9}

@@ -350,6 +350,9 @@ const InvoiceView: React.FC<InvoiceViewProps> = ({ initialInvoiceId, initialInvo
     vip_tier: selectedInvoice?.vip_tier,
     vip_percentage: selectedInvoice?.vip_percentage,
     vip_discount_amount: selectedInvoice?.vip_discount_amount,
+    referral_name: selectedInvoice?.referral_name,
+    referral_percentage: selectedInvoice?.referral_percentage,
+    referral_discount_amount: selectedInvoice?.referral_discount_amount,
   });
   const canProcessInvoice = isInvoiceAllowedForTransactionType(selectedCustomer?.transactionType);
   const totalQty = selectedInvoice?.items.reduce((sum, item) => sum + item.qty, 0) || 0;
@@ -1322,6 +1325,7 @@ const InvoiceView: React.FC<InvoiceViewProps> = ({ initialInvoiceId, initialInvo
                     <div className="flex justify-between"><span>Less: VAT</span><span>{formatCurrency(invoiceVipSummary.lessVat)}</span></div>
                     <div className="flex justify-between"><span>Total</span><span>{formatCurrency(invoiceVipSummary.total)}</span></div>
                     <div className="flex justify-between"><span>{invoiceVipSummary.discount.applied ? `Less: Discount (${vipTierPrintLabel(invoiceVipSummary.discount.tier)})` : 'Less: SC/PWD Discount'}</span><span>{formatCurrency(invoiceVipSummary.discount.discountAmount)}</span></div>
+                    {(invoiceVipSummary.discount.referralAmount || 0) > 0 && <div className="flex justify-between"><span>Less: {invoiceVipSummary.discount.referralName} ({invoiceVipSummary.discount.referralPercentage}%)</span><span>{formatCurrency(invoiceVipSummary.discount.referralAmount || 0)}</span></div>}
                     <div className="flex justify-between font-semibold"><span>Total Amount Due</span><span>{formatCurrency(invoiceVipSummary.totalAmountDue)}</span></div>
                   </div>
 

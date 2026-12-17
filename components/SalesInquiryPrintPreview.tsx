@@ -286,6 +286,9 @@ const SalesInquiryPrintPreview: React.FC<SalesInquiryPrintPreviewProps> = ({
     vip_tier: inquiry.vip_tier,
     vip_percentage: inquiry.vip_percentage,
     vip_discount_amount: inquiry.vip_discount_amount,
+    referral_name: inquiry.referral_name,
+    referral_percentage: inquiry.referral_percentage,
+    referral_discount_amount: inquiry.referral_discount_amount,
   });
   const vipTargets = normalizeVipTierConfig(vipConfig);
   const vipProgress = currentMonthSales != null ? currentMonthSales : vipDiscount.totalToPay;

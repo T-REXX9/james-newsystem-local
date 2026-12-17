@@ -265,8 +265,21 @@ const InvoicePrintPreview: React.FC<InvoicePrintPreviewProps> = ({
         vip_tier: invoice.vip_tier,
         vip_percentage: invoice.vip_percentage,
         vip_discount_amount: invoice.vip_discount_amount,
+        referral_name: invoice.referral_name,
+        referral_percentage: invoice.referral_percentage,
+        referral_discount_amount: invoice.referral_discount_amount,
       }),
-    [customer?.vatType, invoice.vip_applied, invoice.vip_discount_amount, invoice.vip_percentage, invoice.vip_tier, lineGrandTotal]
+    [
+      customer?.vatType,
+      invoice.vip_applied,
+      invoice.vip_discount_amount,
+      invoice.vip_percentage,
+      invoice.vip_tier,
+      invoice.referral_name,
+      invoice.referral_percentage,
+      invoice.referral_discount_amount,
+      lineGrandTotal,
+    ]
   );
 
   const soldTo = customer?.company || '';
@@ -464,6 +477,12 @@ const InvoicePrintPreview: React.FC<InvoicePrintPreviewProps> = ({
                     <td>{discountLabel}</td>
                     <td className="amount">{formatMoney(summary.discount.discountAmount)}</td>
                   </tr>
+                  {(summary.discount.referralAmount || 0) > 0 && (
+                    <tr>
+                      <td>Less: {summary.discount.referralName} ({summary.discount.referralPercentage}%)</td>
+                      <td className="amount">{formatMoney(summary.discount.referralAmount || 0)}</td>
+                    </tr>
+                  )}
                   <tr>
                     <td><strong>TOTAL AMOUNT DUE</strong></td>
                     <td className="amount">{formatMoney(summary.totalAmountDue)}</td>

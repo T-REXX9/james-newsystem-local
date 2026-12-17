@@ -994,6 +994,9 @@ const SalesOrderView: React.FC<SalesOrderViewProps> = ({ initialOrderId, initial
     vip_tier: selectedOrder?.vip_tier,
     vip_percentage: selectedOrder?.vip_percentage,
     vip_discount_amount: selectedOrder?.vip_discount_amount,
+    referral_name: selectedOrder?.referral_name,
+    referral_percentage: selectedOrder?.referral_percentage,
+    referral_discount_amount: selectedOrder?.referral_discount_amount,
   });
   const legacyListDate = (value?: string | null) => {
     return formatDisplayDate(value);

@@ -16,6 +16,7 @@ import {
   Trash2,
   HardDrive,
   GitCompareArrows,
+  UserPlus,
   Receipt,
   Activity,
 } from 'lucide-react';
@@ -371,6 +372,13 @@ export const TOPBAR_MENU_CONFIG: TopbarMainMenu[] = [
             label: 'Duplicate Customers',
             route: 'maintenance-customer-duplicate-customers',
             icon: GitCompareArrows,
+            masterOnly: true,
+          },
+          {
+            id: 'maintenance-customer-referral-discount',
+            label: 'Referral Discount',
+            route: 'maintenance-customer-referral-discount',
+            icon: UserPlus,
             masterOnly: true,
           },
 

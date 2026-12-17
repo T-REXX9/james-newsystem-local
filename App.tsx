@@ -69,6 +69,7 @@ import CustomerGroups from './components/Maintenance/Customer/CustomerGroups';
 import PaymentTerms from './components/Maintenance/Customer/PaymentTerms';
 import { CustomerData } from './components/Maintenance/Customer/CustomerData';
 const DuplicateCustomersView = React.lazy(() => import('./components/Maintenance/Customer/DuplicateCustomersView'));
+const ReferralDiscountSettings = React.lazy(() => import('./components/Maintenance/Customer/ReferralDiscountSettings'));
 import SpecialPrice from './components/Maintenance/Product/SpecialPrice';
 import ActivityLogs from './components/Maintenance/Profile/ActivityLogs';
 import StaffActivity from './components/Maintenance/Profile/StaffActivity';
@@ -963,6 +964,13 @@ const App: React.FC = () => {
         return (
           <React.Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-slate-500" role="status">Loading duplicate customer tools...</div>}>
             <DuplicateCustomersView />
+          </React.Suspense>
+        );
+
+      case 'maintenance-customer-referral-discount':
+        return (
+          <React.Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-slate-500" role="status">Loading referral discount settings...</div>}>
+            <ReferralDiscountSettings />
           </React.Suspense>
         );
 
