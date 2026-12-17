@@ -158,12 +158,23 @@ export const computeVipDocumentDiscount = (input: {
   };
 };
 
+// Discounts started with the 2026 sales year; back-dated postings of older
+// sales keep their undiscounted totals. Mirrors the API (case 195).
+export const DISCOUNT_PROGRAM_START_DATE = '2026-01-01';
+
+export const discountAppliesOnSalesDate = (salesDate: string): boolean => {
+  const date = String(salesDate || '').trim().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return true;
+  return date >= DISCOUNT_PROGRAM_START_DATE;
+};
+
 export const shouldApplyVipOnDocument = (input: {
   standing: VipDiscountLevel;
   current: VipDealDocument;
   silverDiscountRedeemed: boolean;
 }): boolean => {
   if (input.standing === 'regular') return false;
+  if (!discountAppliesOnSalesDate(input.current.salesDate)) return false;
   if (input.standing === 'gold') return true;
   if (input.current.cancelled || input.current.deleted) return false;
   return !input.silverDiscountRedeemed;
