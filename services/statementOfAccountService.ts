@@ -35,6 +35,37 @@ export type SoaSummaryRow = {
   balance: number;
 };
 
+export type SoaYearlyRow = {
+  id: number;
+  date: string | null;
+  posted_date: string | null;
+  description: string;
+  reference: string;
+  charge: number;
+  credit: number;
+  balance: number;
+};
+
+export type SoaYearlyResponse = {
+  customer: { session_id: string; customer_code: string; company: string };
+  year: number;
+  period_from: string;
+  period_to: string;
+  statement_date: string;
+  rows: SoaYearlyRow[];
+  totals: {
+    previous_balance: number;
+    charges: number;
+    payments: number;
+    discounts: number;
+    other_credits: number;
+    credits: number;
+    year_balance: number;
+    outstanding: number;
+    row_count: number;
+  };
+};
+
 export type SoaResponse = {
   customer: {
     session_id: string;
@@ -162,6 +193,49 @@ export const statementOfAccountService = {
         amount_paid: toNumber(data?.totals?.amount_paid),
         balance: toNumber(data?.totals?.balance),
         row_count: toNumber(data?.totals?.row_count),
+      },
+    };
+  },
+
+  async getYearlyStatement(params: { customerId: string; year: number }): Promise<SoaYearlyResponse> {
+    const query = new URLSearchParams({
+      customer_id: params.customerId,
+      report_type: 'yearly',
+      year: String(params.year),
+    });
+    const data = await requestApi(`${API_BASE_URL}/statements/of-account?${query.toString()}`);
+    const totals = data?.totals || {};
+
+    return {
+      customer: {
+        session_id: String(data?.customer?.session_id || ''),
+        customer_code: String(data?.customer?.customer_code || ''),
+        company: String(data?.customer?.company || ''),
+      },
+      year: toNumber(data?.year, params.year),
+      period_from: String(data?.period_from || ''),
+      period_to: String(data?.period_to || ''),
+      statement_date: String(data?.statement_date || ''),
+      rows: (Array.isArray(data?.rows) ? data.rows : []).map((row: any) => ({
+        id: toNumber(row?.id),
+        date: row?.date || null,
+        posted_date: row?.posted_date || null,
+        description: String(row?.description || ''),
+        reference: String(row?.reference || ''),
+        charge: toNumber(row?.charge),
+        credit: toNumber(row?.credit),
+        balance: toNumber(row?.balance),
+      })),
+      totals: {
+        previous_balance: toNumber(totals.previous_balance),
+        charges: toNumber(totals.charges),
+        payments: toNumber(totals.payments),
+        discounts: toNumber(totals.discounts),
+        other_credits: toNumber(totals.other_credits),
+        credits: toNumber(totals.credits),
+        year_balance: toNumber(totals.year_balance),
+        outstanding: toNumber(totals.outstanding),
+        row_count: toNumber(totals.row_count),
       },
     };
   },

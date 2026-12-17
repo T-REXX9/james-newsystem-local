@@ -948,8 +948,6 @@ const App: React.FC = () => {
             <StatementOfAccountView />
           </div>
         );
-      case 'accounting-accounting-accounts-receivable':
-        return <div className="h-full overflow-y-auto"><AccountsReceivableView /></div>;
       case 'maintenance-customer-customer-data':
         return (
           <div className="h-full min-h-0 overflow-hidden">

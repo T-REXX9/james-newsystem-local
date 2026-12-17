@@ -5,11 +5,13 @@ import StatementOfAccountView from '../StatementOfAccountView';
 
 const getCustomersMock = vi.fn();
 const getStatementMock = vi.fn();
+const getYearlyStatementMock = vi.fn();
 
 vi.mock('../../services/statementOfAccountService', () => ({
   statementOfAccountService: {
     getCustomers: (...args: unknown[]) => getCustomersMock(...args),
     getStatement: (...args: unknown[]) => getStatementMock(...args),
+    getYearlyStatement: (...args: unknown[]) => getYearlyStatementMock(...args),
   },
 }));
 
@@ -30,6 +32,18 @@ describe('StatementOfAccountView', () => {
       rows: [{ id: 7, terms: '30 Days', date: '2026-10-06', datetime: '', created_at: '2026-10-06 13:05:09', reference: 'INV-7', amount: 125, amount_paid: 25, balance: 100, remarks: '' }],
       summary_rows: [],
       totals: { amount: 125, amount_paid: 25, balance: 100, row_count: 1 },
+    });
+    getYearlyStatementMock.mockResolvedValue({
+      customer: { session_id: 'customer-1', customer_code: 'C-001', company: 'Alpha Motors' },
+      year: 2026,
+      period_from: '2026-01-01',
+      period_to: '2026-12-17',
+      statement_date: '2026-12-17',
+      rows: [
+        { id: 1, date: '2026-01-24', posted_date: '2026-01-24', description: 'Order', reference: 'N-D36921', charge: 1000, credit: 0, balance: 1500 },
+        { id: 2, date: '2026-03-15', posted_date: '2026-02-18', description: 'Payment - posted 18 Feb', reference: '0537 / SBA 10162425', charge: 0, credit: 400, balance: 1100 },
+      ],
+      totals: { previous_balance: 500, charges: 1000, payments: 400, discounts: 0, other_credits: 0, credits: 400, year_balance: 600, outstanding: 1100, row_count: 2 },
     });
   });
 
@@ -67,14 +81,19 @@ describe('StatementOfAccountView', () => {
     expect(screen.getByRole('button', { name: /generate report/i })).toBeEnabled();
   });
 
-  it('shows the exact creation timestamp in detailed statement records', async () => {
+  it('shows the yearly statement in the owner format with check details', async () => {
     render(<StatementOfAccountView />);
 
     fireEvent.click(screen.getByRole('button', { name: /search customer/i }));
     fireEvent.click(await screen.findByRole('button', { name: 'Alpha Motors' }));
     fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
 
-    expect(await screen.findByText('01:05:09 PM')).toBeInTheDocument();
-    expect(screen.getByRole('columnheader', { name: 'Timestamp' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /Alpha Motors 2026 Statement of Account/i })).toBeInTheDocument();
+    expect(getYearlyStatementMock).toHaveBeenCalledWith({ customerId: 'customer-1', year: new Date().getFullYear() });
+    expect(screen.getByText('15 Mar 2026')).toBeInTheDocument();
+    expect(screen.getByText('Payment - posted 18 Feb')).toBeInTheDocument();
+    expect(screen.getByText('0537 / SBA 10162425')).toBeInTheDocument();
+    expect(screen.getByText('1 January 2026 - 17 December 2026')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Running balance' })).toBeInTheDocument();
   });
 });

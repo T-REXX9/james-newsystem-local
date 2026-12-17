@@ -308,12 +308,6 @@ export const TOPBAR_MENU_CONFIG: TopbarMainMenu[] = [
             route: 'accounting-accounting-statement-of-account',
             icon: FileText,
           },
-          {
-            id: 'accounting-accounting-accounts-receivable',
-            label: 'Accounts Receivable',
-            route: 'accounting-accounting-accounts-receivable',
-            icon: FileText,
-          },
         ],
       },
       {
