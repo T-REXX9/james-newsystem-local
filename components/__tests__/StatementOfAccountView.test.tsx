@@ -1,17 +1,24 @@
 import React from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import StatementOfAccountView from '../StatementOfAccountView';
 
 const getCustomersMock = vi.fn();
 const getStatementMock = vi.fn();
 const getYearlyStatementMock = vi.fn();
+const getYearlySummaryMock = vi.fn();
+const exportJpegMock = vi.fn();
+
+vi.mock('../../utils/exportPrintSheetJpeg', () => ({
+  exportPrintSheetAsJpeg: (...args: unknown[]) => exportJpegMock(...args),
+}));
 
 vi.mock('../../services/statementOfAccountService', () => ({
   statementOfAccountService: {
     getCustomers: (...args: unknown[]) => getCustomersMock(...args),
     getStatement: (...args: unknown[]) => getStatementMock(...args),
     getYearlyStatement: (...args: unknown[]) => getYearlyStatementMock(...args),
+    getYearlySummary: (...args: unknown[]) => getYearlySummaryMock(...args),
   },
 }));
 
@@ -95,5 +102,46 @@ describe('StatementOfAccountView', () => {
     expect(screen.getByText('0537 / SBA 10162425')).toBeInTheDocument();
     expect(screen.getByText('1 January 2026 - 17 December 2026')).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Running balance' })).toBeInTheDocument();
+  });
+
+  it('exports the yearly statement as a JPEG', async () => {
+    exportJpegMock.mockResolvedValue(undefined);
+    render(<StatementOfAccountView />);
+
+    fireEvent.click(screen.getByRole('button', { name: /search customer/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Alpha Motors' }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Export JPEG' }));
+
+    await waitFor(() => expect(exportJpegMock).toHaveBeenCalledTimes(1));
+    const [{ element, filename }] = exportJpegMock.mock.calls[0];
+    expect(filename).toBe('Alpha-Motors-2026-Statement-of-Account');
+    expect(element).toHaveTextContent('Alpha Motors 2026 Statement of Account');
+  });
+
+  it('shows sales, payments and outstanding per year', async () => {
+    getYearlySummaryMock.mockResolvedValue({
+      customer: { session_id: 'customer-1', customer_code: 'C-001', company: 'Alpha Motors' },
+      statement_date: '2026-12-18',
+      rows: [
+        { year: 2025, previous_balance: 0, charges: 1000, payments: 700, discounts: 0, other_credits: 0, year_balance: 300, outstanding: 300 },
+        { year: 2026, previous_balance: 300, charges: 2000, payments: 1800, discounts: 100, other_credits: 0, year_balance: 100, outstanding: 400 },
+      ],
+      totals: { charges: 3000, payments: 2500, discounts: 100, other_credits: 0, outstanding: 400, row_count: 2 },
+    });
+    render(<StatementOfAccountView />);
+
+    fireEvent.click(screen.getByRole('button', { name: /search customer/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Alpha Motors' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Per year' }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
+
+    expect(await screen.findByRole('heading', { name: /Alpha Motors Sales, Payments and Balance per Year/i })).toBeInTheDocument();
+    expect(getYearlySummaryMock).toHaveBeenCalledWith({ customerId: 'customer-1' });
+    expect(getYearlyStatementMock).not.toHaveBeenCalled();
+    const row2025 = screen.getByRole('cell', { name: '2025' }).closest('tr');
+    expect(row2025).toHaveTextContent('₱300.00');
+    expect(screen.getByRole('columnheader', { name: 'Outstanding at year end' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Export JPEG' })).toBeInTheDocument();
   });
 });

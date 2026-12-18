@@ -66,6 +66,27 @@ export type SoaYearlyResponse = {
   };
 };
 
+export type SoaYearTotals = {
+  charges: number;
+  payments: number;
+  discounts: number;
+  other_credits: number;
+};
+
+export type SoaYearSummaryRow = SoaYearTotals & {
+  year: number;
+  previous_balance: number;
+  year_balance: number;
+  outstanding: number;
+};
+
+export type SoaYearlySummaryResponse = {
+  customer: { session_id: string; customer_code: string; company: string };
+  statement_date: string;
+  rows: SoaYearSummaryRow[];
+  totals: SoaYearTotals & { outstanding: number; row_count: number };
+};
+
 export type SoaResponse = {
   customer: {
     session_id: string;
@@ -234,6 +255,39 @@ export const statementOfAccountService = {
         other_credits: toNumber(totals.other_credits),
         credits: toNumber(totals.credits),
         year_balance: toNumber(totals.year_balance),
+        outstanding: toNumber(totals.outstanding),
+        row_count: toNumber(totals.row_count),
+      },
+    };
+  },
+
+  async getYearlySummary(params: { customerId: string }): Promise<SoaYearlySummaryResponse> {
+    const query = new URLSearchParams({ customer_id: params.customerId, report_type: 'yearly_summary' });
+    const data = await requestApi(`${API_BASE_URL}/statements/of-account?${query.toString()}`);
+    const totals = data?.totals || {};
+
+    return {
+      customer: {
+        session_id: String(data?.customer?.session_id || ''),
+        customer_code: String(data?.customer?.customer_code || ''),
+        company: String(data?.customer?.company || ''),
+      },
+      statement_date: String(data?.statement_date || ''),
+      rows: (Array.isArray(data?.rows) ? data.rows : []).map((row: any) => ({
+        year: toNumber(row?.year),
+        previous_balance: toNumber(row?.previous_balance),
+        charges: toNumber(row?.charges),
+        payments: toNumber(row?.payments),
+        discounts: toNumber(row?.discounts),
+        other_credits: toNumber(row?.other_credits),
+        year_balance: toNumber(row?.year_balance),
+        outstanding: toNumber(row?.outstanding),
+      })),
+      totals: {
+        charges: toNumber(totals.charges),
+        payments: toNumber(totals.payments),
+        discounts: toNumber(totals.discounts),
+        other_credits: toNumber(totals.other_credits),
         outstanding: toNumber(totals.outstanding),
         row_count: toNumber(totals.row_count),
       },

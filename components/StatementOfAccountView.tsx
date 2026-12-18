@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   SoaCustomer,
   SoaDateType,
   SoaResponse,
   SoaYearlyResponse,
+  SoaYearlySummaryResponse,
   statementOfAccountService,
 } from '../services/statementOfAccountService';
 import { formatDate as formatPhilippineDate } from '../utils/formatUtils';
@@ -27,7 +28,46 @@ const formatStatementDate = (value: string | null | undefined, longMonth = false
   return `${Number(match[3])} ${longMonth ? month : month.slice(0, 3)} ${match[1]}`;
 };
 
-type StatementType = 'yearly' | 'summary';
+type StatementType = 'yearly' | 'per_year' | 'summary';
+
+const toFileName = (value: string): string => value.replace(/[^A-Za-z0-9-]+/g, '-').replace(/^-+|-+$/g, '') || 'Statement';
+
+// Same JPEG export as Sales Inquiry / Incident Report; html2canvas loads only on click.
+const useJpegExport = (filename: string) => {
+  const sheetRef = useRef<HTMLElement | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState('');
+  const exportJpeg = async () => {
+    if (!sheetRef.current || exporting) return;
+    setExporting(true);
+    setExportError('');
+    try {
+      const { exportPrintSheetAsJpeg } = await import('../utils/exportPrintSheetJpeg');
+      await exportPrintSheetAsJpeg({ element: sheetRef.current, filename });
+    } catch (err) {
+      setExportError(err instanceof Error ? err.message : 'Unable to export the image.');
+    } finally {
+      setExporting(false);
+    }
+  };
+  return { sheetRef, exporting, exportError, exportJpeg };
+};
+
+type ReportActionsProps = {
+  exporting: boolean;
+  exportError: string;
+  onExport: () => void;
+  onBack: () => void;
+};
+
+const ReportActions: React.FC<ReportActionsProps> = ({ exporting, exportError, onExport, onBack }) => (
+  <div className="flex flex-wrap items-center justify-end gap-2 print:hidden">
+    {exportError && <p role="alert" className="text-sm text-rose-700">{exportError}</p>}
+    <button type="button" onClick={onExport} disabled={exporting} className="rounded border border-brand-blue px-3 py-2 text-sm font-semibold text-brand-blue transition-colors hover:bg-brand-blue hover:text-white disabled:cursor-not-allowed disabled:opacity-60">{exporting ? 'Exporting...' : 'Export JPEG'}</button>
+    <button type="button" onClick={() => window.print()} className="rounded border border-brand-blue px-3 py-2 text-sm font-semibold text-brand-blue transition-colors hover:bg-brand-blue hover:text-white">Print</button>
+    <button type="button" onClick={onBack} className="rounded border border-slate-300 bg-white px-3 py-2 text-sm transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800">Back</button>
+  </div>
+);
 
 const CURRENT_YEAR = new Date().getFullYear();
 const YEAR_OPTIONS = Array.from({ length: 10 }, (_, index) => CURRENT_YEAR - index);
@@ -47,8 +87,9 @@ const StatementOfAccountView: React.FC = () => {
   const [error, setError] = useState('');
   const [report, setReport] = useState<SoaResponse | null>(null);
   const [yearly, setYearly] = useState<SoaYearlyResponse | null>(null);
-  const hasReport = report !== null || yearly !== null;
-  const closeReport = () => { setReport(null); setYearly(null); };
+  const [perYear, setPerYear] = useState<SoaYearlySummaryResponse | null>(null);
+  const hasReport = report !== null || yearly !== null || perYear !== null;
+  const closeReport = () => { setReport(null); setYearly(null); setPerYear(null); };
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(customerSearch.trim()), 220);
@@ -108,6 +149,11 @@ const StatementOfAccountView: React.FC = () => {
       if (reportType === 'yearly') {
         setYearly(await statementOfAccountService.getYearlyStatement({ customerId: selectedCustomerId, year }));
         setReport(null);
+        setPerYear(null);
+      } else if (reportType === 'per_year') {
+        setPerYear(await statementOfAccountService.getYearlySummary({ customerId: selectedCustomerId }));
+        setReport(null);
+        setYearly(null);
       } else {
         setReport(await statementOfAccountService.getStatement({
           customerId: selectedCustomerId,
@@ -115,6 +161,7 @@ const StatementOfAccountView: React.FC = () => {
           dateType,
         }));
         setYearly(null);
+        setPerYear(null);
       }
     } catch (err: any) {
       if (shouldSuppressAuthError(err)) return;
@@ -157,6 +204,7 @@ const StatementOfAccountView: React.FC = () => {
                 <label className="pt-1 text-sm font-semibold sm:text-right">Type <span className="text-rose-600">*</span></label>
                 <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
                   <label className="inline-flex items-center gap-2"><input className="h-4 w-4 accent-brand-blue" type="radio" name="soa-report-type" checked={reportType === 'yearly'} onChange={() => setReportType('yearly')} /> Statement</label>
+                  <label className="inline-flex items-center gap-2"><input className="h-4 w-4 accent-brand-blue" type="radio" name="soa-report-type" checked={reportType === 'per_year'} onChange={() => setReportType('per_year')} /> Per year</label>
                   <label className="inline-flex items-center gap-2"><input className="h-4 w-4 accent-brand-blue" type="radio" name="soa-report-type" checked={reportType === 'summary'} onChange={() => setReportType('summary')} /> Monthly</label>
                 </div>
               </div>
@@ -174,6 +222,7 @@ const StatementOfAccountView: React.FC = () => {
           </div>
         </section>}
         {yearly && <YearlyStatement statement={yearly} companyName={selectedCustomerSnapshot?.company || yearly.customer.company || '-'} onBack={closeReport} />}
+        {perYear && <PerYearSummary summary={perYear} companyName={selectedCustomerSnapshot?.company || perYear.customer.company || '-'} onBack={closeReport} />}
         {report && <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-5">
           <div className="mb-5 flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4 dark:border-slate-800"><div><h3 className="text-base font-bold uppercase tracking-wide">Statement of Account</h3><p className="text-sm">{selectedCustomerSnapshot?.company || report.customer.company || '-'}</p></div><div className="flex gap-2"><button onClick={() => window.print()} className="rounded border border-brand-blue px-3 py-2 text-sm font-semibold text-brand-blue hover:bg-brand-blue hover:text-white">Print</button><button onClick={closeReport} className="rounded border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800">Back</button></div></div>
           <div className="mb-5 text-center"><h4 className="text-base font-bold">STATEMENT OF ACCOUNT</h4><p className="font-semibold">{selectedCustomerSnapshot?.company || report.customer.company || '-'}</p><p className="text-sm text-slate-600 dark:text-slate-400">As of: {formatDate(new Date().toISOString())}</p></div>
@@ -192,6 +241,7 @@ type YearlyStatementProps = {
 
 const YearlyStatement: React.FC<YearlyStatementProps> = ({ statement, companyName, onBack }) => {
   const { totals, year } = statement;
+  const { sheetRef, exporting, exportError, exportJpeg } = useJpegExport(`${toFileName(companyName)}-${year}-Statement-of-Account`);
   const cards: Array<{ label: string; value: string; tone: 'neutral' | 'credit' | 'due' }> = [
     { label: `Previous balance before 1 Jan ${year}`, value: peso.format(totals.previous_balance), tone: 'neutral' },
     { label: `${year} orders / charges`, value: peso.format(totals.charges), tone: 'neutral' },
@@ -205,11 +255,8 @@ const YearlyStatement: React.FC<YearlyStatementProps> = ({ statement, companyNam
 
   return (
     <section className="space-y-3">
-      <div className="flex flex-wrap justify-end gap-2 print:hidden">
-        <button type="button" onClick={() => window.print()} className="rounded border border-brand-blue px-3 py-2 text-sm font-semibold text-brand-blue transition-colors hover:bg-brand-blue hover:text-white">Print</button>
-        <button type="button" onClick={onBack} className="rounded border border-slate-300 bg-white px-3 py-2 text-sm transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800">Back</button>
-      </div>
-      <article className="overflow-hidden rounded-lg border border-slate-200 bg-white text-slate-800 shadow-sm">
+      <ReportActions exporting={exporting} exportError={exportError} onExport={exportJpeg} onBack={onBack} />
+      <article ref={sheetRef} className="overflow-hidden rounded-lg border border-slate-200 bg-white text-slate-800 shadow-sm">
         <header className="flex flex-wrap items-start justify-between gap-6 border-l-[10px] border-[#4a6a9c] bg-[#1b2740] px-6 py-6 text-white sm:px-8">
           <div className="min-w-0 space-y-4">
             <h3 className="text-2xl font-bold tracking-tight sm:text-3xl">{companyName} {year} Statement of Account</h3>
@@ -279,6 +326,84 @@ const YearlyStatement: React.FC<YearlyStatementProps> = ({ statement, companyNam
 
           <p className="border-t border-slate-200 pt-4 text-center text-xs text-slate-500">
             {year} balance {peso.format(totals.year_balance)} + previous balance {peso.format(totals.previous_balance)} = total outstanding {peso.format(totals.outstanding)}. Send proof for any missing payment.
+          </p>
+        </div>
+      </article>
+    </section>
+  );
+};
+
+type PerYearSummaryProps = {
+  summary: SoaYearlySummaryResponse;
+  companyName: string;
+  onBack: () => void;
+};
+
+const PerYearSummary: React.FC<PerYearSummaryProps> = ({ summary, companyName, onBack }) => {
+  const { rows, totals } = summary;
+  const { sheetRef, exporting, exportError, exportJpeg } = useJpegExport(`${toFileName(companyName)}-Per-Year-Balance`);
+  const credit = (value: number) => (value ? `- ${peso.format(value)}` : '');
+
+  return (
+    <section className="space-y-3">
+      <ReportActions exporting={exporting} exportError={exportError} onExport={exportJpeg} onBack={onBack} />
+      <article ref={sheetRef} className="overflow-hidden rounded-lg border border-slate-200 bg-white text-slate-800 shadow-sm">
+        <header className="flex flex-wrap items-start justify-between gap-6 border-l-[10px] border-[#4a6a9c] bg-[#1b2740] px-6 py-6 text-white sm:px-8">
+          <div className="min-w-0 space-y-2">
+            <h3 className="text-2xl font-bold tracking-tight sm:text-3xl">{companyName} Sales, Payments and Balance per Year</h3>
+            <p className="text-sm text-slate-300">As of {formatStatementDate(summary.statement_date, true)}</p>
+          </div>
+          <div className="shrink-0 text-left sm:text-right">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-300">Total outstanding balance</p>
+            <p className="mt-3 text-3xl font-bold tabular-nums">{peso.format(totals.outstanding)}</p>
+          </div>
+        </header>
+
+        <div className="p-4 sm:p-8">
+          <div className="overflow-x-auto">
+            <table className="min-w-[860px] w-full border-collapse text-xs">
+              <thead className="bg-[#1b2740] text-white">
+                <tr>
+                  <th className="border border-slate-300 px-2 py-2 text-left font-semibold">Year</th>
+                  <th className="border border-slate-300 px-2 py-2 text-right font-semibold">Balance from previous years</th>
+                  <th className="border border-slate-300 px-2 py-2 text-right font-semibold">Sales / charges</th>
+                  <th className="border border-slate-300 px-2 py-2 text-right font-semibold">Payments</th>
+                  <th className="border border-slate-300 px-2 py-2 text-right font-semibold">Discounts</th>
+                  <th className="border border-slate-300 px-2 py-2 text-right font-semibold">Returns / other credits</th>
+                  <th className="border border-slate-300 px-2 py-2 text-right font-semibold">Unpaid for the year</th>
+                  <th className="border border-slate-300 px-2 py-2 text-right font-semibold">Outstanding at year end</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.length === 0 ? (
+                  <tr><td colSpan={8} className="border border-slate-200 px-2 py-6 text-center text-slate-500">No transactions found.</td></tr>
+                ) : rows.map((row) => (
+                  <tr key={row.year} className="even:bg-slate-50">
+                    <td className="border border-slate-200 px-2 py-2 font-semibold">{row.year}</td>
+                    <td className="whitespace-nowrap border border-slate-200 px-2 py-2 text-right tabular-nums">{peso.format(row.previous_balance)}</td>
+                    <td className="whitespace-nowrap border border-slate-200 px-2 py-2 text-right tabular-nums">{peso.format(row.charges)}</td>
+                    <td className="whitespace-nowrap border border-slate-200 px-2 py-2 text-right tabular-nums text-emerald-700">{credit(row.payments)}</td>
+                    <td className="whitespace-nowrap border border-slate-200 px-2 py-2 text-right tabular-nums text-emerald-700">{credit(row.discounts)}</td>
+                    <td className="whitespace-nowrap border border-slate-200 px-2 py-2 text-right tabular-nums text-emerald-700">{credit(row.other_credits)}</td>
+                    <td className={`whitespace-nowrap border border-slate-200 px-2 py-2 text-right font-semibold tabular-nums ${row.year_balance > 0 ? 'text-rose-800' : ''}`}>{peso.format(row.year_balance)}</td>
+                    <td className={`whitespace-nowrap border border-slate-200 px-2 py-2 text-right font-semibold tabular-nums ${row.outstanding > 0 ? 'text-rose-800' : ''}`}>{peso.format(row.outstanding)}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr className="border-y-2 border-rose-700 bg-rose-50 font-bold text-rose-800">
+                  <td colSpan={2} className="px-2 py-3 uppercase">Total</td>
+                  <td className="whitespace-nowrap px-2 py-3 text-right tabular-nums">{peso.format(totals.charges)}</td>
+                  <td className="whitespace-nowrap px-2 py-3 text-right tabular-nums">{credit(totals.payments)}</td>
+                  <td className="whitespace-nowrap px-2 py-3 text-right tabular-nums">{credit(totals.discounts)}</td>
+                  <td className="whitespace-nowrap px-2 py-3 text-right tabular-nums">{credit(totals.other_credits)}</td>
+                  <td colSpan={2} className="whitespace-nowrap px-2 py-3 text-right tabular-nums">{peso.format(totals.outstanding)}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+          <p className="mt-4 border-t border-slate-200 pt-4 text-center text-xs text-slate-500">
+            Each year uses the same dates as that year&apos;s Statement (check date for payments). A negative amount means paid in advance.
           </p>
         </div>
       </article>
