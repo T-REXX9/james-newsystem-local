@@ -74,7 +74,7 @@ describe('ReceivingView', () => {
     expect(await screen.findByText('Receiving Report: RR-2601')).toBeInTheDocument();
     expect(screen.queryByText(/Record created:/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /show record creation date/i }));
-    expect(screen.getByRole('status')).toHaveTextContent('Record created: OCT‑06‑26 12:01 PM');
+    expect(screen.getByRole('status')).toHaveTextContent('Record created: 6/OCT/2026 12:01 PM');
   });
 
   it('shows ETA 30 days after the PO date when stored ETA is the 1970 sentinel', async () => {
@@ -87,7 +87,7 @@ describe('ReceivingView', () => {
     render(<ReceivingView rrId="RRREF-1" onBack={vi.fn()} onCreateNew={vi.fn()} />);
 
     expect(await screen.findByText('31/AUG/2026')).toBeInTheDocument();
-    expect(screen.queryByText('JAN‑01‑70')).not.toBeInTheDocument();
+    expect(screen.queryByText('1/JAN/1970')).not.toBeInTheDocument();
   });
 
   it('posts incomplete delivery with partial reason without closing remaining PO qty', async () => {

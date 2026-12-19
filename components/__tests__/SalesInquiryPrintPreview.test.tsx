@@ -77,8 +77,8 @@ describe('SalesInquiryPrintPreview', () => {
     fireEvent.click(screen.getByRole('button', { name: /print now/i }));
 
     const preparedFooterText = screen.getByText(/Prepared By :/).parentElement?.textContent?.replace(/\u2011/g, '-') || '';
-    expect(preparedFooterText).toContain('NOV-12-26 6:05 PM');
-    expect(preparedFooterText).not.toContain('APR-08-26 09:30');
+    expect(preparedFooterText).toContain('12/NOV/2026 6:05 PM');
+    expect(preparedFooterText).not.toContain('8/APR/2026 9:30');
     expect(onPrint).toHaveBeenCalledTimes(1);
   });
 

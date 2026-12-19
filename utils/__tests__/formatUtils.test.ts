@@ -3,11 +3,11 @@ import { formatAccountingTime, formatAccountingTimestamp, formatDate, matchesSea
 
 describe('formatDate', () => {
   it('keeps migrated date-only values on their business calendar day', () => {
-    expect(formatDate('2026-09-12')).toBe('SEP‑12‑26');
+    expect(formatDate('2026-09-12')).toBe('12/SEP/2026');
   });
 
   it('formats UTC timestamps in Philippine time', () => {
-    expect(formatDate('2026-09-12T16:00:00Z')).toBe('SEP‑13‑26');
+    expect(formatDate('2026-09-12T16:00:00Z')).toBe('13/SEP/2026');
   });
 });
 

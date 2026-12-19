@@ -347,7 +347,7 @@ describe('SalesOrderView', () => {
     });
     await waitFor(() => expect(within(summary).getByText('₱7,800')).toBeVisible());
     expect(within(summary).getByText('₱29,460')).toBeVisible();
-    expect(within(summary).getByText('JUN‑01‑13')).toBeVisible();
+    expect(within(summary).getByText('1/JUN/2013')).toBeVisible();
     expect(within(summary).getByText('VIP 1')).toBeVisible();
     expect(within(summary).getByText('vip gold')).toBeVisible();
     expect(within(summary).getByText('Ishinomoto')).toBeVisible();
@@ -367,7 +367,7 @@ describe('SalesOrderView', () => {
 
     renderView({ initialOrderId: order.id });
 
-    expect(await screen.findByDisplayValue('SEP‑09‑26')).toBeVisible();
+    expect(await screen.findByDisplayValue('9/SEP/2026')).toBeVisible();
   });
 
   it('loads the redirected sales order even when it is not present in the initial list page', async () => {

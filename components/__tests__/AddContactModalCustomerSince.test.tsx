@@ -94,7 +94,7 @@ describe('AddContactModal Customer Since', () => {
       </ToastProvider>
     );
 
-    expect(screen.getByLabelText('Customer Since')).toHaveValue('MAY‑24‑19');
+    expect(screen.getByLabelText('Customer Since')).toHaveValue('24/MAY/2019');
 
     await user.click(screen.getByRole('button', { name: /update customer/i }));
     await waitFor(() => expect(onSubmit).toHaveBeenCalled());

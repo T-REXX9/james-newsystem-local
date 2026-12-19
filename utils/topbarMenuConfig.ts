@@ -19,6 +19,7 @@ import {
   UserPlus,
   Receipt,
   Activity,
+  Facebook,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -532,6 +533,13 @@ export const TOPBAR_MENU_CONFIG: TopbarMainMenu[] = [
             label: 'Missed-Call Replies',
             route: 'communication-call-auto-replies',
             icon: Phone,
+            masterOnly: true,
+          },
+          {
+            id: 'communication-facebook-connection',
+            label: 'Facebook Connection',
+            route: 'communication-facebook-connection',
+            icon: Facebook,
             masterOnly: true,
           },
         ],

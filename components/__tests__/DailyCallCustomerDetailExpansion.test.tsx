@@ -203,7 +203,7 @@ describe('DailyCallCustomerDetailExpansion', () => {
     render(<DailyCallCustomerDetailExpansion customer={customer} currentUser={null} />);
 
     const lastPurchase = screen.getByText('Last Purchase');
-    expect(lastPurchase.parentElement).toHaveTextContent('SEP‑11‑26');
+    expect(lastPurchase.parentElement).toHaveTextContent('11/SEP/2026');
     expect(screen.queryByText('Last Activity')).not.toBeInTheDocument();
   });
 
@@ -211,7 +211,7 @@ describe('DailyCallCustomerDetailExpansion', () => {
     render(<DailyCallCustomerDetailExpansion customer={customer} currentUser={null} />);
 
     const customerSince = screen.getByText('Customer Since');
-    expect(customerSince.parentElement).toHaveTextContent('JUN‑01‑13');
+    expect(customerSince.parentElement).toHaveTextContent('1/JUN/2013');
     expect(screen.queryByText('Member Since')).not.toBeInTheDocument();
   });
 

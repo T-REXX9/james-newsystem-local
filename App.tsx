@@ -81,6 +81,7 @@ import AIMessageTemplatesView from './components/AIMessageTemplatesView';
 import SmsCampaignPreparationView from './components/SmsCampaignPreparationView';
 import SmsTemplatesView from './components/SmsTemplatesView';
 import CallAutoReplySettingsView from './components/CallAutoReplySettingsView';
+import FacebookConnectionView from './components/FacebookConnectionView';
 
 import { logAuth } from './services/activityLogService';
 import { UserProfile } from './types';
@@ -1039,6 +1040,8 @@ const App: React.FC = () => {
         return <SmsTemplatesView currentUser={userProfile} />;
       case 'communication-call-auto-replies':
         return <CallAutoReplySettingsView currentUser={userProfile} />;
+      case 'communication-facebook-connection':
+        return <FacebookConnectionView currentUser={userProfile} />;
 
       default:
         return <div className="p-8"><h1 className="text-xl font-bold">Page not found</h1><p>This page is no longer available.</p><button onClick={() => handleSetActiveTab('home')} className="mt-4 text-blue-600">Go to Dashboard</button></div>;

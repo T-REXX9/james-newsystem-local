@@ -169,7 +169,6 @@ describe('ProductDatabase', () => {
     expect(screen.getByText('Next item code: QK-123')).toBeInTheDocument();
     fireEvent.change(screen.getByPlaceholderText('Input Part Number'), { target: { value: 'QK-TEST-001' } });
     fireEvent.change(screen.getByPlaceholderText('Input Description'), { target: { value: 'Running number test item' } });
-    fireEvent.change(screen.getByPlaceholderText('Input Replenish Qty'), { target: { value: '7' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
 
     await vi.waitFor(() => expect(createProductMock).toHaveBeenCalledTimes(1));
@@ -178,8 +177,8 @@ describe('ProductDatabase', () => {
       product_code_prefix: 'QK-',
       create_product_code_prefix: false,
       description: 'Running number test item',
-      replenish_quantity: 7,
     }));
+    expect(createProductMock.mock.calls[0][0]).not.toHaveProperty('replenish_quantity');
   });
 
   it('allows a new prefix to be entered and submits it as a new legacy code prefix', async () => {
@@ -260,7 +259,7 @@ describe('ProductDatabase', () => {
     expect(screen.getByText('Preferred Supplier 1')).toBeInTheDocument();
     expect(screen.getByText('Preferred Supplier 1').closest('div')).toHaveClass('h-12', 'items-center');
     expect(screen.getByText('25')).toBeInTheDocument();
-    expect(screen.getByText('(07/20/26)')).toBeInTheDocument();
+    expect(screen.getByText('(20/JUL/2026)')).toBeInTheDocument();
     const productTable = screen.getByText('Specifications').closest('table');
     expect(productTable).toHaveClass('w-full', 'table-fixed');
     expect(within(productTable!).getByText('ISUZU 10PD1, 8PC, 8PD1, 8PC1')).toBeInTheDocument();

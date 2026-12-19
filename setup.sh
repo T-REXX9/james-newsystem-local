@@ -1047,6 +1047,8 @@ deploy_production_files() {
     --exclude='/storage/customer-status-sync.log' \
     --exclude='/storage/staff-activity-summary.log' \
     --exclude='/storage/google-drive-backup.json' \
+    --exclude='/storage/facebook-connection.json' \
+    --exclude='/storage/messenger-webhook-events/' \
     "$API_DIR/" "$PRODUCTION_API_DIR/"
   # Never copy a workstation's node_modules to production. Native/platform
   # package layouts can be incomplete or incompatible after rsync. Install a

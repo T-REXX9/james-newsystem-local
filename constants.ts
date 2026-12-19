@@ -226,6 +226,7 @@ export const MASTER_ONLY_ROUTES = [
   'maintenance-system-profit-protection',
   'maintenance-system-ai-templates',
   'communication-call-auto-replies',
+  'communication-facebook-connection',
   'maintenance-customer-duplicate-customers',
   'maintenance-customer-referral-discount',
 ] as const;
@@ -376,6 +377,7 @@ export const AVAILABLE_APP_MODULES = [
   { id: 'communication-sms-blasting', label: 'SMS Blasting' },
   { id: 'communication-sms-templates', label: 'SMS Templates' },
   { id: 'communication-call-auto-replies', label: 'Missed-Call Replies' },
+  { id: 'communication-facebook-connection', label: 'Facebook Connection' },
 ];
 
 // Mapping from legacy flat module IDs to canonical hierarchical IDs.
