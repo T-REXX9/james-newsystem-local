@@ -1072,6 +1072,11 @@ server {
 ${listen_directives}
     server_name ${SERVER_NAME};
 
+    # Send relative redirects (Location: /james-newsystem/). Absolute ones
+    # carry this server's scheme and listen port, so visitors coming through
+    # a Cloudflare tunnel were bounced to http://<domain>:8080/.
+    absolute_redirect off;
+
     client_max_body_size 100M;
 
     location = / {
