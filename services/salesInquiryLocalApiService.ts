@@ -263,16 +263,22 @@ export interface SalesInquiryDateRange {
 
 const MAX_DATE_RANGE_PAGES = 50;
 
-export const getAllSalesInquiries = async (dateRange?: SalesInquiryDateRange | null): Promise<SalesInquiry[]> => {
-  const baseUrl = `${API_BASE_URL}/sales-inquiries?main_id=${encodeURIComponent(String(API_MAIN_ID))}&status=all&per_page=200`;
-  if (!dateRange) {
+export const getAllSalesInquiries = async (
+  dateRange?: SalesInquiryDateRange | null,
+  contactId?: string
+): Promise<SalesInquiry[]> => {
+  const contactParam = contactId ? `&contact_id=${encodeURIComponent(contactId)}` : '';
+  const baseUrl = `${API_BASE_URL}/sales-inquiries?main_id=${encodeURIComponent(String(API_MAIN_ID))}&status=all&per_page=200${contactParam}`;
+  if (!dateRange && !contactId) {
     const list = await requestApi(`${baseUrl}&page=1`);
     const rows = Array.isArray(list?.items) ? list.items : [];
     return rows.map(mapApiInquiry);
   }
 
-  // A filtered month can exceed the API's 200-row page cap, so load every page in the range.
-  const rangeUrl = `${baseUrl}&date_from=${encodeURIComponent(dateRange.dateFrom)}&date_to=${encodeURIComponent(dateRange.dateTo)}`;
+  // A filtered month or a customer's full history can exceed the API's 200-row page cap, so load every page.
+  const rangeUrl = dateRange
+    ? `${baseUrl}&date_from=${encodeURIComponent(dateRange.dateFrom)}&date_to=${encodeURIComponent(dateRange.dateTo)}`
+    : baseUrl;
   const rows: any[] = [];
   for (let page = 1; page <= MAX_DATE_RANGE_PAGES; page += 1) {
     const list = await requestApi(`${rangeUrl}&page=${page}`);

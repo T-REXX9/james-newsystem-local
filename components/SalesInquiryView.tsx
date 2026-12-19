@@ -247,6 +247,7 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
   const previousInquiryRouteRef = useRef(initialInquiryId || '');
   const [statusFilter, setStatusFilter] = useState<'all' | SalesInquiryStatus>('all');
   const [searchTerm, setSearchTerm] = useState('');
+  const [customerFilterId, setCustomerFilterId] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [filterDay, setFilterDay] = useState(initialFilterDay || '');
   const [filterMonth, setFilterMonth] = useState(initialFilterMonth || String(new Date().getMonth() + 1));
@@ -379,9 +380,14 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
     const requestId = ++inquiryRequestIdRef.current;
     setListLoading(true);
     try {
-      const rows = await getAllSalesInquiries(appliedDateFrom ? { dateFrom: appliedDateFrom, dateTo: appliedDateTo } : null);
+      const rows = await getAllSalesInquiries(
+        appliedDateFrom ? { dateFrom: appliedDateFrom, dateTo: appliedDateTo } : null,
+        customerFilterId
+      );
       if (requestId !== inquiryRequestIdRef.current) return;
-      setInquiries((rows || []).slice().sort(sortByLatestInquiry));
+      // Legacy data has a few inquiries stored twice under one ref no.; duplicate row keys leave stale rows on screen.
+      const uniqueRows = Array.from(new Map((rows || []).map((row) => [row.id, row])).values());
+      setInquiries(uniqueRows.sort(sortByLatestInquiry));
     } catch (error) {
       if (requestId !== inquiryRequestIdRef.current) return;
       console.error('Failed loading inquiries:', error);
@@ -389,7 +395,7 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
     } finally {
       if (requestId === inquiryRequestIdRef.current) setListLoading(false);
     }
-  }, [appliedDateFrom, appliedDateTo]);
+  }, [appliedDateFrom, appliedDateTo, customerFilterId]);
 
   useEffect(() => {
     void loadCustomers();
@@ -802,6 +808,7 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
 
     return inquiries.filter((inquiry) => {
       const matchesStatus = statusFilter === 'all' || inquiry.status === statusFilter;
+      if (customerFilterId && inquiry.contact_id !== customerFilterId) return false;
       const customerName = customerMap.get(inquiry.contact_id)?.company?.toLowerCase() || '';
 
       // Smart search matching
@@ -829,7 +836,7 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
       const matchesYear = !dateFilterApplied || !filterYear || yearValue === filterYear;
       return matchesStatus && matchesQuery && matchesDay && matchesMonth && matchesYear;
     }).slice().sort(sortByLatestInquiry);
-  }, [customerMap, dateFilterApplied, filterDay, filterMonth, filterYear, inquiries, debouncedSearch, statusFilter]);
+  }, [customerFilterId, customerMap, dateFilterApplied, filterDay, filterMonth, filterYear, inquiries, debouncedSearch, statusFilter]);
 
   // Generate initial inquiry number and preload data. A list update (e.g. after a
   // VIP recheck or a no-sale reason save) must not overwrite the open saved inquiry's
@@ -2099,6 +2106,7 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
   const clearInquiryFilters = () => {
     const today = new Date();
     setSearchTerm('');
+    setCustomerFilterId('');
     setStatusFilter('all');
     setFilterDay('');
     setFilterMonth(String(today.getMonth() + 1));
@@ -2106,7 +2114,15 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
     setDateFilterApplied(false);
     void refetchInquiries();
   };
-  const filteredByLabel = `Year: ${filterYear || 'All'} Month: ${filterMonth ? monthOptions[Number(filterMonth) - 1]?.slice(0, 3) : 'All'},${filterDay ? ` Day: ${filterDay}` : ''}`;
+  const customerFilterName = customerFilterId ? customerMap.get(customerFilterId)?.company || '' : '';
+  const filteredByLabel = `${customerFilterName ? `Customer: ${customerFilterName}, ` : ''}Year: ${filterYear || 'All'} Month: ${filterMonth ? monthOptions[Number(filterMonth) - 1]?.slice(0, 3) : 'All'},${filterDay ? ` Day: ${filterDay}` : ''}`;
+  const customerFilterOptions = useMemo(
+    () => allCustomers
+      .filter((customer) => customer.id && customer.company)
+      .map((customer) => ({ value: customer.id, label: customer.company }))
+      .sort((a, b) => a.label.localeCompare(b.label)),
+    [allCustomers]
+  );
 
   const legacyLayout = (
     <div className="min-h-full overflow-y-auto bg-[#f4f4f4] px-5 py-10 text-[#202020] dark:bg-[#f4f4f4] dark:text-[#202020]" style={{ fontFamily: 'Arial, sans-serif' }}>
@@ -2343,6 +2359,7 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
         <div className="w-full max-w-[560px] rounded-[5px] bg-white shadow-xl">
           <div className="border-b border-[#ddd] px-5 py-4 text-[20px] font-semibold text-[#333]">Search Options</div>
           <div className="space-y-4 px-6 py-5">
+            <div className="grid grid-cols-[130px_minmax(0,1fr)] items-center gap-3 text-[14px]"><span id="sales-inquiry-customer-filter-label" className="text-right">Customer</span><SearchableSelect value={customerFilterId} options={[{ value: '', label: 'All Customers' }, ...customerFilterOptions]} onChange={setCustomerFilterId} placeholder="All Customers" searchPlaceholder="Search customer..." ariaLabelledBy="sales-inquiry-customer-filter-label" /></div>
             <label className="grid grid-cols-[130px_1fr] items-center gap-3 text-[14px]"><span className="text-right">Ref No.</span><input autoFocus value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="Input Ref No." className={legacyInputClass} /></label>
             <label className="grid grid-cols-[130px_1fr] items-center gap-3 text-[14px]"><span className="text-right">Status</span><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as 'all' | SalesInquiryStatus)} className={legacyInputClass}><option value="all">All Statuses</option>{oldSystemInquiryStatuses.map((status) => <option key={status} value={status}>{status}</option>)}</select></label>
           </div>
