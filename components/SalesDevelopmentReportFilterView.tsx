@@ -542,7 +542,7 @@ const SalesDevelopmentReportDataView: React.FC<SalesDevelopmentReportDataViewPro
               ) : (
                 filteredDemandSummary.map((summary, idx) => (
                   <tr
-                    key={summary.part_no}
+                    key={`${summary.part_no}|${summary.item_code}|${summary.description}`}
                     className={`cursor-pointer transition-all ${
                       idx % 2 === 0 ? 'bg-white/80 dark:bg-slate-900/10' : 'bg-slate-50/55 dark:bg-slate-800/10'
                     } hover:bg-emerald-50/70 dark:hover:bg-slate-800/40`}

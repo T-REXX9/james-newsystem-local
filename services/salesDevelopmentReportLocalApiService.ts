@@ -44,15 +44,40 @@ const buildQuery = (
   return q.toString();
 };
 
+// Case 198: the report searches and totals in the browser, so it needs every row,
+// not just the first page (the API caps per_page at 300).
+const PAGE_SIZE = 300;
+
+const fetchAllPages = async (
+  path: string,
+  dateFrom: string,
+  dateTo: string,
+  category: 'not_purchase' | 'no_stock'
+): Promise<any[]> => {
+  const fetchPage = async (page: number) =>
+    requestApi(`${API_BASE_URL}${path}?${buildQuery(dateFrom, dateTo, category, page, PAGE_SIZE)}`);
+
+  const first = await fetchPage(1);
+  const rows: any[] = Array.isArray(first?.items) ? [...first.items] : [];
+  const totalPages = Math.max(1, toNumber(first?.meta?.total_pages, 1));
+  if (totalPages <= 1) return rows;
+
+  const rest = await Promise.all(
+    Array.from({ length: totalPages - 1 }, (_, index) => fetchPage(index + 2))
+  );
+  rest.forEach((data) => {
+    if (Array.isArray(data?.items)) rows.push(...data.items);
+  });
+  return rows;
+};
+
 export const getSalesDevelopmentReportDataLocal = async (
   dateFrom: string,
   dateTo: string,
   category: 'not_purchase' | 'no_stock'
 ): Promise<any[]> => {
   try {
-    const query = buildQuery(dateFrom, dateTo, category, 1, 250);
-    const data = await requestApi(`${API_BASE_URL}/sales-development-report?${query}`);
-    const rows = Array.isArray(data?.items) ? data.items : [];
+    const rows = await fetchAllPages('/sales-development-report', dateFrom, dateTo, category);
 
     return rows.map((row: any) => ({
       id: String(row?.id || ''),
@@ -83,9 +108,7 @@ export const getSalesDevelopmentDemandSummaryLocal = async (
   category: 'not_purchase' | 'no_stock'
 ): Promise<any[]> => {
   try {
-    const query = buildQuery(dateFrom, dateTo, category, 1, 250);
-    const data = await requestApi(`${API_BASE_URL}/sales-development-report/summary?${query}`);
-    const rows = Array.isArray(data?.items) ? data.items : [];
+    const rows = await fetchAllPages('/sales-development-report/summary', dateFrom, dateTo, category);
 
     return rows.map((row: any) => ({
       part_no: String(row?.part_no || ''),
