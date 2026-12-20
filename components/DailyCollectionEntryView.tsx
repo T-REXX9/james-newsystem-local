@@ -327,7 +327,8 @@ const DailyCollectionEntryView: React.FC<{
     try {
       let dateFrom = '';
       let dateTo = '';
-      if (filterMonth !== 'All') {
+      // A DCR no / refno search looks across all dates, not just the filtered month.
+      if (filterMonth !== 'All' && search.trim() === '') {
         const year = parseInt(filterYear, 10);
         const month = parseInt(filterMonth, 10);
         if (!Number.isNaN(year) && year >= 2000 && year <= 2099) {
