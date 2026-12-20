@@ -87,6 +87,35 @@ export type SoaYearlySummaryResponse = {
   totals: SoaYearTotals & { outstanding: number; row_count: number };
 };
 
+export type SoaYearDetailEntry = {
+  id: number;
+  date: string | null;
+  description: string;
+  reference: string;
+  order_ref: string;
+  amount: number;
+};
+
+export type SoaYearDetailPayment = {
+  id: number;
+  posted_date: string | null;
+  dcr: string;
+  check_detail: string;
+  check_date: string | null;
+  amount: number;
+};
+
+export type SoaYearDetailResponse = {
+  customer: { session_id: string; customer_code: string; company: string };
+  year: number;
+  statement_date: string;
+  sales: SoaYearDetailEntry[];
+  payments: SoaYearDetailPayment[];
+  discounts: SoaYearDetailEntry[];
+  returns: SoaYearDetailEntry[];
+  totals: { sales: number; payments: number; discounts: number; returns: number; balance: number };
+};
+
 export type SoaResponse = {
   customer: {
     session_id: string;
@@ -290,6 +319,53 @@ export const statementOfAccountService = {
         other_credits: toNumber(totals.other_credits),
         outstanding: toNumber(totals.outstanding),
         row_count: toNumber(totals.row_count),
+      },
+    };
+  },
+
+  async getYearDetail(params: { customerId: string; year: number }): Promise<SoaYearDetailResponse> {
+    const query = new URLSearchParams({
+      customer_id: params.customerId,
+      report_type: 'year_detail',
+      year: String(params.year),
+    });
+    const data = await requestApi(`${API_BASE_URL}/statements/of-account?${query.toString()}`);
+    const totals = data?.totals || {};
+    const mapEntries = (rows: unknown): SoaYearDetailEntry[] =>
+      (Array.isArray(rows) ? rows : []).map((row: any) => ({
+        id: toNumber(row?.id),
+        date: row?.date || null,
+        description: String(row?.description || ''),
+        reference: String(row?.reference || ''),
+        order_ref: String(row?.order_ref || ''),
+        amount: toNumber(row?.amount),
+      }));
+
+    return {
+      customer: {
+        session_id: String(data?.customer?.session_id || ''),
+        customer_code: String(data?.customer?.customer_code || ''),
+        company: String(data?.customer?.company || ''),
+      },
+      year: toNumber(data?.year, params.year),
+      statement_date: String(data?.statement_date || ''),
+      sales: mapEntries(data?.sales),
+      payments: (Array.isArray(data?.payments) ? data.payments : []).map((row: any) => ({
+        id: toNumber(row?.id),
+        posted_date: row?.posted_date || null,
+        dcr: String(row?.dcr || ''),
+        check_detail: String(row?.check_detail || ''),
+        check_date: row?.check_date || null,
+        amount: toNumber(row?.amount),
+      })),
+      discounts: mapEntries(data?.discounts),
+      returns: mapEntries(data?.returns),
+      totals: {
+        sales: toNumber(totals.sales),
+        payments: toNumber(totals.payments),
+        discounts: toNumber(totals.discounts),
+        returns: toNumber(totals.returns),
+        balance: toNumber(totals.balance),
       },
     };
   },

@@ -7,6 +7,7 @@ const getCustomersMock = vi.fn();
 const getStatementMock = vi.fn();
 const getYearlyStatementMock = vi.fn();
 const getYearlySummaryMock = vi.fn();
+const getYearDetailMock = vi.fn();
 const exportJpegMock = vi.fn();
 
 vi.mock('../../utils/exportPrintSheetJpeg', () => ({
@@ -19,6 +20,7 @@ vi.mock('../../services/statementOfAccountService', () => ({
     getStatement: (...args: unknown[]) => getStatementMock(...args),
     getYearlyStatement: (...args: unknown[]) => getYearlyStatementMock(...args),
     getYearlySummary: (...args: unknown[]) => getYearlySummaryMock(...args),
+    getYearDetail: (...args: unknown[]) => getYearDetailMock(...args),
   },
 }));
 
@@ -142,6 +144,35 @@ describe('StatementOfAccountView', () => {
     const row2025 = screen.getByRole('cell', { name: '2025' }).closest('tr');
     expect(row2025).toHaveTextContent('₱300.00');
     expect(screen.getByRole('columnheader', { name: 'Outstanding at year end' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Export JPEG' })).toBeInTheDocument();
+  });
+
+  it('shows the year detail with sales, payments, discounts and returns', async () => {
+    getYearDetailMock.mockResolvedValue({
+      customer: { session_id: 'customer-1', customer_code: 'C-001', company: 'Alpha Motors' },
+      year: 2025,
+      statement_date: '2026-12-20',
+      sales: [{ id: 1, date: '2025-05-14', description: 'Order', reference: 'N-D37898', order_ref: '', amount: 59810 }],
+      payments: [{ id: 2, posted_date: '2025-02-18', dcr: '0537', check_detail: 'SBA 10162425', check_date: '2025-03-15', amount: 14836.25 }],
+      discounts: [{ id: 3, date: '2025-05-14', description: '10% discount - Order N-D37898', reference: 'CM1570', order_ref: 'N-D37898', amount: 5981 }],
+      returns: [],
+      totals: { sales: 59810, payments: 14836.25, discounts: 5981, returns: 0, balance: 38992.75 },
+    });
+    render(<StatementOfAccountView />);
+
+    fireEvent.click(screen.getByRole('button', { name: /search customer/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Alpha Motors' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Year detail' }));
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '2025' } });
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
+
+    expect(await screen.findByRole('heading', { name: /Alpha Motors 2025 Orders, Payments & Balance/i })).toBeInTheDocument();
+    expect(getYearDetailMock).toHaveBeenCalledWith({ customerId: 'customer-1', year: 2025 });
+    expect(screen.getByText('SBA 10162425')).toBeInTheDocument();
+    expect(screen.getByText('15 Mar 2025')).toBeInTheDocument();
+    expect(screen.getByText('CM1570')).toBeInTheDocument();
+    expect(screen.getByText('No returns in 2025.')).toBeInTheDocument();
+    expect(screen.getAllByText('₱38,992.75').length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: 'Export JPEG' })).toBeInTheDocument();
   });
 });
