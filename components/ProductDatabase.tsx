@@ -982,8 +982,8 @@ const ProductDatabase: React.FC<ProductDatabaseProps> = ({
                         return [year, Number(product.sales_by_year?.[year] || 0)] as const;
                       });
                       const background = product.status === 'Active' ? 'bg-white' : 'bg-[#e8e8e8]';
-                      const supplierCosts = (product.supplier_costs || []).slice(0, 3);
-                      const supplierRows = Array.from({ length: 3 }, (_, index) => supplierCosts[index] || null);
+                      const supplierCosts = product.supplier_costs || [];
+                      const supplierRows = Array.from({ length: Math.max(3, supplierCosts.length) }, (_, index) => supplierCosts[index] || null);
                       const currentStock = getConsolidatedStock(product);
                       const isLowStock = currentStock <= Number(product.reorder_quantity || 0);
                       const specifications = getSpecificationRows(product);
