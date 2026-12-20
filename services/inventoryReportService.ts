@@ -19,6 +19,7 @@ export interface WarehouseOption {
 export interface InventoryReportRow {
   id: string;
   partNo: string;
+  originalPartNo: string;
   itemCode: string;
   description: string;
   category: string;
@@ -146,6 +147,7 @@ export const fetchInventoryReport = async (
     const rows: InventoryReportRow[] = (Array.isArray(data?.items) ? data.items : []).map((row: any) => ({
       id: String(row?.id ?? ''),
       partNo: String(row?.part_no || ''),
+      originalPartNo: String(row?.original_part_no || ''),
       itemCode: String(row?.item_code || ''),
       description: String(row?.description || ''),
       category: String(row?.category || ''),

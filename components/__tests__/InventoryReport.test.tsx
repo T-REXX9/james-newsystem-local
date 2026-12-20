@@ -18,6 +18,7 @@ vi.mock('../ToastProvider', () => ({
 const reportRow = {
   id: 'item-1',
   partNo: 'PN-001',
+  originalPartNo: 'OPN-001',
   itemCode: 'IT-001',
   description: 'NOZZLE',
   category: 'Fuel System',
@@ -74,6 +75,8 @@ describe('InventoryReport description filter', () => {
     });
     expect(await screen.findByText('Inventory Report')).toBeInTheDocument();
     expect(screen.getByText('NOZZLE')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'PART NO' }).nextElementSibling).toHaveTextContent('ORIGINAL PART NO');
+    expect(screen.getByRole('cell', { name: 'OPN-001' })).toBeInTheDocument();
     const locationHeader = screen.getByRole('columnheader', { name: 'LOC' });
     expect(locationHeader.nextElementSibling).toHaveTextContent('LAST TRANSACTION DATE');
     expect(locationHeader.nextElementSibling?.nextElementSibling).toHaveTextContent('LAST RR DATE');
@@ -94,7 +97,7 @@ describe('InventoryReport description filter', () => {
     const columnWidths = Array.from(reportTable.querySelectorAll('col')).map((column) =>
       Number.parseFloat((column as HTMLTableColElement).style.width),
     );
-    expect(columnWidths).toHaveLength(12);
+    expect(columnWidths).toHaveLength(13);
     expect(columnWidths.reduce((total, width) => total + width, 0)).toBe(100);
     expect(document.querySelector('style')?.textContent).toContain('size: A4 landscape');
     expect(reportTable.closest('.inventory-report-print-root')).toHaveClass('print:overflow-visible');
@@ -123,7 +126,7 @@ describe('InventoryReport description filter', () => {
       Number.parseFloat((column as HTMLTableColElement).style.width),
     );
     expect(screen.getByText('Product Report')).toBeInTheDocument();
-    expect(columnWidths).toHaveLength(11);
+    expect(columnWidths).toHaveLength(12);
     expect(columnWidths.reduce((total, width) => total + width, 0)).toBe(100);
     const locHeader = screen.getByRole('columnheader', { name: 'LOC' });
     expect(locHeader.nextElementSibling).toHaveTextContent('LAST TRANSACTION DATE');
@@ -173,6 +176,8 @@ describe('InventoryReport description filter', () => {
     expect(blobs).toHaveLength(1);
     const csv = await readBlobText(blobs[0]);
     expect(csv.split('\n')[0]).toContain('Last RR Date,Last RR Qty,Reorder Quantity');
+    expect(csv.split('\n')[0]).toContain('Part No,Original Part No,');
+    expect(csv.split('\n')[1]).toContain('PN-001,OPN-001,');
     expect(csv.split('\n')[1]).toContain('2026-08-12 09:15:00,3,15');
 
     createUrl.mockRestore();
@@ -197,6 +202,8 @@ describe('InventoryReport description filter', () => {
     expect(blobs).toHaveLength(1);
     const csv = await readBlobText(blobs[0]);
     expect(csv.split('\n')[0]).toContain('Last RR Date,Last RR Qty,Reorder Quantity');
+    expect(csv.split('\n')[0]).toContain('Part No,Original Part No,');
+    expect(csv.split('\n')[1]).toContain('PN-001,OPN-001,');
     expect(csv.split('\n')[1]).toContain('2026-08-12 09:15:00,3,15');
 
     createUrl.mockRestore();

@@ -61,6 +61,7 @@ const InventoryRow = memo(({ row, index }: { row: InventoryReportRow; index: num
     <td className={`${tableCellClass} text-center`}>{index + 1}</td>
     <td className={tableCellClass}>{row.description || '—'}</td>
     <PartNumberCell row={row} />
+    <td className={tableCellClass}>{row.originalPartNo || '—'}</td>
     <td className={tableCellClass}>{row.itemCode || '—'}</td>
     <td className={`${tableCellClass} inventory-report-currency text-right font-mono`}>
       {row.vip1Price != null ? formatCurrency(Number(row.vip1Price), true) : '—'}
@@ -83,6 +84,7 @@ const ProductRow = memo(({ row, index }: { row: InventoryReportRow; index: numbe
     <td className={tableCellClass}>{row.description || '—'}</td>
     <td className={tableCellClass}>{row.category || '—'}</td>
     <PartNumberCell row={row} />
+    <td className={tableCellClass}>{row.originalPartNo || '—'}</td>
     <td className={tableCellClass}>{row.itemCode || '—'}</td>
     <td className={tableCellClass}>{row.location || '—'}</td>
     <td className={`${tableCellClass} whitespace-nowrap`}>{formatDateFull(row.lastTransactionDate)}</td>
@@ -216,12 +218,13 @@ const InventoryReport: React.FC = () => {
     let csvRows: string[];
 
     if (isInventoryView) {
-      headers = ['Part No', 'Item Code', 'Description', 'Location', 'Last Transaction Date', 'Last RR Date', 'Last RR Qty', 'Reorder Quantity', 'VIP 1 Price', 'Total Stock', 'Value'];
+      headers = ['Part No', 'Original Part No', 'Item Code', 'Description', 'Location', 'Last Transaction Date', 'Last RR Date', 'Last RR Qty', 'Reorder Quantity', 'VIP 1 Price', 'Total Stock', 'Value'];
       csvRows = [
         headers.join(','),
         ...reportData.map((row) => {
           const values = [
             row.partNo,
+            row.originalPartNo,
             row.itemCode,
             row.description,
             row.location || '',
@@ -237,11 +240,11 @@ const InventoryReport: React.FC = () => {
         }),
       ];
     } else {
-      headers = ['Part No', 'Category', 'Item Code', 'Description', 'Location', 'Last Transaction Date', 'Last RR Date', 'Last RR Qty', 'Reorder Quantity', 'Total Stock'];
+      headers = ['Part No', 'Original Part No', 'Category', 'Item Code', 'Description', 'Location', 'Last Transaction Date', 'Last RR Date', 'Last RR Qty', 'Reorder Quantity', 'Total Stock'];
       csvRows = [
         headers.join(','),
         ...reportData.map((row) => {
-          const values = [row.partNo, row.category, row.itemCode, row.description, row.location || '', row.lastTransactionDate || '', row.lastRrDate || '', row.lastRrQty ?? 0, row.reorderQuantity, row.totalStock];
+          const values = [row.partNo, row.originalPartNo, row.category, row.itemCode, row.description, row.location || '', row.lastTransactionDate || '', row.lastRrDate || '', row.lastRrQty ?? 0, row.reorderQuantity, row.totalStock];
           return values.map(escapeCSV).join(',');
         }),
       ];
@@ -623,19 +626,20 @@ const InventoryReport: React.FC = () => {
               </div>
             ) : isInventoryView ? (
               <div className="overflow-auto print:overflow-visible">
-                <table className="inventory-report-print-table w-full min-w-[1360px] border-collapse text-left print:min-w-0">
+                <table className="inventory-report-print-table w-full min-w-[1480px] border-collapse text-left print:min-w-0">
                   <colgroup>
                     <col style={{ width: '3%' }} />
-                    <col style={{ width: '14%' }} />
                     <col style={{ width: '13%' }} />
-                    <col style={{ width: '8%' }} />
+                    <col style={{ width: '10%' }} />
+                    <col style={{ width: '10%' }} />
+                    <col style={{ width: '7%' }} />
                     <col style={{ width: '8%' }} />
                     <col style={{ width: '5%' }} />
-                    <col style={{ width: '11%' }} />
-                    <col style={{ width: '9%' }} />
-                    <col style={{ width: '7%' }} />
+                    <col style={{ width: '10%' }} />
                     <col style={{ width: '8%' }} />
+                    <col style={{ width: '6%' }} />
                     <col style={{ width: '7%' }} />
+                    <col style={{ width: '6%' }} />
                     <col style={{ width: '7%' }} />
                   </colgroup>
                   <thead>
@@ -643,6 +647,7 @@ const InventoryReport: React.FC = () => {
                       <th className={tableHeadClass}>#</th>
                       <th className={tableHeadClass}>PRODUCT NAME</th>
                       <th className={tableHeadClass}>PART NO</th>
+                      <th className={tableHeadClass}>ORIGINAL PART NO</th>
                       <th className={tableHeadClass}>CODE</th>
                       <th className={tableHeadClass}>VIP 1 PRICE</th>
                       <th className={tableHeadClass}>LOC</th>
@@ -659,7 +664,7 @@ const InventoryReport: React.FC = () => {
                       <InventoryRow key={row.id || `${row.partNo}-${index}`} row={row} index={index} />
                     ))}
                     <tr>
-                      <td colSpan={11} className={`${tableCellClass} text-right font-semibold`}>
+                      <td colSpan={12} className={`${tableCellClass} text-right font-semibold`}>
                         Total Value:
                       </td>
                       <td className={`${tableCellClass} inventory-report-currency text-right font-mono font-semibold`}>
@@ -671,17 +676,18 @@ const InventoryReport: React.FC = () => {
               </div>
             ) : (
               <div className="overflow-auto print:overflow-visible">
-                <table className="inventory-report-print-table w-full min-w-[1100px] border-collapse text-left print:min-w-0">
+                <table className="inventory-report-print-table w-full min-w-[1220px] border-collapse text-left print:min-w-0">
                   <colgroup>
                     <col style={{ width: '3%' }} />
-                    <col style={{ width: '15%' }} />
-                    <col style={{ width: '11%' }} />
-                    <col style={{ width: '14%' }} />
+                    <col style={{ width: '13%' }} />
                     <col style={{ width: '9%' }} />
+                    <col style={{ width: '11%' }} />
+                    <col style={{ width: '11%' }} />
+                    <col style={{ width: '8%' }} />
                     <col style={{ width: '5%' }} />
-                    <col style={{ width: '12%' }} />
-                    <col style={{ width: '10%' }} />
-                    <col style={{ width: '7%' }} />
+                    <col style={{ width: '11%' }} />
+                    <col style={{ width: '9%' }} />
+                    <col style={{ width: '6%' }} />
                     <col style={{ width: '8%' }} />
                     <col style={{ width: '6%' }} />
                   </colgroup>
@@ -691,6 +697,7 @@ const InventoryReport: React.FC = () => {
                       <th className={tableHeadClass}>PRODUCT NAME</th>
                       <th className={tableHeadClass}>CATEGORY</th>
                       <th className={tableHeadClass}>PART NO</th>
+                      <th className={tableHeadClass}>ORIGINAL PART NO</th>
                       <th className={tableHeadClass}>CODE</th>
                       <th className={tableHeadClass}>LOC</th>
                       <th className={tableHeadClass}>LAST TRANSACTION DATE</th>
