@@ -286,7 +286,7 @@ const PurchaseRequestModule: React.FC<PurchaseRequestModuleProps> = ({ initialPR
             <p className="mt-1 text-sm text-slate-500">Fetching details and line items.</p>
           </div>
         ) : viewMode === 'create' ? (
-          <div className="h-full w-full"><PurchaseRequestForm onCancel={backToList} onSubmit={handleCreateSubmit} suppliers={suppliers} initialPRNumber={nextPRNumber} /></div>
+          <div className="h-full w-full overflow-auto"><PurchaseRequestForm onCancel={backToList} onSubmit={handleCreateSubmit} suppliers={suppliers} initialPRNumber={nextPRNumber} /></div>
         ) : (viewMode === 'detail' || viewMode === 'print') && selectedRequest ? (
           <div className="h-full w-full overflow-auto"><PurchaseRequestDetail request={selectedRequest} onBack={handleDetailBack} onUpdate={handleUpdate} onUpdateItem={handleUpdateItem} onDeleteItem={handleDeleteItem} onAddItem={handleAddItem} onConvert={handleConvertPO} onPrint={() => setViewMode('print')} onUnpost={handleUnpost} onDelete={handleDeleteRequest} products={products} suppliers={suppliers} /></div>
         ) : deepLinkLoading ? (
