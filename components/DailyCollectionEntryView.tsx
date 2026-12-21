@@ -10,6 +10,8 @@ import {
   CollectionPaymentTransaction,
   CollectionUnpaidRow,
   LEGACY_COLLECTION_ITEM_STATUSES,
+  REVERSING_COLLECTION_ITEM_STATUSES,
+  isReversingCollectionItemStatus,
   CollectionPaymentLineUpdate,
 } from '../services/dailyCollectionService';
 import { formatAccountingTimestamp } from '../utils/formatUtils';
@@ -1626,7 +1628,11 @@ const DailyCollectionEntryView: React.FC<{
                                   onChange={(e) => setEditingItem((current) => current ? { ...current, status: e.target.value } : current)}
                                   disabled={savingItemId === item.lid || (posted && item.lstatus.toLowerCase() === 'cancelled')}
                                 >
-                                  {LEGACY_COLLECTION_ITEM_STATUSES.map((statusOption) => (
+                                  {/* A bounced posted check is already out of the ledger; it can only move to another bounce or Cancelled. */}
+                                  {(posted && isReversingCollectionItemStatus(item.lstatus)
+                                    ? REVERSING_COLLECTION_ITEM_STATUSES
+                                    : LEGACY_COLLECTION_ITEM_STATUSES
+                                  ).map((statusOption) => (
                                     <option key={statusOption} value={statusOption}>
                                       {statusOption}
                                     </option>

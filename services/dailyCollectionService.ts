@@ -103,6 +103,12 @@ export const LEGACY_COLLECTION_ITEM_STATUSES = [
 
 export type LegacyCollectionItemStatus = typeof LEGACY_COLLECTION_ITEM_STATUSES[number];
 
+// On a posted line these statuses take the payment back out of the ledger, so it cannot be restored.
+export const REVERSING_COLLECTION_ITEM_STATUSES: readonly string[] = ['1st Bounce', '2nd Bounce', 'Cancelled'];
+
+export const isReversingCollectionItemStatus = (status?: string | null): boolean =>
+  REVERSING_COLLECTION_ITEM_STATUSES.some((value) => value.toLowerCase() === (status || '').trim().toLowerCase());
+
 export type CollectionCustomer = {
   id: string;
   code: string;

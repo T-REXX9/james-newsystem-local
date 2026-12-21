@@ -483,6 +483,57 @@ describe('DailyCollectionEntryView scrolling', () => {
     });
   });
 
+  it('only offers bounce or cancel statuses on a bounced posted payment line', async () => {
+    localAuthState.session = {
+      userProfile: {
+        id: 'staff-1',
+        role: 'Staff',
+        action_permissions: {
+          global: { can_edit: true },
+          pages: { 'Daily Collection Entry': { can_edit: true } },
+        },
+      },
+      context: { permissions: { web: [] } },
+    };
+    const header = {
+      lrefno: 'REF-BOUNCE',
+      lcolection_no: 'DCR-BOUNCE',
+      lstatus: 'Posted',
+      ldatetime: '2026-08-04',
+      total_amt: 100,
+      created_by: 'staff-1',
+      approved_by: 'staff-2',
+    };
+    vi.mocked(dailyCollectionService.listCollections).mockResolvedValue([header]);
+    vi.mocked(dailyCollectionService.getCollection).mockResolvedValue(header);
+    vi.mocked(dailyCollectionService.getCollectionItems).mockResolvedValue([{
+      lid: 41,
+      lrefno: 'REF-BOUNCE',
+      lcustomer: 'customer-41',
+      lcustomer_fname: 'Bounced Customer',
+      lcustomer_lname: '',
+      ltype: 'Check',
+      lbank: 'PBB',
+      lchk_no: '12202',
+      lchk_date: '2026-08-04',
+      lamt: 100,
+      lstatus: '1st Bounce',
+      lremarks: 'BOUNCED CHECK',
+      lcollect_date: '2026-08-04',
+      lpost: 1,
+      lcollection_status: 'Posted',
+      ltransaction_no: '',
+      created_at: '2026-08-04T00:00:00Z',
+    }]);
+
+    render(<DailyCollectionEntryView />);
+    const row = (await screen.findByText('Bounced Customer')).closest('tr') as HTMLElement;
+    fireEvent.click(within(row).getByRole('button', { name: 'Edit' }));
+
+    const statusSelect = within(row).getByDisplayValue('1st Bounce') as HTMLSelectElement;
+    expect(Array.from(statusSelect.options).map((option) => option.value)).toEqual(['1st Bounce', '2nd Bounce', 'Cancelled']);
+  });
+
   it('lets a user change the customer on an unposted payment line', async () => {
     localAuthState.session = {
       userProfile: {
