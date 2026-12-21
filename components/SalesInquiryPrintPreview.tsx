@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Printer, XCircle } from 'lucide-react';
 import { formatSalesInquiryBrand } from '../constants/salesInquiryBrand';
 import { Contact, SalesInquiry, VipTierConfig } from '../types';
@@ -33,7 +34,14 @@ const moneyFormatter = new Intl.NumberFormat('en-PH', {
 const printStyles = `
   @page {
     size: auto;
-    margin: 0.5cm;
+    margin: 0.5cm 0.5cm 1cm;
+
+    @bottom-right {
+      content: "Page " counter(page) " of " counter(pages);
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: 10px;
+      color: #000;
+    }
   }
 
   .sales-inquiry-print-root {
@@ -210,6 +218,11 @@ const printStyles = `
       visibility: hidden;
     }
 
+    /* Drop the app behind the preview so its height adds no blank pages. */
+    body > :not(.sales-inquiry-print-root) {
+      display: none !important;
+    }
+
     .sales-inquiry-print-root,
     .sales-inquiry-print-root * {
       visibility: visible;
@@ -318,7 +331,7 @@ const SalesInquiryPrintPreview: React.FC<SalesInquiryPrintPreviewProps> = ({
     return () => window.cancelAnimationFrame(frame);
   }, [captureMode, onSheetReady, inquiry]);
 
-  return (
+  return createPortal(
     <div
       className={
         captureMode
@@ -549,7 +562,8 @@ const SalesInquiryPrintPreview: React.FC<SalesInquiryPrintPreviewProps> = ({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 
