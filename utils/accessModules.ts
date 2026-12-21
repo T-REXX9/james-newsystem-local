@@ -41,6 +41,8 @@ const PAGE_ACTION_OVERRIDES: Record<string, ActionPermissionName[]> = {
   'warehouse-reports-incident-items-report': ['can_view', 'can_approve'],
   'warehouse-reports-incident-reports': ['can_view', 'can_approve'],
   'maintenance-profile-recycle-bin': ['can_view', 'can_edit', 'can_view_all_records'],
+  // View reads Facebook Messenger conversations; Add sends replies.
+  'communication-messenger-inbox': ['can_view', 'can_add'],
 };
 
 const canonicalizePageId = (pageId: string): string => MODULE_ID_ALIASES[pageId] || pageId;

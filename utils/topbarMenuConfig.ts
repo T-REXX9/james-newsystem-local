@@ -20,6 +20,7 @@ import {
   Receipt,
   Activity,
   Facebook,
+  MessagesSquare,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -527,6 +528,12 @@ export const TOPBAR_MENU_CONFIG: TopbarMainMenu[] = [
             label: 'SMS Templates',
             route: 'communication-sms-templates',
             icon: MessageSquare,
+          },
+          {
+            id: 'communication-messenger-inbox',
+            label: 'Messenger Inbox',
+            route: 'communication-messenger-inbox',
+            icon: MessagesSquare,
           },
           {
             id: 'communication-call-auto-replies',

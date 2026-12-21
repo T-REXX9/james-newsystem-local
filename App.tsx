@@ -82,6 +82,7 @@ import SmsCampaignPreparationView from './components/SmsCampaignPreparationView'
 import SmsTemplatesView from './components/SmsTemplatesView';
 import CallAutoReplySettingsView from './components/CallAutoReplySettingsView';
 import FacebookConnectionView from './components/FacebookConnectionView';
+import MessengerInboxView from './components/MessengerInboxView';
 
 import { logAuth } from './services/activityLogService';
 import { UserProfile } from './types';
@@ -1040,6 +1041,8 @@ const App: React.FC = () => {
         return <SmsTemplatesView currentUser={userProfile} />;
       case 'communication-call-auto-replies':
         return <CallAutoReplySettingsView currentUser={userProfile} />;
+      case 'communication-messenger-inbox':
+        return <MessengerInboxView currentUser={userProfile} />;
       case 'communication-facebook-connection':
         return <FacebookConnectionView currentUser={userProfile} />;
 

@@ -376,6 +376,7 @@ export const AVAILABLE_APP_MODULES = [
   { id: 'maintenance-profile-server-maintenance', label: 'Server Maintenance' },
   { id: 'communication-sms-blasting', label: 'SMS Blasting' },
   { id: 'communication-sms-templates', label: 'SMS Templates' },
+  { id: 'communication-messenger-inbox', label: 'Messenger Inbox' },
   { id: 'communication-call-auto-replies', label: 'Missed-Call Replies' },
   { id: 'communication-facebook-connection', label: 'Facebook Connection' },
 ];
