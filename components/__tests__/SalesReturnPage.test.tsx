@@ -187,3 +187,38 @@ it.each([
   await user.click(screen.getByRole('button', { name: 'Save Remarks' }));
   expect(updateMessage).toHaveBeenCalledWith('posted-ref', { remark: 'Fixed remark', note: '', complaint_note: '' });
 });
+
+it('shows the discount the server fills in when items change, and keeps unsaved edits (case 195)', async () => {
+  const user = userEvent.setup();
+  const record = (discount: number) => mapSalesReturnRecord({
+    lrefno: 'ret-1', lcredit_no: 'CM-1', lstatus: 'Pending', ldate: '2026-01-01', ltype: 'Invoice',
+    linvoice_refno: 'inv-1', linvoice_no: 'D-100', lcustomer: 'cust-1', ldiscount_amt: discount, remarks_editable: true,
+  });
+  const line = (id: number, qty: number) => ({
+    id, created_at: '', item_code: `ITEM-${id}`, part_no: '', brand: '', location: '', description: '',
+    qty, original_qty: 10, unit_price: 1000, amount: qty * 1000, remark: '',
+  });
+  vi.mocked(fetchContacts).mockResolvedValue([{ id: 'cust-1', company: 'Test Customer' } as Contact]);
+  vi.spyOn(salesReturnService, 'list').mockResolvedValue({
+    items: [record(950)], meta: { page: 1, per_page: 50, total: 1, total_pages: 1 },
+  });
+  vi.spyOn(salesReturnService, 'incidentReports').mockResolvedValue([]);
+  vi.spyOn(salesReturnService, 'show').mockResolvedValueOnce(record(950)).mockResolvedValue(record(380));
+  vi.spyOn(salesReturnService, 'items').mockResolvedValueOnce([line(1, 3), line(2, 2)]).mockResolvedValue([line(2, 2)]);
+  vi.spyOn(salesReturnService, 'deleteItem').mockResolvedValue(undefined as never);
+  const update = vi.spyOn(salesReturnService, 'update').mockResolvedValue(record(380));
+
+  render(<SalesReturnPage initialMonth="01" initialYear="2026" initialSalesReturnRefNo="ret-1" />);
+  expect(await screen.findByLabelText('Discount Amount')).toHaveValue(950);
+  await user.type(screen.getByLabelText('Tracking No.'), 'TRK-9');
+
+  await user.click((await screen.findAllByTitle('Remove item'))[0]);
+  await user.click(await screen.findByRole('button', { name: 'Delete' }));
+
+  await waitFor(() => expect(screen.getByLabelText('Discount Amount')).toHaveValue(380));
+  expect(screen.getByText('₱1,620.00')).toBeInTheDocument();
+  expect(screen.getByLabelText('Tracking No.')).toHaveValue('TRK-9');
+
+  await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+  expect(update).toHaveBeenCalledWith('ret-1', expect.objectContaining({ discount_amt: 380, tracking_no: 'TRK-9' }));
+});

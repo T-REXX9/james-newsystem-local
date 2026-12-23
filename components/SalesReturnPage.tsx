@@ -1049,6 +1049,7 @@ const SalesReturnPage: React.FC<SalesReturnPageProps> = ({ initialMonth, initial
   const [dateDraft, setDateDraft] = useState(localTodayYmd());
   const [savingDate, setSavingDate] = useState(false);
   const [headerDraft, setHeaderDraft] = useState<Record<string, string>>({});
+  const itemRefreshRef = useRef<{ refno: string; discount: string } | null>(null);
   const [savingHeader, setSavingHeader] = useState(false);
 
   const [loadingList, setLoadingList] = useState(false);
@@ -1104,6 +1105,13 @@ const SalesReturnPage: React.FC<SalesReturnPageProps> = ({ initialMonth, initial
   });
 
   useEffect(() => {
+    const itemRefresh = itemRefreshRef.current;
+    itemRefreshRef.current = null;
+    if (selected && itemRefresh?.refno === selected.lrefno) {
+      // Only the items changed: follow the new discount but keep unsaved edits, including a typed discount.
+      setHeaderDraft((prev) => (prev.discount_amt === itemRefresh.discount ? { ...prev, discount_amt: String(selected.ldiscount_amt) } : prev));
+      return;
+    }
     setDateDraft((selected?.ldate || '').slice(0, 10) || localTodayYmd());
     if (selected) setHeaderDraft({
       customer_id: selected.customer_id, invoice_refno: selected.linvoice_refno, invoice_no: selected.linvoice_no,
@@ -1319,6 +1327,17 @@ const SalesReturnPage: React.FC<SalesReturnPageProps> = ({ initialMonth, initial
       .finally(() => setLoadingSource(false));
   }, [debouncedSourceSearch, showSourceItems, selected?.ltype, selected?.linvoice_refno, selected?.customer_id]);
 
+  // Case 195: the server updates the return's discount with its items, so reload both.
+  const reloadItemsAndDiscount = async () => {
+    const [header, updatedItems] = await Promise.all([
+      salesReturnService.show(selectedRefno),
+      salesReturnService.items(selectedRefno),
+    ]);
+    itemRefreshRef.current = { refno: header.lrefno, discount: String(selected?.ldiscount_amt ?? 0) };
+    setItems(updatedItems);
+    setSelected((current) => (current && current.lrefno !== header.lrefno ? current : header));
+  };
+
   const handleAddSourceItem = async (si: SourceItem, qty: number, remark: string) => {
     setActionLoading(true);
     try {
@@ -1337,8 +1356,7 @@ const SalesReturnPage: React.FC<SalesReturnPageProps> = ({ initialMonth, initial
         remark,
       });
       // Refresh items and source items
-      const updatedItems = await salesReturnService.items(selectedRefno);
-      setItems(updatedItems);
+      await reloadItemsAndDiscount();
       if (selected && (!selected.linvoice_refno || selected.ltype === 'No Reference')) {
         await loadPurchasedReturnItems(debouncedSourceSearch);
       } else if (!si.is_catalog_item) {
@@ -1365,8 +1383,7 @@ const SalesReturnPage: React.FC<SalesReturnPageProps> = ({ initialMonth, initial
         setActionLoading(true);
         try {
           await salesReturnService.deleteItem(itemId);
-          const updatedItems = await salesReturnService.items(selectedRefno);
-          setItems(updatedItems);
+          await reloadItemsAndDiscount();
           loadList();
         } catch (err: any) {
       if (shouldSuppressAuthError(err)) return;
