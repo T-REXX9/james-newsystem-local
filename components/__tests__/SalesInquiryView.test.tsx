@@ -26,6 +26,7 @@ const markNotificationsAsReadByEntityKeyMock = vi.fn();
 const resolveNotificationUserIdMock = vi.fn();
 const fetchCouriersMock = vi.fn();
 const fetchRemarkTemplatesMock = vi.fn();
+const listCustomerReferralsMock = vi.fn();
 
 vi.mock('html2canvas', () => ({
   default: (...args: any[]) => html2canvasMock(...args),
@@ -88,6 +89,11 @@ vi.mock('../../services/courierLocalApiService', () => ({
 
 vi.mock('../../services/remarkTemplateLocalApiService', () => ({
   fetchRemarkTemplates: (...args: any[]) => fetchRemarkTemplatesMock(...args),
+}));
+
+vi.mock('../../services/referralDiscountService', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../services/referralDiscountService')>(),
+  listCustomerReferrals: (...args: any[]) => listCustomerReferralsMock(...args),
 }));
 
 vi.mock('../../services/salesOrderLocalApiService', () => ({
@@ -289,6 +295,115 @@ describe('SalesInquiryView', () => {
     await waitFor(() => expect(convertToOrderMock).toHaveBeenCalledWith('inq-1'));
   });
 
+  describe('Generate SO with changes on screen', () => {
+    const item = { id: 'item-1', inquiry_id: 'inq-1', item_id: 'p-1', qty: 1, part_no: 'PN-1', item_code: 'IC-1', location: '', description: 'Widget', unit_price: 10000, amount: 10000, approval_status: 'approved' };
+
+    const openInquiry = async (overrides: Record<string, any> = {}) => {
+      const inquiry = makeInquiry({
+        status: SalesInquiryStatus.APPROVED,
+        confirmed_at: '2026-09-25 10:00:00',
+        items: [item],
+        ...overrides,
+      });
+      getAllSalesInquiriesMock.mockResolvedValue([inquiry]);
+      getSalesInquiryMock.mockResolvedValue(inquiry);
+      updateSalesInquiryMock.mockResolvedValue(inquiry);
+      convertToOrderMock.mockResolvedValue({ id: 'so-1', order_no: 'SO-1' });
+      getSalesOrderMock.mockResolvedValue({ id: 'so-1', order_no: 'SO-1' });
+      render(<SalesInquiryView initialInquiryId="inq-1" />);
+      await waitFor(() => expect(screen.getByLabelText('Customer')).toBeEnabled());
+      await waitFor(() => expect(screen.getAllByText('Widget').length).toBeGreaterThan(0));
+      return inquiry;
+    };
+
+    const expectSavedBeforeConversion = async (saved: Record<string, any>) => {
+      await waitFor(() => expect(convertToOrderMock).toHaveBeenCalledWith('inq-1'));
+      expect(updateSalesInquiryMock.mock.calls[0]?.slice(0, 2)).toEqual(['inq-1', expect.objectContaining(saved)]);
+      expect(updateSalesInquiryMock.mock.invocationCallOrder[0]).toBeLessThan(convertToOrderMock.mock.invocationCallOrder[0]);
+    };
+
+    beforeEach(() => {
+      updateSalesInquiryMock.mockReset();
+      convertToOrderMock.mockReset();
+      approveInquiryMock.mockClear();
+      listCustomerReferralsMock.mockResolvedValue({
+        settings: { name: 'Referral Discount', percentage: 10, validity_months: 12, active: true },
+        referrals: [{
+          id: 7, referred_customer_id: 'c-2', referred_company: 'No Contacts Inc', created_at: '2026-09-01',
+          earned_date: '2026-09-02', expires_date: '2027-09-02', status: 'available', used_document_type: null, used_document_no: null,
+        }],
+      });
+    });
+
+    it('saves a referral discount that was switched on but not confirmed', async () => {
+      const user = userEvent.setup();
+      await openInquiry();
+      await user.click(await screen.findByRole('switch', { name: 'Use Referral Discount' }));
+      await user.click(screen.getAllByRole('button', { name: /generate so/i })[0]);
+      await expectSavedBeforeConversion({ referral_id: 7 });
+    });
+
+    it('saves a VIP discount that was switched back on but not confirmed', async () => {
+      const user = userEvent.setup();
+      await openInquiry({ vip_disabled: true });
+      await user.click(await screen.findByRole('switch', { name: 'VIP Discount' }));
+      await user.click(screen.getAllByRole('button', { name: /generate so/i })[0]);
+      await expectSavedBeforeConversion({ vip_disabled: false });
+    });
+
+    it('saves other unconfirmed edits', async () => {
+      const user = userEvent.setup();
+      await openInquiry();
+      await user.type(screen.getAllByPlaceholderText('if applicable')[0], 'Friday');
+      await user.click(screen.getAllByRole('button', { name: /generate so/i })[0]);
+      await expectSavedBeforeConversion({ promise_to_pay: 'Friday' });
+    });
+
+    it('does not create the Sales Order when saving the edits fails', async () => {
+      const user = userEvent.setup();
+      await openInquiry({ status: SalesInquiryStatus.DRAFT });
+      updateSalesInquiryMock.mockRejectedValue(new Error('Save failed'));
+      await user.type(screen.getAllByPlaceholderText('if applicable')[0], 'Friday');
+      await user.click(screen.getAllByRole('button', { name: /generate so/i })[0]);
+      await waitFor(() => expect(updateSalesInquiryMock).toHaveBeenCalled());
+      await waitFor(() => expect(screen.getAllByRole('button', { name: /generate so/i })[0]).toBeEnabled());
+      expect(approveInquiryMock).not.toHaveBeenCalled();
+      expect(convertToOrderMock).not.toHaveBeenCalled();
+    });
+
+    it('does not re-save an untouched inquiry whose blank details are filled from the customer', async () => {
+      const user = userEvent.setup();
+      await openInquiry({ delivery_address: '', terms: '' });
+      await user.click(screen.getAllByRole('button', { name: /generate so/i })[0]);
+      await waitFor(() => expect(convertToOrderMock).toHaveBeenCalledWith('inq-1'));
+      expect(updateSalesInquiryMock).not.toHaveBeenCalled();
+    });
+
+    it('still converts an untouched inquiry whose customer is not in the picker', async () => {
+      const user = userEvent.setup();
+      const inquiry = makeInquiry({ contact_id: 'c-hidden', status: SalesInquiryStatus.APPROVED, confirmed_at: '2026-09-25 10:00:00', items: [item] });
+      getAllSalesInquiriesMock.mockResolvedValue([inquiry]);
+      getSalesInquiryMock.mockResolvedValue(inquiry);
+      convertToOrderMock.mockResolvedValue({ id: 'so-1', order_no: 'SO-1' });
+      render(<SalesInquiryView initialInquiryId="inq-1" />);
+      await user.click((await screen.findAllByRole('button', { name: /generate so/i }))[0]);
+      await waitFor(() => expect(convertToOrderMock).toHaveBeenCalledWith('inq-1'));
+      expect(updateSalesInquiryMock).not.toHaveBeenCalled();
+    });
+
+    it('saves a discount switch when leaving a confirmed inquiry', async () => {
+      const user = userEvent.setup();
+      await openInquiry();
+      await user.click(await screen.findByRole('switch', { name: 'Use Referral Discount' }));
+      let result: Promise<boolean> | undefined;
+      window.dispatchEvent(new CustomEvent('sales-inquiry:before-navigation', {
+        detail: { targetTab: 'sales-transaction-sales-order', waitUntil: (promise: Promise<boolean>) => { result = promise; } },
+      }));
+      await expect(result).resolves.toBe(true);
+      expect(updateSalesInquiryMock.mock.calls[0]?.[1]).toEqual(expect.objectContaining({ referral_id: 7 }));
+    });
+  });
+
   it('allows saving after confirming an inquiry', async () => {
     const user = userEvent.setup();
     const inquiry = makeInquiry({
@@ -441,6 +556,7 @@ describe('SalesInquiryView', () => {
     resolveNotificationUserIdMock.mockResolvedValue('user-2');
     fetchCouriersMock.mockResolvedValue({ items: [] });
     fetchRemarkTemplatesMock.mockResolvedValue({ items: [] });
+    listCustomerReferralsMock.mockRejectedValue(new Error('No referrals'));
     fetchProductByIdMock.mockImplementation(async (id: string) => (
       id
         ? {

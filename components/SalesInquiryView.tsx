@@ -131,6 +131,8 @@ type LoadedFormSnapshot = {
   newInquiryType: string;
   urgency: string;
   urgencyDate: string;
+  vipDisabled: boolean;
+  selectedReferralId: number | null;
   items: InquiryItemRow[];
 };
 
@@ -900,20 +902,26 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
       };
     });
 
+    const formSalesDate = normalizedSalesDate || getLocalDateInputValue();
+    const formSalesTime = normalizedSalesTime || getLocalTimeInputValue();
+    const formDeliveryAddress = inquiry.delivery_address || customer?.deliveryAddress || customer?.address || '';
+    const formCreditLimit = Number.isFinite(inquiry.credit_limit) ? inquiry.credit_limit : (customer?.creditLimit || 0);
+    const formTerms = inquiry.terms || customer?.terms || '';
+
     setSelectedCustomer(customer);
-    setSalesDate(normalizedSalesDate || getLocalDateInputValue());
+    setSalesDate(formSalesDate);
     setVipDisabled(Boolean(inquiry.vip_disabled));
     setSelectedReferralId(inquiry.referral_id ?? null);
-    setSalesTime(normalizedSalesTime || getLocalTimeInputValue());
+    setSalesTime(formSalesTime);
     setSalesPerson(inquiry.sales_person || '');
-    setDeliveryAddress(inquiry.delivery_address || customer?.deliveryAddress || customer?.address || '');
+    setDeliveryAddress(formDeliveryAddress);
     setReferenceNo(inquiry.inquiry_no || '');
     setCustomerReference(inquiry.customer_reference || '');
     setSendBy(inquiry.send_by || '');
     setPoNumber(inquiry.po_number || '');
     setPriceGroup(rawPriceGroup);
-    setCreditLimit(Number.isFinite(inquiry.credit_limit) ? inquiry.credit_limit : (customer?.creditLimit || 0));
-    setTerms(inquiry.terms || customer?.terms || '');
+    setCreditLimit(formCreditLimit);
+    setTerms(formTerms);
     setPromiseToPay(inquiry.promise_to_pay || '');
     setRemarks(inquiry.remarks || '');
     setInquiryType(inquiry.inquiry_type || 'General');
@@ -926,20 +934,21 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
     setSubmitError('');
     setSubmitCount(0);
 
+    // Same values as the form above (including customer defaults), so only real edits count as unsaved.
     setLoadedSnapshot({
       inquiryId: inquiry.id,
-      contactId: inquiry.contact_id,
-      salesDate: normalizedSalesDate || '',
-      salesTime: normalizedSalesTime || '',
+      contactId: customer?.id || '',
+      salesDate: formSalesDate,
+      salesTime: formSalesTime,
       salesPerson: inquiry.sales_person || '',
-      deliveryAddress: inquiry.delivery_address || '',
+      deliveryAddress: formDeliveryAddress,
       referenceNo: inquiry.inquiry_no || '',
       customerReference: inquiry.customer_reference || '',
       sendBy: inquiry.send_by || '',
       poNumber: inquiry.po_number || '',
       priceGroup: rawPriceGroup,
-      creditLimit: inquiry.credit_limit || 0,
-      terms: inquiry.terms || '',
+      creditLimit: formCreditLimit,
+      terms: formTerms,
       promiseToPay: inquiry.promise_to_pay || '',
       remarks: inquiry.remarks || '',
       inquiryType: inquiry.inquiry_type || 'General',
@@ -947,6 +956,8 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
       newInquiryType: '',
       urgency: inquiry.urgency || 'N/A',
       urgencyDate: inquiry.urgency_date || '',
+      vipDisabled: Boolean(inquiry.vip_disabled),
+      selectedReferralId: inquiry.referral_id ?? null,
       items: mappedItems,
     });
   }, [customerMap]);
@@ -1699,16 +1710,17 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
     ) {
       return;
     }
+    if (selectedInquiry.status === SalesInquiryStatus.DRAFT && !canApprove) {
+      addToast({ type: 'error', message: 'You do not have Approve permission for Sales Inquiry.' });
+      return;
+    }
+    // The Sales Order is created from the saved inquiry, so save what is on screen first.
+    if (hasUnsavedSavedInquiryChanges && !(await handleSubmit({ preventDefault: () => undefined } as React.FormEvent))) return;
 
     setLoading(true);
     try {
       const creatorUserId = await resolveNotificationUserId(selectedInquiry.created_by, selectedInquiry.sales_person);
       if (selectedInquiry.status === SalesInquiryStatus.DRAFT) {
-        if (!canApprove) {
-          addToast({ type: 'error', message: 'You do not have Approve permission for Sales Inquiry.' });
-          setLoading(false);
-          return;
-        }
         const approvedInquiry = await approveInquiry(selectedInquiry.id);
         if (approvedInquiry?.id) {
           setSelectedInquiry(approvedInquiry);
@@ -1815,6 +1827,8 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
     setNewInquiryType(loadedSnapshot.newInquiryType);
     setUrgency(loadedSnapshot.urgency);
     setUrgencyDate(loadedSnapshot.urgencyDate);
+    setVipDisabled(loadedSnapshot.vipDisabled);
+    setSelectedReferralId(loadedSnapshot.selectedReferralId);
     setItems(loadedSnapshot.items);
     setValidationErrors({});
     setSubmitError('');
@@ -1832,7 +1846,7 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
     && !isCreatingNew
     && loadedSnapshot?.inquiryId === selectedInquiry.id
     && (
-      selectedCustomer?.id !== loadedSnapshot.contactId
+      (selectedCustomer?.id || '') !== loadedSnapshot.contactId
       || salesDate !== loadedSnapshot.salesDate
       || salesTime !== loadedSnapshot.salesTime
       || salesPerson !== loadedSnapshot.salesPerson
@@ -1851,6 +1865,8 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
       || newInquiryType !== loadedSnapshot.newInquiryType
       || urgency !== loadedSnapshot.urgency
       || urgencyDate !== loadedSnapshot.urgencyDate
+      || vipDisabled !== loadedSnapshot.vipDisabled
+      || selectedReferralId !== loadedSnapshot.selectedReferralId
       || JSON.stringify(items) !== JSON.stringify(loadedSnapshot.items)
     )
   );
