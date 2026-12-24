@@ -8,7 +8,10 @@ export const MESSENGER_MAX_TEXT_LENGTH = 2000;
 
 export type MessengerConversation = {
   id: number;
+  /** The person's name on Facebook. */
   customer_name: string | null;
+  /** Customer Database name, when this profile is linked to a customer. */
+  linked_customer_name?: string | null;
   profile_pic: string | null;
   last_message_text: string;
   last_message_at: string | null;
@@ -34,8 +37,21 @@ export type MessengerMessage = {
 
 export type MessengerConversationList = {
   connected: boolean;
+  has_more?: boolean;
   conversations: MessengerConversation[];
 };
+
+export type MessengerImport = {
+  status: 'running' | 'stopped' | 'done';
+  conversations_checked: number;
+  people_added: number;
+  messages_added: number;
+  conversations_skipped: number;
+  error: string | null;
+  started_at: string;
+};
+
+export const facebookName = (conversation: Pick<MessengerConversation, 'customer_name'>): string => conversation.customer_name || 'Facebook customer';
 
 export type MessengerThread = {
   conversation: MessengerConversation;
@@ -62,8 +78,11 @@ const unwrapData = async <T,>(response: Response): Promise<T> => {
   return payload?.data as T;
 };
 
-export async function fetchMessengerConversations(search = ''): Promise<MessengerConversationList> {
-  const query = search.trim() ? `?search=${encodeURIComponent(search.trim())}` : '';
+export async function fetchMessengerConversations(search = '', limit?: number): Promise<MessengerConversationList> {
+  const params = new URLSearchParams();
+  if (search.trim()) params.set('search', search.trim());
+  if (limit) params.set('limit', String(limit));
+  const query = params.toString() ? `?${params}` : '';
   const response = await fetch(`${API_BASE_URL}/messenger/conversations${query}`, {
     headers: { Accept: 'application/json', ...authHeaders() },
   });
@@ -93,6 +112,44 @@ export async function markMessengerConversationRead(conversationId: number): Pro
     headers: { Accept: 'application/json', ...authHeaders() },
   });
   await unwrapData<{ read: boolean }>(response);
+}
+
+const customerProfilesUrl = (customerId: string) => `${API_BASE_URL}/messenger/customers/${encodeURIComponent(customerId)}/profiles`;
+
+export async function fetchCustomerFacebookProfiles(customerId: string): Promise<MessengerConversation[]> {
+  const response = await fetch(customerProfilesUrl(customerId), { headers: { Accept: 'application/json', ...authHeaders() } });
+  return (await unwrapData<{ profiles: MessengerConversation[] }>(response)).profiles;
+}
+
+export async function linkCustomerFacebookProfile(customerId: string, conversationId: number): Promise<MessengerConversation[]> {
+  const response = await fetch(customerProfilesUrl(customerId), {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify({ conversation_id: conversationId }),
+  });
+  return (await unwrapData<{ profiles: MessengerConversation[] }>(response)).profiles;
+}
+
+export async function unlinkCustomerFacebookProfile(customerId: string, conversationId: number): Promise<MessengerConversation[]> {
+  const response = await fetch(`${customerProfilesUrl(customerId)}/${conversationId}`, {
+    method: 'DELETE',
+    headers: { Accept: 'application/json', ...authHeaders() },
+  });
+  return (await unwrapData<{ profiles: MessengerConversation[] }>(response)).profiles;
+}
+
+export async function fetchMessengerImport(): Promise<MessengerImport | null> {
+  const response = await fetch(`${API_BASE_URL}/messenger/import`, { headers: { Accept: 'application/json', ...authHeaders() } });
+  return (await unwrapData<{ import: MessengerImport | null }>(response)).import;
+}
+
+/** Imports one batch of past conversations; call again while the status is "running". */
+export async function runMessengerImportStep(): Promise<MessengerImport> {
+  const response = await fetch(`${API_BASE_URL}/messenger/import/step`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', ...authHeaders() },
+  });
+  return (await unwrapData<{ import: MessengerImport }>(response)).import;
 }
 
 /** True while Facebook still allows a normal reply. */

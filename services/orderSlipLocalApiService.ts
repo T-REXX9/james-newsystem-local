@@ -93,6 +93,7 @@ const mapOrderSlipSummary = (raw: any): OrderSlip => {
     promise_to_pay: String(raw?.promise_to_pay || ''),
     po_number: String(raw?.po_number || ''),
     remarks: String(raw?.remarks || ''),
+    discount_remarks: String(raw?.discount_remarks || ''),
     inquiry_type: '',
     urgency: '',
     urgency_date: '',

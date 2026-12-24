@@ -1400,6 +1400,8 @@ export interface SalesInquiry {
   promise_to_pay: string;
   po_number: string;
   remarks?: string;
+  /** Discount history written by the system. Screen only: never print, export or send it. */
+  discount_remarks?: string;
   inquiry_type: string;
   urgency: string;
   urgency_date?: string;
@@ -1521,6 +1523,8 @@ export interface SalesOrder {
   promise_to_pay: string;
   po_number: string;
   remarks?: string;
+  /** Discount history written by the system. Screen only: never print, export or send it. */
+  discount_remarks?: string;
   inquiry_type: string;
   urgency: string;
   urgency_date?: string;
@@ -1616,6 +1620,8 @@ export interface OrderSlip {
   promise_to_pay: string;
   po_number: string;
   remarks?: string;
+  /** Discount history written by the system. Screen only: never print, export or send it. */
+  discount_remarks?: string;
   inquiry_type: string;
   urgency: string;
   urgency_date?: string;
@@ -1706,6 +1712,8 @@ export interface Invoice {
   promise_to_pay: string;
   po_number: string;
   remarks?: string;
+  /** Discount history written by the system. Screen only: never print, export or send it. */
+  discount_remarks?: string;
   debit_memo_no?: string;
   tracking_no?: string;
   inquiry_type: string;

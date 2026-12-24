@@ -32,6 +32,7 @@ import { applyOptimisticUpdate } from '../utils/optimisticUpdates';
 import CustomerStarIndicator from './CustomerStarIndicator';
 import { getLocalAuthSession } from '../services/localAuthService';
 import { normalizePriceGroup } from '../constants/pricingGroups';
+import DiscountRemarks from './DiscountRemarks';
 import OrderSlipPrintPreview from './OrderSlipPrintPreview';
 import { persistedVipDiscount } from '../utils/vipDocumentDiscount';
 import VipDocumentTotals from './VipDocumentTotals';
@@ -929,6 +930,7 @@ const OrderSlipView: React.FC<OrderSlipViewProps> = ({ initialSlipId, initialSli
               <div className="grid grid-cols-[7%_38%_10%_18%_9%_18%] items-center">
                 <div className="col-span-2"></div><label className={legacyLabelClass}>Del. to:</label><div className="pl-2"><input readOnly value={selectedSlip?.delivered_to || ''} className={legacyInputClass} /></div><label className={legacyLabelClass}>PO No.:</label><div><input readOnly value={selectedSlip?.po_number || ''} className={legacyInputClass} /></div>
               </div>
+              {selectedSlip && <DiscountRemarks value={selectedSlip.discount_remarks} labelClassName={legacyLabelClass} />}
             </div>
 
             <div className="mt-[9px] overflow-x-auto">

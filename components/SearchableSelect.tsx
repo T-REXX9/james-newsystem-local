@@ -6,6 +6,9 @@ export interface SearchableSelectOption {
     value: string;
     label: string;
     keywords?: string[];
+    /** Second line under the label. */
+    description?: string;
+    image?: string | null;
 }
 
 interface SearchableSelectProps {
@@ -267,7 +270,15 @@ const SearchableSelect: React.FC<SearchableSelectProps> = ({
                                                 isSelected ? 'bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-200' : 'text-gray-900 dark:text-gray-100'
                                             }`}
                                         >
-                                            <span>{option.label}</span>
+                                            {option.image ? <img src={option.image} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" /> : null}
+                                            {option.description ? (
+                                                <span className="min-w-0 flex-1">
+                                                    <span className="block font-medium">{option.label}</span>
+                                                    <span className="block truncate text-xs text-gray-500 dark:text-gray-400">{option.description}</span>
+                                                </span>
+                                            ) : (
+                                                <span>{option.label}</span>
+                                            )}
                                             {isSelected ? <Check size={16} className="shrink-0" /> : null}
                                         </button>
                                     );

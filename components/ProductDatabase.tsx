@@ -785,7 +785,7 @@ const ProductDatabase: React.FC<ProductDatabaseProps> = ({
                       <span className="block text-xs text-slate-500">
                         {productCodePrefix === ADD_PRODUCT_CODE_PREFIX
                           ? 'The next number is assigned when the product is saved.'
-                          : `Next item code: ${selectedProductCodePrefix?.nextItemCode || `${productCodePrefix}1`}`}
+                          : `Next item code: ${selectedProductCodePrefix?.nextItemCode || `${productCodePrefix}100`}`}
                       </span>
                     )}
                   </div>

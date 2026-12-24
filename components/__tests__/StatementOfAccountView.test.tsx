@@ -156,7 +156,8 @@ describe('StatementOfAccountView', () => {
       payments: [{ id: 2, posted_date: '2025-02-18', dcr: '0537', check_detail: 'SBA 10162425', check_date: '2025-03-15', amount: 14836.25 }],
       discounts: [{ id: 3, date: '2025-05-14', description: '10% discount - Order N-D37898', reference: 'CM1570', order_ref: 'N-D37898', amount: 5981 }],
       returns: [],
-      totals: { sales: 59810, payments: 14836.25, discounts: 5981, returns: 0, balance: 38992.75 },
+      other_credits: [],
+      totals: { sales: 59810, payments: 14836.25, discounts: 5981, returns: 0, other_credits: 0, balance: 38992.75 },
     });
     render(<StatementOfAccountView />);
 
@@ -173,6 +174,23 @@ describe('StatementOfAccountView', () => {
     expect(screen.getByText('CM1570')).toBeInTheDocument();
     expect(screen.getByText('No returns in 2025.')).toBeInTheDocument();
     expect(screen.getAllByText('₱38,992.75').length).toBeGreaterThan(0);
+    expect(screen.queryByRole('heading', { name: 'Other credits' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Export JPEG' })).toBeInTheDocument();
+  });
+
+  it('exports the monthly statement as a JPEG', async () => {
+    exportJpegMock.mockResolvedValue(undefined);
+    render(<StatementOfAccountView />);
+
+    fireEvent.click(screen.getByRole('button', { name: /search customer/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Alpha Motors' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Monthly' }));
+    fireEvent.click(screen.getByRole('button', { name: /generate report/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Export JPEG' }));
+
+    await waitFor(() => expect(exportJpegMock).toHaveBeenCalledTimes(1));
+    const [{ element, filename }] = exportJpegMock.mock.calls[0];
+    expect(filename).toBe('Alpha-Motors-Monthly-Statement-of-Account');
+    expect(element).toHaveTextContent('Alpha Motors');
   });
 });

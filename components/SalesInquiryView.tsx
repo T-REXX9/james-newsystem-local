@@ -48,6 +48,7 @@ import InquiryItemImageExportButton from './InquiryItemImageExportButton';
 import NotListedItemModal, { NotListedItemDraft } from './NotListedItemModal';
 import CustomerAutocomplete from './CustomerAutocomplete';
 import SearchableSelect from './SearchableSelect';
+import DiscountRemarks from './DiscountRemarks';
 import SalesInquiryPrintPreview from './SalesInquiryPrintPreview';
 import StatusBadge from './StatusBadge';
 import SalesInquiryNoSaleReasonField from './SalesInquiryNoSaleReasonField';
@@ -2273,6 +2274,7 @@ const SalesInquiryView: React.FC<SalesInquiryViewProps> = ({
                 <tr><td><div className="grid grid-cols-[140px_minmax(0,1fr)] items-center gap-y-2 xl:grid-cols-[17%_63%_10%_10%]"><label className={legacyLabelClass}>Remarks:</label><div className="pl-3"><SearchableSelect value={remarks} options={remarkTemplateOptions.map((option) => ({ value: option.name, label: option.name }))} onChange={setRemarks} placeholder="No Remark" searchPlaceholder="Search remarks..." disabled={isReadOnly} /></div><label className={legacyLabelClass}>Inquiry Type:</label><div className="pl-2"><select disabled={isReadOnly} value={showNewInquiryType ? 'AddNew' : inquiryType} onChange={(event) => { if (event.target.value === 'AddNew') { setShowNewInquiryType(true); setInquiryType('General'); } else { setInquiryType(event.target.value); setShowNewInquiryType(false); } }} className={legacyInputClass}><option value="General">Phone Call</option><option value="Bulk Order">Bulk Order</option><option value="AddNew">Add New Type</option></select></div></div></td></tr>
                 {showNewInquiryType && <tr><td><div className="ml-[17%] w-[40%] pl-3"><input type="text" disabled={isReadOnly} value={newInquiryType} onChange={(event) => setNewInquiryType(event.target.value)} placeholder="Input Inquiry Type" className={legacyInputClass} /></div></td></tr>}
                 <tr><td><div className="grid grid-cols-[140px_minmax(0,1fr)] items-center gap-y-2 xl:grid-cols-[15%_45%_10%_11%_19%]"><label className={legacyLabelClass}>Urgency/Type:</label><div className="pl-3"><select disabled={isReadOnly} value={urgency} onChange={(event) => setUrgency(event.target.value)} className={legacyInputClass}><option value="N/A">N/A</option><option value="Urgent">Urgent</option><option value="By Schedule">By Schedule</option></select></div><label className={legacyLabelClass}>Urgency/Date:</label><div className="pl-2"><input type="date" disabled={isReadOnly || urgency === 'N/A'} value={urgencyDate} onChange={(event) => setUrgencyDate(event.target.value)} className={legacyInputClass} /></div><div></div></div></td></tr>
+                {selectedInquiry && !isCreatingNew && <tr><td><DiscountRemarks value={selectedInquiry.discount_remarks} labelClassName={legacyLabelClass} /></td></tr>}
                 {selectedInquiry && !isCreatingNew && !selectedInquiry.so_refno && <tr><td><SalesInquiryNoSaleReasonField key={selectedInquiry.id} inquiry={selectedInquiry} canEdit={canEdit} labelClassName={legacyLabelClass} inputClassName={legacyInputClass} onSaved={handleNoSaleReasonSaved} /></td></tr>}
               </tbody>
             </table>

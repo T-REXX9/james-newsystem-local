@@ -27,6 +27,7 @@ vi.mock('../../utils/actionPermissions', () => ({
 }));
 
 const toastMock = vi.hoisted(() => ({ addToast: vi.fn() }));
+vi.mock('../MessengerHistoryImport', () => ({ default: () => <button type="button">Import past conversations</button> }));
 vi.mock('../ToastProvider', () => ({ useToast: () => toastMock }));
 
 const mockedList = vi.mocked(fetchMessengerConversations);
@@ -76,6 +77,34 @@ describe('MessengerInboxView', () => {
     expect(row).toHaveTextContent('Available pa po ba ang 550W panel?');
     expect(row).toHaveTextContent('2');
     expect(screen.queryByText(/psid/i)).not.toBeInTheDocument();
+  });
+
+  it('shows the linked customer first and the Facebook name beneath, in the list and the header', async () => {
+    const linked = conversation({ linked_customer_name: 'Bautista Diesel Parts' });
+    mockedList.mockResolvedValue({ connected: true, conversations: [linked] as any });
+    mockedThread.mockResolvedValue(thread(linked) as any);
+    render(<MessengerInboxView currentUser={staffUser} />);
+
+    const row = await screen.findByRole('button', { name: /Bautista Diesel Parts/ });
+    expect(row).toHaveTextContent('Rowena Bautista on Facebook');
+    await userEvent.click(row);
+    expect(await screen.findByRole('heading', { name: 'Bautista Diesel Parts' })).toBeInTheDocument();
+  });
+
+  it('loads older conversations on request', async () => {
+    mockedList.mockResolvedValue({ connected: true, has_more: true, conversations: [conversation()] as any });
+    render(<MessengerInboxView currentUser={staffUser} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Show older conversations' }));
+    await waitFor(() => expect(mockedList).toHaveBeenLastCalledWith('', 600));
+  });
+
+  it('offers the import to the Master User only', async () => {
+    const { unmount } = render(<MessengerInboxView currentUser={staffUser} />);
+    await screen.findByRole('button', { name: /Rowena Bautista/ });
+    expect(screen.queryByRole('button', { name: 'Import past conversations' })).not.toBeInTheDocument();
+    unmount();
+    render(<MessengerInboxView currentUser={{ ...staffUser, user_type: '1' }} />);
+    expect(await screen.findByRole('button', { name: 'Import past conversations' })).toBeInTheDocument();
   });
 
   it('opens a conversation, marks it read and shows who sent each reply', async () => {
@@ -142,6 +171,24 @@ describe('MessengerInboxView', () => {
 
     expect(screen.getByText(/up to 2000 characters/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Send/ })).toBeDisabled();
+  });
+
+  it('keeps the search results when an older list reply arrives late', async () => {
+    let resolveOld: (value: any) => void = () => undefined;
+    mockedList.mockImplementation((query = '') =>
+      query === 'juan'
+        ? Promise.resolve({ connected: true, conversations: [conversation({ id: 9, customer_name: 'Juan Dela Cruz' })] as any })
+        : new Promise((resolve) => { resolveOld = resolve; }));
+    render(<MessengerInboxView currentUser={staffUser} />);
+    await waitFor(() => expect(mockedList).toHaveBeenCalledWith('', 300));
+
+    await userEvent.type(screen.getByLabelText('Search conversations'), 'juan');
+    expect(await screen.findByRole('button', { name: /Juan Dela Cruz/ })).toBeInTheDocument();
+    resolveOld({ connected: true, conversations: [conversation()] });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(screen.getByRole('button', { name: /Juan Dela Cruz/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Rowena Bautista/ })).not.toBeInTheDocument();
   });
 
   it('shows the not-connected notice and the empty state', async () => {

@@ -41,6 +41,7 @@ import { normalizePriceGroup } from '../constants/pricingGroups';
 import { useToast } from './ToastProvider';
 import { PageHeader, RecordTrustStrip, WorkflowGuidance } from './common/PageScaffold';
 import CallCustomerButton from './CallCustomerButton';
+import DiscountRemarks from './DiscountRemarks';
 import SalesOrderPrintPreview from './SalesOrderPrintPreview';
 import { exportPrintSheetAsJpeg } from '../utils/exportPrintSheetJpeg';
 import { persistedVipDiscount } from '../utils/vipDocumentDiscount';
@@ -1180,6 +1181,7 @@ const SalesOrderView: React.FC<SalesOrderViewProps> = ({ initialOrderId, initial
                 <label className={legacyLabelClass}>PO No.:</label><div className="pl-3"><input readOnly value={selectedOrder?.po_number || ''} className={legacyInputClass} /></div>
                 <div></div><div></div><label className={legacyLabelClass}>Sales Type :</label><div className="pl-2 text-center text-[14px]">{legacyOrder?.sales_type || 'Regular SO'}</div>
               </div>
+              {selectedOrder && <DiscountRemarks value={selectedOrder.discount_remarks} labelClassName={legacyLabelClass} />}
             </div>
 
             <div className="mt-[75px] border-t border-[#e5e5e5] pt-[29px]">

@@ -113,7 +113,8 @@ export type SoaYearDetailResponse = {
   payments: SoaYearDetailPayment[];
   discounts: SoaYearDetailEntry[];
   returns: SoaYearDetailEntry[];
-  totals: { sales: number; payments: number; discounts: number; returns: number; balance: number };
+  other_credits: SoaYearDetailEntry[];
+  totals: { sales: number; payments: number; discounts: number; returns: number; other_credits: number; balance: number };
 };
 
 export type SoaResponse = {
@@ -360,11 +361,13 @@ export const statementOfAccountService = {
       })),
       discounts: mapEntries(data?.discounts),
       returns: mapEntries(data?.returns),
+      other_credits: mapEntries(data?.other_credits),
       totals: {
         sales: toNumber(totals.sales),
         payments: toNumber(totals.payments),
         discounts: toNumber(totals.discounts),
         returns: toNumber(totals.returns),
+        other_credits: toNumber(totals.other_credits),
         balance: toNumber(totals.balance),
       },
     };

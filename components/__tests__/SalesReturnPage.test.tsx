@@ -209,7 +209,7 @@ it('shows the discount the server fills in when items change, and keeps unsaved 
   const update = vi.spyOn(salesReturnService, 'update').mockResolvedValue(record(380));
 
   render(<SalesReturnPage initialMonth="01" initialYear="2026" initialSalesReturnRefNo="ret-1" />);
-  expect(await screen.findByLabelText('Discount Amount')).toHaveValue(950);
+  await waitFor(() => expect(screen.getByLabelText('Discount Amount')).toHaveValue(950));
   await user.type(screen.getByLabelText('Tracking No.'), 'TRK-9');
 
   await user.click((await screen.findAllByTitle('Remove item'))[0]);

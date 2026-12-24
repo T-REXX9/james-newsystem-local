@@ -20,6 +20,7 @@ import { formatCurrency, formatCustomerSince, formatDate as formatSystemDate } f
 import CallCustomerButton from './CallCustomerButton';
 import CustomerCallHistoryCard from './CustomerCallHistoryCard';
 import IncidentReportTab from './IncidentReportTab';
+import CustomerFacebookProfiles from './CustomerFacebookProfiles';
 import CustomerYearlySales from './CustomerYearlySales';
 import CustomerSalesReportChat from './CustomerSalesReportChat';
 import RecordImageLightbox from './RecordImageLightbox';
@@ -586,6 +587,7 @@ const CustomerDetailPanel: React.FC<CustomerDetailPanelProps> = ({
                                         <span className="font-medium">{contact.phone || contact.mobile || '-'}</span>
                                     </div>
                                 </div>
+                                <CustomerFacebookProfiles customerId={contact.id} />
                             </div>
                         </div>
 

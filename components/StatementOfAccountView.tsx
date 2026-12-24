@@ -45,7 +45,7 @@ const useJpegExport = (filename: string) => {
     setExportError('');
     try {
       const { exportPrintSheetAsJpeg } = await import('../utils/exportPrintSheetJpeg');
-      await exportPrintSheetAsJpeg({ element: sheetRef.current, filename });
+      await exportPrintSheetAsJpeg({ element: sheetRef.current, filename, layoutWidth: 1200, minScale: 2, maxPageHeight: 3000 });
     } catch (err) {
       setExportError(err instanceof Error ? err.message : 'Unable to export the image.');
     } finally {
@@ -232,11 +232,7 @@ const StatementOfAccountView: React.FC = () => {
         {yearly && <YearlyStatement statement={yearly} companyName={selectedCustomerSnapshot?.company || yearly.customer.company || '-'} onBack={closeReport} />}
         {yearDetail && <YearDetail detail={yearDetail} companyName={selectedCustomerSnapshot?.company || yearDetail.customer.company || '-'} onBack={closeReport} />}
         {perYear && <PerYearSummary summary={perYear} companyName={selectedCustomerSnapshot?.company || perYear.customer.company || '-'} onBack={closeReport} />}
-        {report && <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-5">
-          <div className="mb-5 flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4 dark:border-slate-800"><div><h3 className="text-base font-bold uppercase tracking-wide">Statement of Account</h3><p className="text-sm">{selectedCustomerSnapshot?.company || report.customer.company || '-'}</p></div><div className="flex gap-2"><button onClick={() => window.print()} className="rounded border border-brand-blue px-3 py-2 text-sm font-semibold text-brand-blue hover:bg-brand-blue hover:text-white">Print</button><button onClick={closeReport} className="rounded border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800">Back</button></div></div>
-          <div className="mb-5 text-center"><h4 className="text-base font-bold">STATEMENT OF ACCOUNT</h4><p className="font-semibold">{selectedCustomerSnapshot?.company || report.customer.company || '-'}</p><p className="text-sm text-slate-600 dark:text-slate-400">As of: {formatDate(new Date().toISOString())}</p></div>
-          <div className="overflow-auto"><SummaryTable report={report} /></div>
-        </section>}
+        {report && <MonthlySummary report={report} companyName={selectedCustomerSnapshot?.company || report.customer.company || '-'} onBack={closeReport} />}
       </div>
     </div>
   );
@@ -399,12 +395,17 @@ const countLabel = (count: number, singular: string, plural = `${singular}s`) =>
 
 const YearDetail: React.FC<YearDetailProps> = ({ detail, companyName, onBack }) => {
   const { year, totals } = detail;
+  // Credits that are not payments, discounts or returns; shown only when the year has some.
+  const hasOtherCredits = detail.other_credits.length > 0;
+  // Long years stack the tables so page breaks in the JPEG never cut across two columns.
+  const isLong = Math.max(detail.payments.length, detail.sales.length + detail.discounts.length + detail.returns.length + detail.other_credits.length) > 60;
   const { sheetRef, exporting, exportError, exportJpeg } = useJpegExport(`${toFileName(companyName)}-${year}-Orders-Payments-Balance`);
   const cards: Array<{ label: string; value: string; due?: boolean }> = [
     { label: `${year} sales (${detail.sales.length})`, value: peso.format(totals.sales) },
     { label: `Payments (${countLabel(detail.payments.length, 'entry', 'entries')})`, value: peso.format(totals.payments) },
     { label: `Discounts (${detail.discounts.length})`, value: peso.format(totals.discounts) },
-    { label: `Returns (${detail.returns.length})`, value: peso.format(totals.returns) },
+    { label: `Sales returns (${detail.returns.length})`, value: peso.format(totals.returns) },
+    ...(hasOtherCredits ? [{ label: `Other credits (${detail.other_credits.length})`, value: peso.format(totals.other_credits) }] : []),
     { label: `${year} sales balance`, value: peso.format(totals.balance), due: true },
   ];
   const creditColumns: DetailColumn<SoaYearDetailEntry>[] = [
@@ -417,7 +418,8 @@ const YearDetail: React.FC<YearDetailProps> = ({ detail, companyName, onBack }) 
     { label: `${year} sales`, value: totals.sales },
     { label: 'Payments', value: totals.payments, sign: '-' },
     { label: 'Discounts', value: totals.discounts, sign: '-' },
-    { label: 'Returns', value: totals.returns, sign: '-' },
+    { label: 'Sales returns', value: totals.returns, sign: '-' },
+    ...(hasOtherCredits ? [{ label: 'Other credits', value: totals.other_credits, sign: '-' }] : []),
     { label: `${year} sales balance`, value: totals.balance, sign: '=', due: true },
   ];
 
@@ -440,7 +442,7 @@ const YearDetail: React.FC<YearDetailProps> = ({ detail, companyName, onBack }) 
             ))}
           </dl>
 
-          <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+          <div className={`grid grid-cols-1 gap-6 ${isLong ? '' : 'xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]'}`}>
             <div className="min-w-0 space-y-6">
               <DetailTable
                 title={`${year} sales details`}
@@ -465,7 +467,7 @@ const YearDetail: React.FC<YearDetailProps> = ({ detail, companyName, onBack }) 
                 columns={creditColumns}
               />
               <DetailTable
-                title="Returns / other credits"
+                title="Sales returns"
                 rows={detail.returns}
                 rowKey={(row) => row.id}
                 total={totals.returns}
@@ -473,6 +475,15 @@ const YearDetail: React.FC<YearDetailProps> = ({ detail, companyName, onBack }) 
                 emptyText={`No returns in ${year}.`}
                 columns={creditColumns}
               />
+              {hasOtherCredits && <DetailTable
+                title="Other credits"
+                rows={detail.other_credits}
+                rowKey={(row) => row.id}
+                total={totals.other_credits}
+                totalLabel={countLabel(detail.other_credits.length, 'credit')}
+                emptyText=""
+                columns={creditColumns}
+              />}
             </div>
             <DetailTable
               title="Payment details"
@@ -501,7 +512,7 @@ const YearDetail: React.FC<YearDetailProps> = ({ detail, companyName, onBack }) 
                 </div>
               ))}
             </dl>
-            <p className="mt-3 text-center text-xs text-slate-500">Entries are listed by the year they were posted. A negative balance means paid in advance.</p>
+            <p className="mt-3 text-center text-xs text-slate-500">Entries are listed by the year they were posted. Bounced or cancelled checks are shown as negative payments. A negative balance means paid in advance.</p>
           </div>
         </div>
       </article>
@@ -587,10 +598,30 @@ const PerYearSummary: React.FC<PerYearSummaryProps> = ({ summary, companyName, o
   );
 };
 
+type MonthlySummaryProps = {
+  report: SoaResponse;
+  companyName: string;
+  onBack: () => void;
+};
+
+const MonthlySummary: React.FC<MonthlySummaryProps> = ({ report, companyName, onBack }) => {
+  const { sheetRef, exporting, exportError, exportJpeg } = useJpegExport(`${toFileName(companyName)}-Monthly-Statement-of-Account`);
+
+  return (
+    <section className="space-y-3">
+      <ReportActions exporting={exporting} exportError={exportError} onExport={exportJpeg} onBack={onBack} />
+      <article ref={sheetRef} className="rounded-lg border border-slate-200 bg-white p-4 text-slate-800 shadow-sm sm:p-5">
+        <div className="mb-5 text-center"><h3 className="text-base font-bold">STATEMENT OF ACCOUNT</h3><p className="font-semibold">{companyName}</p><p className="text-sm text-slate-600">As of: {formatDate(new Date().toISOString())}</p></div>
+        <SummaryTable report={report} />
+      </article>
+    </section>
+  );
+};
+
 const SummaryTable: React.FC<{ report: SoaResponse }> = ({ report }) => (
-  <div className="overflow-auto rounded border border-slate-200 dark:border-slate-800">
+  <div className="overflow-auto rounded border border-slate-200">
     <table className="min-w-full text-sm">
-      <thead className="bg-slate-50 dark:bg-slate-900/60 text-slate-600 dark:text-slate-300">
+      <thead className="bg-slate-50 text-slate-600">
         <tr>
           <th className="px-3 py-2 text-left">Year</th>
           <th className="px-3 py-2 text-left">Month</th>
@@ -599,7 +630,7 @@ const SummaryTable: React.FC<{ report: SoaResponse }> = ({ report }) => (
           <th className="px-3 py-2 text-right">Running Balance</th>
         </tr>
       </thead>
-      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+      <tbody className="divide-y divide-slate-100">
         {report.summary_rows.length === 0 ? (
           <tr>
             <td colSpan={5} className="px-3 py-6 text-center text-slate-500">No monthly rows found.</td>
@@ -616,7 +647,7 @@ const SummaryTable: React.FC<{ report: SoaResponse }> = ({ report }) => (
           ))
         )}
       </tbody>
-      <tfoot className="bg-slate-50 dark:bg-slate-900/60 font-semibold">
+      <tfoot className="bg-slate-50 font-semibold">
         <tr>
           <td className="px-3 py-2" colSpan={2}>TOTAL</td>
           <td className="px-3 py-2 text-right">{peso.format(report.totals.amount || 0)}</td>
